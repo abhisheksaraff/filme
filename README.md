@@ -1,4 +1,4 @@
-# filmè
+# Filmè
 
 [![Website](https://img.shields.io/badge/Website-abhisheksaraff.github.io%2Ffilme-blue)](https://abhisheksaraff.github.io/filme/)
 [![Deploy](https://github.com/abhisheksaraff/filme/actions/workflows/deploy.yml/badge.svg)](https://github.com/abhisheksaraff/filme/actions/workflows/deploy.yml)
@@ -8,35 +8,13 @@
 
 > A private log of the films, shows and concerts I have seen, with the ticket stubs to prove it.
 
-filmè is a personal watch log built for the iPhone home screen. Scan a ticket and it fills itself in: the title, the cinema, the seats, the time. Every viewing lands on a calendar and a map, shows track your progress episode by episode, and Home learns what to put in front of you next.
+Filmè is a personal watch log built for the iPhone home screen. Scan a ticket and it fills itself in: the title, the cinema, the seats, the time. Every viewing lands on a calendar and a map, shows track your progress episode by episode, and Home learns what to put in front of you next.
 
 <!-- ![filmè demo](./public/readme/demo.gif) -->
 
 ---
 
-## Contents
-
-- [Features](#features)
-- [Tech stack](#tech-stack)
-- [Architecture](#architecture)
-- [Getting started](#getting-started)
-- [Supabase setup](#supabase-setup)
-- [Deployment](#deployment)
-- [Project structure](#project-structure)
-- [Security and privacy](#security-and-privacy)
-- [Credits](#credits)
-
----
-
 ## Features
-
-### Scan a ticket, get an entry
-- **Photo, screenshot or PDF:** tickets are read on the phone with Tesseract.js and PDF.js, then an AI model (Gemini, OpenAI or Claude, using your own keys) pulls out the title, date, time, venue, auditorium, seats, format and price.
-- **Matched to the catalogue:** each entry is linked to its TMDB movie, show, season or episode, with poster, cast and runtime.
-- **Concerts and live events too,** with performers looked up on MusicBrainz.
-- **Bring your history:** import a Letterboxd or Trakt export.
-
-<!-- ![Scanning a ticket](./public/readme/scan.gif) -->
 
 ### A Home that knows you
 - **Rows that load on their own:** Continue watching (shows with a brand-new episode first), From your watchlist, Fresh picks for you, In theatres near you, Opening soon, Art house, World Cinema, genre rows and more.
@@ -44,7 +22,22 @@ filmè is a personal watch log built for the iPhone home screen. Scan a ticket a
 - **Do not recommend:** hide a title or a whole collection from every row.
 - **Stories:** *Your day*, *Your month* and *Your year* recaps with music, which you can watch again until they expire.
 
-<!-- ![Home and stories](./public/readme/home.gif) -->
+<p align="center"><img src="./public/readme/home.gif" alt="Scrolling through the rows on Home" width="300"></p>
+
+### Search, in plain words
+- **Ask AI:** type what you are in the mood for, like *golden age Hollywood movies I haven't watched*, and it becomes the right search, checked against everything you have already logged.
+- **Filters** for type, rating, release years, runtime, people, genres, countries, languages, keywords, streaming services, and for your own viewings: venue, format and dates.
+- **Movies, shows and people** in one place.
+
+<p align="center"><img src="./public/readme/search.gif" alt="Asking AI for golden age Hollywood movies I haven't watched" width="300"></p>
+
+### Scan a ticket, get an entry
+- **Photo, screenshot or PDF:** tickets are read on the phone with Tesseract.js and PDF.js, then an AI model (Gemini, OpenAI or Claude, using your own keys) pulls out the title, date, time, venue, auditorium, seats, format and price.
+- **Matched to the catalogue:** each entry is linked to its TMDB movie, show, season or episode, with poster, cast and runtime.
+- **Concerts and live events too,** with performers looked up on MusicBrainz.
+- **Bring your history:** import a Letterboxd or Trakt export.
+
+<p align="center"><img src="./public/readme/new-entry.gif" alt="Scanning a ticket screenshot into a new entry" width="300"></p>
 
 ### Every title, season and episode
 - **Detail pages** for movies, shows, seasons, episodes, collections and people, with IMDb ratings, cast, and more like this.
@@ -221,6 +214,3 @@ public/                  icons and static files
 - Maps © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors © [CARTO](https://carto.com/attributions).
 - Artist data from [MusicBrainz](https://musicbrainz.org/). Images from [Openverse](https://openverse.org/). Places from [Nominatim](https://nominatim.org/).
 
----
-
-Built by [Abhishek Saraff](https://github.com/abhisheksaraff).
