@@ -1,36 +1,226 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# filmè
 
-## Getting Started
+[![Website](https://img.shields.io/badge/Website-abhisheksaraff.github.io%2Ffilme-blue)](https://abhisheksaraff.github.io/filme/)
+[![Deploy](https://github.com/abhisheksaraff/filme/actions/workflows/deploy.yml/badge.svg)](https://github.com/abhisheksaraff/filme/actions/workflows/deploy.yml)
+[![Functions](https://github.com/abhisheksaraff/filme/actions/workflows/functions.yml/badge.svg)](https://github.com/abhisheksaraff/filme/actions/workflows/functions.yml)
 
-First, run the development server:
+[![Next.js](https://img.shields.io/badge/Next.js_16-black?logo=next.js)](https://nextjs.org/) [![React](https://img.shields.io/badge/React_19-20232a?logo=react)](https://react.dev/) [![TypeScript](https://img.shields.io/badge/TypeScript-blue?logo=typescript&logoColor=white)](https://www.typescriptlang.org/) [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS_4-0f172a?logo=tailwind-css)](https://tailwindcss.com/) [![Supabase](https://img.shields.io/badge/Supabase-3ecf8e?logo=supabase&logoColor=white)](https://supabase.com/) [![Deno](https://img.shields.io/badge/Edge_Functions-Deno-black?logo=deno)](https://supabase.com/docs/guides/functions) [![TMDB](https://img.shields.io/badge/TMDB-01b4e4?logo=themoviedatabase&logoColor=white)](https://www.themoviedb.org/) [![Zod](https://img.shields.io/badge/Zod-3068b7?logo=zod&logoColor=white)](https://zod.dev/) [![Tesseract.js](https://img.shields.io/badge/Tesseract.js-OCR-orange)](https://tesseract.projectnaptha.com/) [![GitHub Pages](https://img.shields.io/badge/GitHub_Pages-222?logo=github)](https://pages.github.com/)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+> A private log of the films, shows and concerts I have seen, with the ticket stubs to prove it.
+
+filmè is a personal watch log built for the iPhone home screen. Scan a ticket and it fills itself in: the title, the cinema, the seats, the time. Every viewing lands on a calendar and a map, shows track your progress episode by episode, and Home learns what to put in front of you next.
+
+<!-- ![filmè demo](./public/readme/demo.gif) -->
+
+---
+
+## Contents
+
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Architecture](#architecture)
+- [Getting started](#getting-started)
+- [Supabase setup](#supabase-setup)
+- [Deployment](#deployment)
+- [Project structure](#project-structure)
+- [Security and privacy](#security-and-privacy)
+- [Credits](#credits)
+
+---
+
+## Features
+
+### Scan a ticket, get an entry
+- **Photo, screenshot or PDF:** tickets are read on the phone with Tesseract.js and PDF.js, then an AI model (Gemini, OpenAI or Claude, using your own keys) pulls out the title, date, time, venue, auditorium, seats, format and price.
+- **Matched to the catalogue:** each entry is linked to its TMDB movie, show, season or episode, with poster, cast and runtime.
+- **Concerts and live events too,** with performers looked up on MusicBrainz.
+- **Bring your history:** import a Letterboxd or Trakt export.
+
+<!-- ![Scanning a ticket](./public/readme/scan.gif) -->
+
+### A Home that knows you
+- **Rows that load on their own:** Continue watching (shows with a brand-new episode first), From your watchlist, Fresh picks for you, In theatres near you, Opening soon, Art house, World Cinema, genre rows and more.
+- **Customize Home:** turn rows on and off, reorder them, or shuffle them, and the shuffle stays until you turn it off.
+- **Do not recommend:** hide a title or a whole collection from every row.
+- **Stories:** *Your day*, *Your month* and *Your year* recaps with music, which you can watch again until they expire.
+
+<!-- ![Home and stories](./public/readme/home.gif) -->
+
+### Every title, season and episode
+- **Detail pages** for movies, shows, seasons, episodes, collections and people, with IMDb ratings, cast, and more like this.
+- **Photo viewer** for every poster, cover and still: browse TMDB's pictures, upload your own, download, and choose the main one.
+- **Progress rings** on posters, and completion cards for finished seasons, shows and collections.
+- **IMDb ratings** from OMDb when a page opens, plus a daily job that reads IMDb's own ratings file so new releases get theirs within a day.
+
+<!-- ![Title pages and photo viewer](./public/readme/title.gif) -->
+
+### Your history, three ways
+- **Watched:** every viewing as a card with the ticket, photos, seats and notes.
+- **Calendar:** a month view with the day's viewings beside it, and an `.ics` export for Apple Calendar.
+- **Map:** a full-screen map of every cinema, theatre and venue, with what you watched there.
+- **Stats:** totals and charts for all time or any year.
+
+<!-- ![Calendar and map](./public/readme/calendar-map.gif) -->
+
+### Made for the phone, works on the big screen
+- Installable as a home-screen app, with light and dark themes.
+- A dedicated layout for tablets and laptops in landscape.
+- Backups: download everything as a data file and image ZIPs, or as Letterboxd and Trakt CSVs.
+
+---
+
+## Tech stack
+
+| Layer | Tools |
+| --- | --- |
+| App | Next.js 16 (App Router, static export), React 19, TypeScript |
+| Styling | Tailwind CSS 4 with a custom `wide` variant for big landscape screens |
+| Validation | Zod |
+| On-device reading | Tesseract.js (OCR), PDF.js |
+| Backend | Supabase: Postgres with Row Level Security, Auth, Storage, Vault, pg_cron |
+| Server code | Supabase Edge Functions (Deno) |
+| Data sources | TMDB, OMDb, IMDb datasets, MusicBrainz, Openverse, Nominatim, OpenStreetMap / CARTO |
+| AI | Gemini, OpenAI, Claude (your own keys, tried in your chosen order) |
+| File storage | Any S3-compatible bucket (Backblaze B2, Cloudflare R2, Wasabi) |
+| Hosting and CI | GitHub Pages and GitHub Actions |
+
+---
+
+## Architecture
+
+The app follows a **ports and adapters** layout, so the pages never talk to a vendor directly.
+
+```
+pages and components  →  lib/services.ts  →  lib/ports/*     (what the app needs)
+                                          →  lib/adapters/*  (Supabase, TMDB, AI, files, maps…)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **`lib/ports/`**: plain TypeScript interfaces such as `Catalog`, `ImageRepository` and `RatingsRepository`. Every call returns a `Result` instead of throwing.
+- **`lib/adapters/`**: one implementation per vendor. Swapping a provider means writing one adapter.
+- **`lib/services.ts`**: the single place where ports are wired to adapters.
+- **`lib/domain/`**: pure logic (stats, stories, Home rows, scores) with no network calls.
+- **`supabase/functions/`**: everything that needs a secret runs here, so keys never reach the browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Function | What it does |
+| --- | --- |
+| `tmdb` | Proxies TMDB through an allow-list of paths |
+| `ai` | Reads tickets, looks up moving holidays, answers plain-language questions about your log |
+| `omdb` | Looks up an IMDb rating with your saved OMDb keys |
+| `imdb-daily` | Runs every morning and fills in IMDb ratings from IMDb's published ratings file |
+| `keys` | Saves and tests your API keys in Vault |
+| `files` | Uploads and serves ticket stubs and photos from your S3 bucket |
+| `link-check` | Checks whether a page on another site exists |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## Getting started
 
-To learn more about Next.js, take a look at the following resources:
+### Requirements
+- Node.js 22
+- A Supabase project
+- The Supabase CLI (only if you deploy functions from your computer)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### 1. Install
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+git clone git@github.com:abhisheksaraff/filme.git
+cd filme
+npm install
+```
 
-## Deploy on Vercel
+### 2. Environment variables
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Copy `.env.example` to `.env.local`:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-publishable-key
+NEXT_PUBLIC_CARTO_KEY=your-carto-key
+```
+
+Both Supabase values are public by design: Row Level Security protects the data. **Never put the service_role key here.**
+
+### 3. Run
+
+```bash
+npm run dev         # http://localhost:3000, also reachable from your phone on the same Wi-Fi
+npm run lint
+npm run typecheck
+npm run test:rls    # checks every table's Row Level Security
+```
+
+---
+
+## Supabase setup
+
+1. **Migrations:** apply everything in `supabase/migrations/` in order, either with `supabase db push` or by pasting each file into the SQL Editor.
+2. **Function secrets:** add the bucket settings (`B2_*`) under *Edge Functions → Secrets*.
+3. **Daily IMDb job:** save the project URL and service_role key in Vault once:
+   ```sql
+   select vault.create_secret('https://your-project-ref.supabase.co', 'project_url');
+   select vault.create_secret('your-service-role-key', 'service_role_key');
+   ```
+   Migration `0031` schedules the job with pg_cron.
+4. **Your API keys** (TMDB, OMDb, Gemini, OpenAI, Claude) are added inside the app under *Profile → API keys*. They are stored in Vault and never sent back to the browser.
+
+---
+
+## Deployment
+
+Pushing to `main` does everything:
+
+| Workflow | What it does |
+| --- | --- |
+| `deploy.yml` | Lints, type-checks, builds the static export and publishes it to GitHub Pages |
+| `functions.yml` | Deploys the Edge Functions whenever `supabase/functions/` changes |
+| `ci.yml` | Lints, type-checks and builds every other branch and pull request |
+| `keepalive.yml` | Pings Supabase once a week so a free project never pauses |
+
+Repository settings needed:
+- **Variables:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_CARTO_KEY`, `SUPABASE_PROJECT_REF`
+- **Secret:** `SUPABASE_ACCESS_TOKEN`
+
+---
+
+## Project structure
+
+```
+app/                     routes: home, scan, entry, title, season, episode, collection,
+                         person, watchlist, want, calendar, map, stats, story, profile…
+components/              UI: TitleHero, PosterRow, WatchedCard, StackCard, ImageViewer, FlatMap…
+hooks/                   small React hooks (story shortcuts, IMDb on cards, picture choices…)
+lib/
+  ports/                 interfaces the app depends on
+  adapters/              Supabase, TMDB, AI, files, geo, MusicBrainz, Openverse
+  domain/                pure logic: stats, stories, Home rows, scores
+  home/                  Home row loading and caching
+  services.ts            wiring of ports to adapters
+supabase/
+  functions/             Edge Functions (Deno)
+  migrations/            database schema, policies and schedules
+  tests/rls.sql          Row Level Security checks
+public/                  icons and static files
+.github/workflows/       deploy, functions, CI, keep-alive
+```
+
+---
+
+## Security and privacy
+
+- **Row Level Security on every table:** each person can only read and write their own rows, and `npm run test:rls` checks it.
+- **No secrets in the browser:** API keys live in Supabase Vault and are only used inside Edge Functions.
+- **Locked-down functions:** each function checks who is calling (the signed-in user, or the daily schedule for `imdb-daily`), most have a daily limit, and all accept only known inputs. For example, TMDB paths go through an allow-list, and file paths must start with your own user id.
+- **Your files stay yours:** ticket stubs and photos go to your own bucket, served through short-lived links.
+
+---
+
+## Credits
+
+- This product uses the TMDB API but is not endorsed or certified by TMDB.
+- IMDb ratings come from [OMDb](https://www.omdbapi.com/) and IMDb's [non-commercial datasets](https://developer.imdb.com/non-commercial-datasets/), used for personal, non-commercial purposes.
+- Maps © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors © [CARTO](https://carto.com/attributions).
+- Artist data from [MusicBrainz](https://musicbrainz.org/). Images from [Openverse](https://openverse.org/). Places from [Nominatim](https://nominatim.org/).
+
+---
+
+Built by [Abhishek Saraff](https://github.com/abhisheksaraff).
