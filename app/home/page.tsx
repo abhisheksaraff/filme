@@ -6,7 +6,6 @@ import ProblemPopup from "@/components/ProblemPopup";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Avatar from "@/components/Avatar";
-import BirthdayScene from "@/components/decor/BirthdayScene";
 import LogoLights from "@/components/decor/LogoLights";
 import Wordmark from "@/components/Wordmark";
 import HomeShortcuts from "@/components/HomeShortcuts";
@@ -139,7 +138,6 @@ export default function HomePage() {
         </div>
       </div>
 
-      <BirthdayScene />
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
       <HomeShortcuts stories={fresh} />
       {rows?.map((id, i) => (

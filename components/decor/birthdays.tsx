@@ -1,6 +1,6 @@
 // components/decor/birthdays.tsx
-// The look of each "born today" theme: a small picture for the theme list, charms for headings and cards, a string of lights,
-// and the few things that move along the edges of Home. Every picture is an original drawing on a 48px grid in flat colour.
+// The look of each "born today" theme: a small picture for the theme list, charms for headings and cards, and a string of lights.
+// Every picture is an original drawing on a 48px grid in flat colour.
 import type { ReactNode } from "react";
 import type { LightShape } from "./art";
 
@@ -14,7 +14,7 @@ function spiralPath(): string {
   return d;
 }
 
-/** Every drawing, by name. Parts that move while their piece has its turn carry a `bd-p-…` class. */
+/** Every drawing, by name. */
 const ART: Record<string, ReactNode> = {
   // Fritz Lang: a gold and silver machine-person, a gear and a searchlight.
   robot: (
@@ -25,7 +25,7 @@ const ART: Record<string, ReactNode> = {
       <rect x="22" y="23" width="4" height="3" fill="#8d99a8" />
       <path d="M13 26h22l-3 16H16z" fill="#d4af37" />
       <path d="M13 28L8 40M35 28l5 12" stroke="#cfd5dc" strokeWidth="3.200" strokeLinecap="round" />
-      <circle className="bd-p-pulse" cx="24" cy="33" r="3.200" fill="#fff6b0" />
+      <circle cx="24" cy="33" r="3.200" fill="#fff6b0" />
     </>
   ),
   gear: (
@@ -57,7 +57,7 @@ const ART: Record<string, ReactNode> = {
       <path d="M9 24l4-2M31 24l4-2" stroke="#fff" strokeOpacity=".5" strokeWidth="1.600" strokeLinecap="round" />
     </>
   ),
-  lightning: <path className="bd-p-flash" d="M28 2L10 26h10l-4 20 22-28H27z" fill="#ffc400" stroke="#15151a" strokeWidth="1.600" strokeLinejoin="round" />,
+  lightning: <path d="M28 2L10 26h10l-4 20 22-28H27z" fill="#ffc400" stroke="#15151a" strokeWidth="1.600" strokeLinejoin="round" />,
   silverbot: (
     <>
       <path d="M24 3v5" stroke="#9aa4b0" strokeWidth="2" strokeLinecap="round" />
@@ -67,7 +67,7 @@ const ART: Record<string, ReactNode> = {
       <path d="M13 15h9.5c.6 0 1 .4 1 1v1.5c0 2.8-1.8 4.5-5 4.5s-5.5-1.7-5.5-4.5z" fill="#111" />
       <path d="M24.5 15H35v2.5c0 2.8-2.3 4.5-5.5 4.5s-5-1.7-5-4.5V16c0-.6.4-1 1-1z" fill="#111" />
       <path d="M22.5 15.8q1.5-1.3 3 0" stroke="#111" strokeWidth="1.4" fill="none" />
-      <path className="bd-p-flash" d="M15 17.5l2.5-1.5M26.5 17.5l2.5-1.5" stroke="#fff" strokeOpacity=".55" strokeWidth="1.1" strokeLinecap="round" />
+      <path d="M15 17.5l2.5-1.5M26.5 17.5l2.5-1.5" stroke="#fff" strokeOpacity=".55" strokeWidth="1.1" strokeLinecap="round" />
       <path d="M11 30h26l-3 15H14z" fill="#b8c0ca" />
       <circle cx="11" cy="31" r="4" fill="#9aa4b0" />
       <circle cx="37" cy="31" r="4" fill="#9aa4b0" />
@@ -85,23 +85,13 @@ const ART: Record<string, ReactNode> = {
       <path d="M4 41q6-1.8 12 0t12 0M22 45q6-1.8 12 0t10 0" stroke="#8fc2ea" strokeWidth="1.3" fill="none" strokeLinecap="round" />
     </>
   ),
-  clapper: (
-    <>
-      <rect x="5" y="19" width="38" height="24" rx="2" fill="#26262c" />
-      <path d="M10 27h28M10 33h28M10 39h20" stroke="#f5f5f5" strokeWidth="1.600" strokeLinecap="round" />
-      <g className="bd-p-snap" style={{ transformOrigin: "5px 19px" }}>
-        <path d="M5 7l38-2 1 9-39 3z" fill="#26262c" />
-        <path d="M12 8l5 8M22 7l5 8M32 6l5 8" stroke="#f5f5f5" strokeWidth="3.200" />
-      </g>
-    </>
-  ),
   bicycle: (
     <>
       <g fill="none" stroke="#1b2536">
         <circle cx="11" cy="32" r="8.5" strokeWidth="2.4" />
         <circle cx="37" cy="32" r="8.5" strokeWidth="2.4" />
-      <path className="bd-p-wheel" style={{ transformOrigin: "11px 32px", transformBox: "view-box" }} d="M11 23.5v17M2.5 32h17M5 26l12 12M17 26l-12 12" strokeWidth=".7" />
-      <path className="bd-p-wheel" style={{ transformOrigin: "37px 32px", transformBox: "view-box" }} d="M37 23.5v17M28.5 32h17M31 26l12 12M43 26l-12 12" strokeWidth=".7" />
+      <path style={{ transformOrigin: "11px 32px", transformBox: "view-box" }} d="M11 23.5v17M2.5 32h17M5 26l12 12M17 26l-12 12" strokeWidth=".7" />
+      <path style={{ transformOrigin: "37px 32px", transformBox: "view-box" }} d="M37 23.5v17M28.5 32h17M31 26l12 12M43 26l-12 12" strokeWidth=".7" />
         <path d="M11 32l9-12h12l-9 12zM23 32L18 16M32 20l5 12M32 20l-1-5" stroke="#c62828" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
         <path d="M15 16h7M28 14.5h6" strokeWidth="2.4" strokeLinecap="round" />
       </g>
@@ -130,7 +120,7 @@ const ART: Record<string, ReactNode> = {
       </g>
       <ellipse cx="24" cy="11" rx="6" ry="5" fill="#d7dee6" stroke="#8c97a4" strokeWidth=".8" />
       <ellipse cx="24" cy="11" rx="4.4" ry="3.6" fill="#1590d0" />
-      <ellipse className="bd-p-pulse" cx="23.3" cy="10" rx="2.6" ry="1.8" fill="#4fc1ef" />
+      <ellipse cx="23.3" cy="10" rx="2.6" ry="1.8" fill="#4fc1ef" />
     </>
   ),
   car: (
@@ -160,7 +150,7 @@ const ART: Record<string, ReactNode> = {
   katana: (
     <>
       <path d="M5 43L37 9l3 3L8 45z" fill="#dfe5ec" />
-      <path d="M7 41L36 10" stroke="#fff" strokeWidth="1.200" strokeLinecap="round" className="bd-p-flash" />
+      <path d="M7 41L36 10" stroke="#fff" strokeWidth="1.200" strokeLinecap="round" />
       <path d="M32 5l11 11" stroke="#c8a24a" strokeWidth="3.200" strokeLinecap="round" />
       <path d="M38 10l7-7" stroke="#26262c" strokeWidth="4.400" strokeLinecap="round" />
     </>
@@ -175,12 +165,11 @@ const ART: Record<string, ReactNode> = {
     <>
       <path d="M24 13L13 2M24 13L35 2" stroke="#d4af37" strokeWidth="2.600" strokeLinecap="round" />
       <path d="M8 31c0-12 6-18 16-18s16 6 16 18z" fill="#2b2b33" />
-      <path className="bd-p-pulse" d="M14 22q10-7 20 0" stroke="#fff" strokeOpacity=".5" strokeWidth="1.800" fill="none" strokeLinecap="round" />
+      <path d="M14 22q10-7 20 0" stroke="#fff" strokeOpacity=".5" strokeWidth="1.800" fill="none" strokeLinecap="round" />
       <path d="M5 31h38l-4 9H9z" fill="#8c1c1c" />
       <path d="M12 36h24" stroke="#d4af37" strokeWidth="1.600" />
     </>
   ),
-  rain: <path d="M10 3l-3 13M22 10l-3 13M34 2l-3 13M16 26l-3 13M30 24l-3 13M42 14l-3 13M6 38l-2 8M26 41l-2 5M40 36l-2 8" stroke="#9fb3c8" strokeWidth="1.800" strokeLinecap="round" />,
 
   // Quentin Tarantino: a record, a cowboy hat, a film reel.
   record: (
@@ -248,7 +237,7 @@ const ART: Record<string, ReactNode> = {
       <path d="M14 6h20c0 11-7 13-10 18 3 5 10 7 10 18H14c0-11 7-13 10-18-3-5-10-7-10-18z" fill="#d9eefc" fillOpacity=".55" stroke="#8a929c" strokeWidth="1.600" />
       <path d="M17 8h14c-1 7-5 9-7 13-2-4-6-6-7-13z" fill="#e8c36a" />
       <path d="M24 32l8 10H16z" fill="#e8c36a" />
-      <path className="bd-p-flow" d="M24 22v10" stroke="#e8c36a" strokeWidth="1.600" strokeDasharray="3 3" />
+      <path d="M24 22v10" stroke="#e8c36a" strokeWidth="1.600" strokeDasharray="3 3" />
     </>
   ),
   clock: (
@@ -256,7 +245,7 @@ const ART: Record<string, ReactNode> = {
       <circle cx="24" cy="24" r="20" fill="#f4f1e8" stroke="#4a5560" strokeWidth="3" />
       <path d="M24 7v4M24 37v4M7 24h4M37 24h4" stroke="#4a5560" strokeWidth="2" strokeLinecap="round" />
       <path d="M24 24V14" stroke="#22262b" strokeWidth="3" strokeLinecap="round" />
-      <path className="bd-p-spin" style={{ transformOrigin: "24px 24px", transformBox: "view-box" }} d="M24 24V9" stroke="#22262b" strokeWidth="2" strokeLinecap="round" />
+      <path style={{ transformOrigin: "24px 24px", transformBox: "view-box" }} d="M24 24V9" stroke="#22262b" strokeWidth="2" strokeLinecap="round" />
       <circle cx="24" cy="24" r="2" fill="#22262b" />
     </>
   ),
@@ -272,7 +261,7 @@ const ART: Record<string, ReactNode> = {
       <path d="M34 23.5l13.5-1.5" stroke="#8d99a8" strokeWidth=".9" />
       <path d="M35 19h6" stroke="#fff" strokeWidth="1" strokeLinecap="round" />
       <rect x="31" y="16" width="3" height="9" rx="1" fill="#26262c" />
-      <path className="bd-p-fall" d="M46 23.5c1.8 2.8 1.8 4.6 0 5.5-1.8-.9-1.8-2.7 0-5.5z" fill="#c0111f" />
+      <path d="M46 23.5c1.8 2.8 1.8 4.6 0 5.5-1.8-.9-1.8-2.7 0-5.5z" fill="#c0111f" />
       <path d="M40 24c1.3 1.9 1.3 3.2 0 3.8-1.3-.6-1.3-1.9 0-3.8z" fill="#c0111f" />
     </>
   ),
@@ -298,7 +287,7 @@ const ART: Record<string, ReactNode> = {
       <path d="M15 3l18 4v35l-18-4z" fill="#1e1e24" />
       <path d="M15 3l18 4" stroke="#55555f" strokeWidth="1.400" />
       <circle cx="24" cy="26" r="5.500" fill="none" stroke="#d9d9de" strokeWidth="1.800" />
-      <circle className="bd-p-pulse" cx="24" cy="10" r="2" fill="#ff9a3d" />
+      <circle cx="24" cy="10" r="2" fill="#ff9a3d" />
     </>
   ),
   dune: (
@@ -307,7 +296,6 @@ const ART: Record<string, ReactNode> = {
       <path d="M0 45c10-8 18-4 28 0s14 0 20-4v7H0z" fill="#b9803e" />
     </>
   ),
-  sand: <path d="M2 14h24M10 24h36M4 34h20M30 40h16" stroke="#e0b27a" strokeWidth="2.800" strokeLinecap="round" strokeOpacity=".7" />,
 
   // S. S. Rajamouli: a shivling, a crown, a flame, a waterfall.
   shivling: (
@@ -322,7 +310,7 @@ const ART: Record<string, ReactNode> = {
     <>
       <path d="M5 37L3 14l10 10 11-15 11 15 10-10-2 23z" fill="#d4af37" />
       <rect x="5" y="37" width="38" height="5.500" rx="1.500" fill="#b8901f" />
-      <circle className="bd-p-pulse" cx="24" cy="29" r="3.400" fill="#e0245e" />
+      <circle cx="24" cy="29" r="3.400" fill="#e0245e" />
       <circle cx="12" cy="31" r="2" fill="#2f9be0" />
       <circle cx="36" cy="31" r="2" fill="#2f9be0" />
     </>
@@ -331,37 +319,6 @@ const ART: Record<string, ReactNode> = {
     <>
       <path d="M24 3c8 9 12 14 12 23a12 12 0 0 1-24 0c0-6 4-9 6-14 2 4 4 5 6 3-1-4-1-7 0-12z" fill="#ff7a1a" />
       <path d="M24 22c4 4 6 7 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 1 2 2 2 3 1z" fill="#ffd54a" />
-    </>
-  ),
-  waterfall: (
-    <>
-      <path d="M0 0h48v48H0z" fill="#9fc7e3" />
-      <path d="M0 8l6-3 6 4v39H0z" fill="#5b5248" />
-      <path d="M48 6l-6-2-6 5v39h12z" fill="#5b5248" />
-      <path d="M0 18l5-1 4 3-2 6-7 2z" fill="#6f655a" />
-      <path d="M48 22l-6 1-3 5 4 5 5-1z" fill="#6f655a" />
-      <path d="M10 9h28v4H10z" fill="#3f7fb0" />
-      <path d="M11 12h26v28H11z" fill="#3b8fcb" />
-      <g className="bd-p-flow" strokeLinecap="round" strokeDasharray="9 3">
-        <path d="M14 12v28" stroke="#d8eefb" strokeWidth="2.4" />
-        <path d="M19 12v28" stroke="#ffffff" strokeWidth="1.4" />
-        <path d="M24 12v28" stroke="#cbe7fa" strokeWidth="3" />
-        <path d="M29 12v28" stroke="#ffffff" strokeWidth="1.6" />
-        <path d="M34 12v28" stroke="#d8eefb" strokeWidth="2.2" />
-      </g>
-      <path d="M0 40c8-3 40-3 48 0v8H0z" fill="#2f74a8" />
-      <g fill="#fff">
-        <ellipse cx="16" cy="40" rx="5" ry="2.4" />
-        <ellipse cx="24" cy="39.5" rx="6" ry="2.8" />
-        <ellipse cx="32" cy="40" rx="5" ry="2.4" />
-      </g>
-      <g className="bd-p-pulse" fill="#fff" fillOpacity=".55">
-        <circle cx="12" cy="36" r="2.5" />
-        <circle cx="36" cy="36" r="2.5" />
-        <circle cx="20" cy="35" r="2" />
-        <circle cx="29" cy="35" r="2" />
-      </g>
-      <path d="M6 45q4-1.5 8 0M30 45q4-1.5 8 0" stroke="#9fd0f0" strokeWidth="1.2" fill="none" />
     </>
   ),
 
@@ -396,7 +353,6 @@ const ART: Record<string, ReactNode> = {
       ))}
     </>
   ),
-  petal: <path d="M24 6c10 6 14 16 8 28-3 6-10 8-16 4-6-6-4-22 8-32z" fill="#e8344f" />,
 };
 
 /** Every drawing as a charm for headings and cards, named `bd-…`. */
@@ -404,140 +360,60 @@ export const BIRTHDAY_ACCENTS: Record<string, { viewBox: string; body: ReactNode
   Object.entries(ART).map(([name, body]) => [`bd-${name}`, { viewBox: "0 0 48 48", body }]),
 );
 
-export type Motion = "sweep" | "spin" | "pulse" | "flash" | "cross" | "sway" | "swing" | "fall" | "sink" | "tip" | "snap" | "flip" | "wobble" | "drift" | "still" | "wander";
-
-export interface SceneItem {
-  art: string;
-  size: number;
-  /** Which side edge it sits at, and how far from the top or bottom. Pieces that cross the page ignore the side. */
-  side: "left" | "right";
-  edge: "top" | "bottom";
-  offset: string;
-  motion: Motion;
-  /** How long its turn of movement lasts, in seconds. */
-  secs: number;
-  /** An extra up-and-down while it crosses: a leap or the beat of wings. */
-  inner?: "hop" | "flap" | "stomp";
-  /** Drawn facing the other way, so it leads with its front when it crosses. */
-  mirror?: boolean;
-}
-
 interface Look {
   /** Picture for the theme list, and the two charms. The first drawing is the icon. */
   art: [string, string, string?];
   lights: { shape: LightShape; colors: string[] };
-  scene: SceneItem[];
 }
 
 export const LOOKS: Record<string, Look> = {
   "born-lang": {
     art: ["robot", "gear", "searchlight"],
     lights: { shape: "star", colors: ["#d4af37", "#9aa7b5", "#ffe9a8"] },
-    scene: [
-      { art: "searchlight", size: 70, side: "left", edge: "bottom", offset: "2%", motion: "sweep", secs: 8 },
-      { art: "gear", size: 56, side: "right", edge: "top", offset: "14%", motion: "spin", secs: 9 },
-      { art: "robot", size: 62, side: "right", edge: "bottom", offset: "3%", motion: "still", secs: 6 },
-    ],
   },
   "born-rajinikanth": {
     art: ["silverbot", "sunglasses", "lightning"],
     lights: { shape: "bulb", colors: ["#ffc400", "#f5f5f5", "#9aa4b0"] },
-    scene: [
-      { art: "lightning", size: 64, side: "right", edge: "top", offset: "10%", motion: "flash", secs: 5 },
-      { art: "silverbot", size: 62, side: "left", edge: "bottom", offset: "3%", motion: "still", secs: 6 },
-      { art: "sunglasses", size: 54, side: "right", edge: "bottom", offset: "8%", motion: "tip", secs: 5 },
-    ],
   },
   "born-spielberg": {
     art: ["sharkfin", "bicycle", "dinosaur"],
     lights: { shape: "star", colors: ["#8ab4ff", "#f5efd0", "#5cc8ff"] },
-    scene: [
-      { art: "sharkfin", size: 60, side: "left", edge: "bottom", offset: "1%", motion: "cross", secs: 10, mirror: true },
-      { art: "bicycle", size: 58, side: "left", edge: "top", offset: "6%", motion: "cross", secs: 10 },
-      { art: "dinosaur", size: 64, side: "left", edge: "bottom", offset: "2%", motion: "cross", secs: 11, inner: "stomp" },
-      { art: "clapper", size: 50, side: "right", edge: "top", offset: "14%", motion: "snap", secs: 4 },
-    ],
   },
   "born-salman": {
     art: ["bracelet", "car", "blackbuck"],
     lights: { shape: "bulb", colors: ["#19b5c9", "#7ee8f5", "#cfd6de"] },
-    scene: [
-      { art: "car", size: 56, side: "left", edge: "bottom", offset: "1%", motion: "wander", secs: 11 },
-      { art: "blackbuck", size: 58, side: "left", edge: "bottom", offset: "5%", motion: "wander", secs: 11, inner: "hop" },
-      { art: "bracelet", size: 60, side: "right", edge: "top", offset: "12%", motion: "still", secs: 6 },
-    ],
   },
   "born-kurosawa": {
     art: ["katana", "helmet", "sun"],
     lights: { shape: "flag", colors: ["#d4251c", "#f5f5f5", "#2b2b33"] },
-    scene: [
-      { art: "rain", size: 80, side: "left", edge: "top", offset: "0%", motion: "fall", secs: 8 },
-      { art: "sun", size: 64, side: "right", edge: "top", offset: "8%", motion: "sink", secs: 9 },
-      { art: "helmet", size: 58, side: "right", edge: "bottom", offset: "4%", motion: "still", secs: 6 },
-    ],
   },
   "born-tarantino": {
     art: ["record", "cowboyhat", "reel"],
     lights: { shape: "bulb", colors: ["#fbbf24", "#c2410c", "#e8a317"] },
-    scene: [
-      { art: "record", size: 58, side: "right", edge: "bottom", offset: "3%", motion: "spin", secs: 8 },
-      { art: "katana", size: 60, side: "left", edge: "top", offset: "12%", motion: "flash", secs: 5 },
-      { art: "cowboyhat", size: 58, side: "right", edge: "top", offset: "10%", motion: "tip", secs: 5 },
-    ],
   },
   "born-chaplin": {
     art: ["bowler", "cane", "filmstrip"],
     lights: { shape: "flag", colors: ["#f5f5f5", "#9ca3af", "#2a2a2a"] },
-    scene: [
-      { art: "filmstrip", size: 60, side: "left", edge: "bottom", offset: "2%", motion: "drift", secs: 10 },
-      { art: "cane", size: 58, side: "right", edge: "bottom", offset: "3%", motion: "spin", secs: 7 },
-      { art: "bowler", size: 56, side: "right", edge: "top", offset: "10%", motion: "tip", secs: 5 },
-    ],
   },
   "born-nolan": {
     art: ["top", "hourglass", "clock"],
     lights: { shape: "bulb", colors: ["#7fc4ee", "#b9c2cc", "#e8c36a"] },
-    scene: [
-      { art: "top", size: 58, side: "right", edge: "bottom", offset: "3%", motion: "wobble", secs: 8 },
-      { art: "hourglass", size: 60, side: "left", edge: "top", offset: "12%", motion: "flip", secs: 6 },
-      { art: "clock", size: 58, side: "right", edge: "top", offset: "10%", motion: "still", secs: 8 },
-    ],
   },
   "born-hitchcock": {
     art: ["knifehand", "spiral", "bird"],
     lights: { shape: "flag", colors: ["#c0111f", "#f5f5f5", "#1b1b1b"] },
-    scene: [
-      { art: "bird", size: 40, side: "left", edge: "top", offset: "8%", motion: "cross", secs: 10, inner: "flap" },
-      { art: "spiral", size: 58, side: "right", edge: "bottom", offset: "3%", motion: "spin", secs: 9 },
-      { art: "knifehand", size: 66, side: "left", edge: "bottom", offset: "3%", motion: "still", secs: 6 },
-    ],
   },
   "born-villeneuve": {
     art: ["moons", "slab", "dune"],
     lights: { shape: "star", colors: ["#f4b266", "#efe3c8", "#d9a05b"] },
-    scene: [
-      { art: "sand", size: 70, side: "left", edge: "bottom", offset: "2%", motion: "drift", secs: 10 },
-      { art: "moons", size: 64, side: "right", edge: "top", offset: "20%", motion: "sink", secs: 9 },
-      { art: "slab", size: 70, side: "left", edge: "bottom", offset: "5%", motion: "still", secs: 6 },
-    ],
   },
   "born-rajamouli": {
     art: ["shivling", "crown", "flame"],
     lights: { shape: "bulb", colors: ["#ff7a1a", "#ffd54a", "#d4af37"] },
-    scene: [
-      { art: "waterfall", size: 70, side: "left", edge: "top", offset: "0%", motion: "still", secs: 9 },
-      { art: "flame", size: 56, side: "right", edge: "bottom", offset: "3%", motion: "sway", secs: 6 },
-      { art: "crown", size: 58, side: "right", edge: "top", offset: "10%", motion: "still", secs: 6 },
-    ],
   },
   "born-srk": {
     art: ["cowbell", "rose", "mustard"],
     lights: { shape: "heart", colors: ["#d6203a", "#f2c200", "#ff8a80"] },
-    scene: [
-      { art: "mustard", size: 70, side: "left", edge: "bottom", offset: "0%", motion: "sway", secs: 8 },
-      { art: "cowbell", size: 54, side: "right", edge: "top", offset: "10%", motion: "swing", secs: 7 },
-      { art: "petal", size: 22, side: "right", edge: "top", offset: "0%", motion: "fall", secs: 9 },
-    ],
   },
 };
 
@@ -554,8 +430,3 @@ export const BIRTHDAY_CHARMS: Record<string, string[]> = Object.fromEntries(
 export const BIRTHDAY_LIGHTS: Record<string, { shape: LightShape; colors: string[] }> = Object.fromEntries(
   Object.entries(LOOKS).map(([slug, look]) => [slug, look.lights]),
 );
-
-/** One of the scene's drawings at its size. */
-export function SceneArt({ name, size, className = "" }: { name: string; size: number; className?: string }) {
-  return <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden className={`overflow-visible ${className}`}>{ART[name]}</svg>;
-}
