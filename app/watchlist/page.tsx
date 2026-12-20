@@ -168,7 +168,7 @@ export default function WatchlistPage() {
         {merged.map((item, i) => "card" in item ? (
           <StackCard key={item.card.node.id} node={item.card.node} viewings={item.card.viewings} edits={item.card.edits} showTitle index={i}
             completions={[item.card.completion]} collectionId={item.card.completion.collectionId ?? undefined}
-            label={item.card.completion.collectionId !== null ? `${item.card.completion.collectionName ?? "Collection"} Completed` : undefined}
+            label={item.card.completion.collectionId !== null ? item.card.completion.collectionName ?? "Collection" : undefined}
             load={() => loadItems(item.card)}
             show={(() => { const v = item.card.viewings.get(item.card.node.last.viewingId); const coll = item.card.completion.collectionId !== null; return { mediaId: v?.mediaId ?? "", title: coll ? item.card.completion.collectionName ?? v?.title ?? "" : v?.title ?? "", category: coll ? "Movie" : "TV Show", posterPath: v?.posterPath ?? null }; })()} />
         ) : <WatchedCard key={item.entry.id} entry={item.entry} index={i} notes={item.entry.notes} />)}

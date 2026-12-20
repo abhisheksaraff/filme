@@ -7,7 +7,7 @@ export type IconName =
   | "note" | "trash" | "edit" | "filter" | "shuffle" | "refresh" | "database" | "watch" | "sliders" | "image" | "bell" | "archive"
   | "calendarPlus" | "check" | "back" | "search" | "user" | "undo" | "open" | "sparkle" | "globe" | "chart"
   | "map" | "film" | "mic" | "masks" | "tv" | "stubUpload" | "clock" | "sortNew" | "sortOld" | "sortHigh" | "sortLow" | "minus" | "palette" | "key" | "folder" | "logout" | "left" | "right" | "layers" | "fan" | "posterFrame" | "coverFrame" | "none" | "eye" | "sound" | "mute"
-  | "dancer" | "comedy" | "stadium" | "tent" | "car" | "people" | "plane" | "pin" | "chevronDown" | "grip" | "link";
+  | "dancer" | "comedy" | "stadium" | "tent" | "car" | "people" | "plane" | "pin" | "chevronDown" | "grip" | "link" | "trophy";
 
 interface Props {
   name: IconName;
@@ -53,6 +53,7 @@ export default function Icon({ name, size = 20, filled = false }: Props) {
         <path d="M16 9.5l5 5M21 9.5l-5 5" />
       </>
     ),
+    trophy: <path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 20h6M10 17h4" />,
     link: (
       <>
         <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />

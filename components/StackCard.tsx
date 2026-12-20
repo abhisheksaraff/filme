@@ -92,7 +92,8 @@ export default function StackCard({ node, viewings, edits, show, completions = [
   const current = full ?? { node, viewings, edits };
 
   useEffect(() => {
-    if (!open || full || !load || node.items.length > 0) return;
+    // A collection's card also loads its titles while closed, to say how many it took.
+    if ((!open && collectionId === undefined) || full || !load || node.items.length > 0) return;
     let cancelled = false;
     load().then((res) => {
       if (!cancelled && res) setFull(res);
@@ -100,7 +101,7 @@ export default function StackCard({ node, viewings, edits, show, completions = [
     return () => {
       cancelled = true;
     };
-  }, [open, full, load, node.items.length]);
+  }, [open, full, load, node.items.length, collectionId]);
 
   const base = current.viewings.get(current.node.last.viewingId);
   if (!base) return null;
@@ -128,6 +129,7 @@ export default function StackCard({ node, viewings, edits, show, completions = [
         completionId={stored?.id}
         editHref={collectionId !== undefined ? `/stack/?c=${collectionId}&k=${node.passKey}` : `/stack/?id=${show.mediaId}&s=${node.season ?? "show"}&k=${node.passKey}`}
         onStack={() => setOpen(true)}
+        trophy={collectionId !== undefined ? trophyLine(current.node, current.viewings) : undefined}
       />
     );
   }
@@ -155,4 +157,14 @@ export default function StackCard({ node, viewings, edits, show, completions = [
       </div>
     </li>
   );
+}
+
+/** The gold line on a completed collection's card: how many titles it took, once they are loaded. */
+function trophyLine(node: StackNode, viewings: ReadonlyMap<string, ViewingSummary>): string {
+  const titles = new Set<string>();
+  node.items.forEach((item, i) => {
+    if (item.type === "stack") titles.add(`stack:${i}`);
+    else titles.add((viewings.get(item.viewingId) as { mediaId?: string } | undefined)?.mediaId ?? item.viewingId);
+  });
+  return titles.size > 0 ? `Collection completed · ${titles.size} of ${titles.size}` : "Collection completed";
 }

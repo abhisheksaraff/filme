@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import ProblemPopup from "@/components/ProblemPopup";
 import SortButton from "@/components/SortButton";
+import SearchBox, { matchesSearch } from "@/components/ui/SearchBox";
 import RewatchLine from "@/components/RewatchLine";
 import StackCard, { cardOf } from "@/components/StackCard";
 import StatusBadge from "@/components/StatusBadge";
@@ -132,6 +133,7 @@ function CollectionView() {
   }
 
   const [partSort, setPartSort] = useState<PartSort>("saved");
+  const [titleQuery, setTitleQuery] = useState("");
   const byId = useMemo(() => new Map((data?.viewings ?? []).map((v) => [v.id, v] as const)), [data]);
 
   async function reset(): Promise<string | null> {
@@ -196,8 +198,10 @@ function CollectionView() {
                     options={PART_SORTS.filter((s) => s.id !== "link" || data.detail.parts.some((p) => p.linkRank != null))} />
                 )}
               </div>
+              {data.detail.parts.length > 1 && <SearchBox value={titleQuery} onChange={setTitleQuery} placeholder="Search titles" />}
+              {titleQuery.trim() && !data.detail.parts.some((p) => matchesSearch(titleQuery, [p.title])) && <p className="px-1 text-sm text-neutral-500">No matches</p>}
               <ul className="-mx-5 flex gap-3 overflow-x-auto px-5">
-                {sortParts(data, partSort).map((p) => {
+                {sortParts(data, partSort).filter((p) => matchesSearch(titleQuery, [p.title])).map((p) => {
                   const mediaId = data.partMedia.get(partId(p));
                   const seen = data.seenParts.has(partId(p));
                   const poster = tmdbImageUrl(p.posterPath, "w185");
@@ -240,7 +244,7 @@ function CollectionView() {
                   {rows.map((row, i) =>
                     "node" in row ? (
                       <StackCard key={row.node.id} node={row.node} viewings={byId} edits={data.edits} completions={completions} collectionId={data.detail.id}
-                        label={`${data.detail.name} Completed`} show={show} showTitle index={i} />
+                        label={data.detail.name} show={show} showTitle index={i} />
                     ) : (
                       <WatchedCard key={row.v.id} index={i} animate notes={row.v.notes} entry={cardOf(row.v, show)} />
                     ),

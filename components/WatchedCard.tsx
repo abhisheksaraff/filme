@@ -157,11 +157,13 @@ interface Props {
   posterHref?: string;
   /** No title line under the poster (a collection's card, which has no single title). */
   hideTitle?: boolean;
+  /** A completed collection: the card turns gold with a trophy, and this line sits above its name. */
+  trophy?: string;
   /** No IMDb rating on this card (seasons and collections have none). */
   noRating?: boolean;
 }
 
-export default function WatchedCard({ entry, index = 0, showTitle = true, label, notes, animate = false, editHref, onStack, pictureId, completionId, labelHref, posterHref, hideTitle = false, noRating = false }: Props) {
+export default function WatchedCard({ entry, index = 0, showTitle = true, label, notes, animate = false, editHref, onStack, pictureId, completionId, labelHref, posterHref, hideTitle = false, noRating = false, trophy }: Props) {
   // Keyed by page too, so the same viewing opened on Watched is not also open on its title page.
   const path = usePathname();
   const wide = useWide();
@@ -223,6 +225,7 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
       )}
       {/* A soft fade at the foot so the picture settles into the card. */}
       <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/35 to-transparent" />
+      {trophy && <span aria-hidden className="gold-coin absolute bottom-[6%] left-[6%] flex h-7 w-7 items-center justify-center rounded-full"><Icon name="trophy" size={16} /></span>}
     </div>
   );
 
@@ -230,10 +233,12 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
     // One column: an open card grows and pushes the ones below it down. Several columns: every closed card already keeps room below it for
     // its details, which the open card fills, so nothing around it moves.
     <li ref={root} id={`v-${entry.id}`} style={{ "--i": Math.min(index, 8), "--folded": `${tallestFolded}px`, marginBottom: wide && !open ? extraHeight : 0 } as React.CSSProperties}
-      className={`${animate ? "rise-item" : ""} relative scroll-mt-24 rounded-3xl bg-white p-1 ${smooth ? "transition-[box-shadow,transform,margin-bottom] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]" : ""} dark:bg-neutral-900 ${
-        open
+      className={`${animate ? "rise-item" : ""} relative scroll-mt-24 rounded-3xl p-1 ${smooth ? "transition-[box-shadow,transform,margin-bottom] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]" : ""} ${
+        trophy
+          ? "gold-card"
+          : open
           ? `shadow-[0_2px_4px_rgba(0,0,0,0.08),0_24px_44px_-10px_rgba(0,0,0,0.45),0_8px_16px_rgba(0,0,0,0.14)] dark:shadow-[0_24px_44px_-10px_rgba(0,0,0,0.95)]`
-          : "shadow-[0_1px_2px_rgba(0,0,0,0.05),0_8px_24px_-8px_rgba(0,0,0,0.2),0_2px_6px_rgba(0,0,0,0.06)] dark:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.7)]"
+          : "bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05),0_8px_24px_-8px_rgba(0,0,0,0.2),0_2px_6px_rgba(0,0,0,0.06)] dark:bg-neutral-900 dark:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.7)]"
       }`}>
       {/* Tapping the card anywhere else rolls it out or back up. The title, poster, map, venue name and pictures sit above this and keep their own taps. */}
       <button type="button" aria-expanded={open} aria-label={`${open ? "Fold" : "Unfold"} ${entry.title}`} onClick={toggle} className="absolute inset-0 z-0 rounded-3xl" />
@@ -250,6 +255,7 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
       {label && (labelHref ? (
         // Room is kept on the right for the buttons, so the name never sits under them and a tap here is only ever the name.
         <div className="mb-1 pl-3 pr-28 pt-2">
+          {trophy && <span className="gold-line mb-0.5 block text-xs font-medium">{trophy}</span>}
           <Link href={labelHref} className="relative z-10 line-clamp-2 w-fit max-w-full font-serif text-xl font-medium leading-tight no-underline">{label}</Link>
         </div>
       ) : (
@@ -272,7 +278,7 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
             // No venue: a map of the CN Tower with a "none" pin. It goes nowhere; a tap rolls the card out like the rest of it.
             <SmallMap point={CN_TOWER} icon="none" label={`Unfold ${entry.title}`} onTap={toggle} />
           )}
-          {at && <Link href={`/map/?venue=${entry.venueId}`} className="relative z-10 line-clamp-2 px-2 pb-1 text-sm font-normal leading-tight text-neutral-500">{entry.venue}</Link>}
+          {at && <Link href={`/map/?venue=${entry.venueId}`} className={`relative z-10 line-clamp-2 px-2 pb-1 text-sm font-normal leading-tight text-neutral-500 ${trophy ? "gold-text" : ""}`}>{entry.venue}</Link>}
         </div>
         <div className="flex w-1/2 flex-col gap-1">
           {showTitle ? <Link href={posterHref ?? titleHref} aria-label={`Open ${entry.title}`} className="relative z-10 block">{posterEl}</Link> : posterEl}
@@ -292,7 +298,7 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
       </div>
 
       <div ref={spacer} className="flex-1" />
-      <div className="px-3 pt-2">
+      <div className={`px-3 pt-2 ${trophy ? "gold-text" : ""}`}>
         <ViewingDetails view="summary" auditorium={entry.auditorium} seats={entry.seats} totalTickets={entry.totalTickets} format={entry.primaryFormat} addons={entry.addons} watchedOn={entry.watchedOn} watchedAt={entry.watchedAt} trailing={<PictureStack images={images} />} />
       </div>
 
@@ -301,7 +307,7 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
       {/* Rolls out below: the auditorium, any more seats (on as many rows as needed), extras and notes. */}
       <div inert={!open} className={`grid ${ease} ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
         <div className="min-h-0 overflow-hidden">
-          <div ref={extra} className="flex flex-col gap-2 px-3 pt-2">
+          <div ref={extra} className={`flex flex-col gap-2 px-3 pt-2 ${trophy ? "gold-text" : ""}`}>
             <ViewingDetails view="more" auditorium={entry.auditorium} seats={entry.seats} totalTickets={entry.totalTickets} format={entry.primaryFormat} addons={entry.addons} watchedOn={null} watchedAt={null} />
             {notes && <p className="select-text text-sm">{notes}</p>}
           </div>

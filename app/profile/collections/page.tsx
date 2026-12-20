@@ -8,6 +8,7 @@ import DragList from "@/components/DragList";
 import PageHeader from "@/components/PageHeader";
 import ProblemPopup from "@/components/ProblemPopup";
 import RoundButton from "@/components/RoundButton";
+import SearchBox, { matchesSearch } from "@/components/ui/SearchBox";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import { loadCollection } from "@/lib/collections";
@@ -28,6 +29,7 @@ export default function MyCollectionsPage() {
   const [list, setList] = useState<MyCollection[] | null>(null);
   const [progress, setProgress] = useState<Map<number, Progress>>(new Map());
   const [problem, setProblem] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (!ready) return;
@@ -51,7 +53,9 @@ export default function MyCollectionsPage() {
     };
   }, [ready]);
 
-  const shown = list ?? [];
+  const searching = query.trim() !== "";
+  // Name, description, or the name of any title in it.
+  const shown = (list ?? []).filter((c) => matchesSearch(query, [c.name, c.overview, ...c.items.filter((i) => !i.removed).map((i) => i.title)]));
 
   async function reorder(next: MyCollection[]) {
     setList(next);
@@ -93,7 +97,14 @@ export default function MyCollectionsPage() {
       </PageHeader>
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
       {!list && !problem && <div className="skeleton h-40 rounded-2xl" />}
-      <DragList items={shown} keyOf={(c) => String(c.id)} onReorder={(next) => void reorder(next)} render={(c, handle) => row(c, handle)} />
+      {list && list.length > 0 && <SearchBox value={query} onChange={setQuery} placeholder="Search collections" />}
+      {searching && shown.length === 0 && <p className="px-1 text-sm text-neutral-500">No matches</p>}
+      {/* Dragging only makes sense in the whole list, so the six dots hide while searching. */}
+      {searching ? (
+        <ul className="flex flex-col gap-2">{shown.map((c) => <li key={c.id}>{row(c, null)}</li>)}</ul>
+      ) : (
+        <DragList items={shown} keyOf={(c) => String(c.id)} onReorder={(next) => void reorder(next)} render={(c, handle) => row(c, handle)} />
+      )}
     </main>
   );
 }
