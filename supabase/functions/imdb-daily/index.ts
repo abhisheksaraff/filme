@@ -1,5 +1,5 @@
 // supabase/functions/imdb-daily/index.ts
-// Once a day (started by the schedule in migration 0031): reads IMDb's own published ratings file and fills in the IMDb rating
+// Once a day (started by the schedule in migration 0031, which sends the job password): reads IMDb's own published ratings file and fills in the IMDb rating
 // of every saved title, listed title and episode that has none yet or a week-old one. Only ratings of titles already in the app are
 // kept; the rest of the file is skipped. OMDb is not used, so no daily limit is spent.
 import { adminClient } from "../_shared/auth.ts";
@@ -99,10 +99,11 @@ async function each<T>(items: T[], work: (item: T) => PromiseLike<unknown>): Pro
 }
 
 serve(async (req) => {
-  // SECURITY: only the daily schedule may start this. It sends the project's service key, which nobody else holds.
-  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-  const sent = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
-  if (!key || !same(sent, key)) throw new HttpError(401, "Not allowed.");
+  // SECURITY: only the daily schedule may start this. It sends a password made just for this job (IMDB_JOB_SECRET), which nobody else holds.
+  // A leaked copy could only start this one job, unlike the project's service key.
+  const secret = Deno.env.get("IMDB_JOB_SECRET") ?? "";
+  const sent = req.headers.get("x-job-secret") ?? "";
+  if (secret.length < 24 || !same(sent, secret)) throw new HttpError(401, "Not allowed.");
 
   const db = adminClient();
   const [media, episodes, titles] = await Promise.all([
