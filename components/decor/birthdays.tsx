@@ -63,9 +63,11 @@ const ART: Record<string, ReactNode> = {
       <path d="M24 3v5" stroke="#9aa4b0" strokeWidth="2" strokeLinecap="round" />
       <circle cx="24" cy="3" r="2" fill="#ff3b3b" />
       <rect x="12" y="8" width="24" height="18" rx="7" fill="#d5dae1" />
-      <rect x="15" y="13" width="18" height="7" rx="3.500" fill="#1b1f27" />
-      <circle className="bd-p-pulse" cx="20" cy="16.500" r="2" fill="#ff3b3b" />
-      <circle className="bd-p-pulse" cx="28" cy="16.500" r="2" fill="#ff3b3b" />
+      <path d="M13.5 15.5L11 13.5M34.5 15.5L37 13.5" stroke="#111" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M13 15h9.5c.6 0 1 .4 1 1v1.5c0 2.8-1.8 4.5-5 4.5s-5.5-1.7-5.5-4.5z" fill="#111" />
+      <path d="M24.5 15H35v2.5c0 2.8-2.3 4.5-5.5 4.5s-5-1.7-5-4.5V16c0-.6.4-1 1-1z" fill="#111" />
+      <path d="M22.5 15.8q1.5-1.3 3 0" stroke="#111" strokeWidth="1.4" fill="none" />
+      <path className="bd-p-flash" d="M15 17.5l2.5-1.5M26.5 17.5l2.5-1.5" stroke="#fff" strokeOpacity=".55" strokeWidth="1.1" strokeLinecap="round" />
       <path d="M11 30h26l-3 15H14z" fill="#b8c0ca" />
       <circle cx="11" cy="31" r="4" fill="#9aa4b0" />
       <circle cx="37" cy="31" r="4" fill="#9aa4b0" />
@@ -73,21 +75,14 @@ const ART: Record<string, ReactNode> = {
     </>
   ),
 
-  // Steven Spielberg: a fin in the water, a moon with a bicycle wheel, a clapper board.
+  // Steven Spielberg: a fin in the water, a clapper board, a bicycle, a dinosaur.
   sharkfin: (
     <>
-      <path d="M8 38C18 34 22 22 25 8c3 13 9 25 19 30z" fill="#5f7a90" />
-      <path d="M1 41q5-3 10 0t10 0 10 0 10 0 7 0" stroke="#bfe3ff" strokeWidth="2.400" fill="none" strokeLinecap="round" />
-    </>
-  ),
-  moonbike: (
-    <>
-      <circle cx="22" cy="22" r="16" fill="#f5efd0" />
-      <circle cx="16" cy="18" r="3" fill="#e4dcb8" />
-      <circle cx="27" cy="27" r="2" fill="#e4dcb8" />
-      <circle cx="33" cy="33" r="9" fill="none" stroke="#1b2536" strokeWidth="2.400" />
-      <path d="M33 24v18M24 33h18M26.500 26.500l13 13M39.500 26.500l-13 13" stroke="#1b2536" strokeWidth="1.200" />
-      <circle cx="33" cy="33" r="1.800" fill="#1b2536" />
+      <path d="M0 35h48v13H0z" fill="#4a8cc4" />
+      <path d="M3 36C11 31 17 22 21 12C23.5 6 27.5 2.5 33 2.2C34.3 2.2 34.5 3 33.7 3.8C30.8 7.2 30.3 13 31.2 19.5C32.3 27 36.5 32.5 45 36z" fill="#56677a" />
+      <path d="M8 33C14 28 18 20 21 13" stroke="#7d8e9f" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+      <path d="M1 36q3-1.8 6 0M42 36q3-1.8 6 0" stroke="#e6f3ff" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+      <path d="M4 41q6-1.8 12 0t12 0M22 45q6-1.8 12 0t10 0" stroke="#8fc2ea" strokeWidth="1.3" fill="none" strokeLinecap="round" />
     </>
   ),
   clapper: (
@@ -100,21 +95,49 @@ const ART: Record<string, ReactNode> = {
       </g>
     </>
   ),
+  bicycle: (
+    <>
+      <g fill="none" stroke="#1b2536">
+        <circle cx="11" cy="32" r="8.5" strokeWidth="2.4" />
+        <circle cx="37" cy="32" r="8.5" strokeWidth="2.4" />
+      <path className="bd-p-wheel" style={{ transformOrigin: "11px 32px", transformBox: "view-box" }} d="M11 23.5v17M2.5 32h17M5 26l12 12M17 26l-12 12" strokeWidth=".7" />
+      <path className="bd-p-wheel" style={{ transformOrigin: "37px 32px", transformBox: "view-box" }} d="M37 23.5v17M28.5 32h17M31 26l12 12M43 26l-12 12" strokeWidth=".7" />
+        <path d="M11 32l9-12h12l-9 12zM23 32L18 16M32 20l5 12M32 20l-1-5" stroke="#c62828" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
+        <path d="M15 16h7M28 14.5h6" strokeWidth="2.4" strokeLinecap="round" />
+      </g>
+      <circle cx="23" cy="32" r="2" fill="#1b2536" />
+    </>
+  ),
+  dinosaur: (
+    <>
+      <path d="M8 33c0-8 7-12 15-12 4 0 7 1 9-3l4-9c1-2 4-3 6-2 2 1 2 3 1 5l-5 11c-1 3-2 6-3 9 3 2 5 4 13 3-5 3-10 3-14 2-1 3-4 4-8 4H16c-4 0-8-3-8-8z" fill="#5aa05a" />
+      <circle cx="41" cy="9" r="1" fill="#1b1b1b" />
+      <path d="M14 38v7h4v-6M28 38v7h4v-7" fill="#4a8a4a" />
+      <path d="M14 27c3-3 6-3 9-3M19 31c3-2 6-2 8-1" stroke="#7cc47c" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+      <path d="M24 21l2-3 2 3M30 22l2-3 1 3" fill="#3f7d3f" />
+    </>
+  ),
 
   // Salman Khan: a chain bracelet with a blue stone in the centre, a car, a blackbuck.
   bracelet: (
     <>
-      <path d="M3 25h42" stroke="#cfd6de" strokeWidth="9" strokeLinecap="round" strokeDasharray="6 3" />
-      <path d="M3 25h42" stroke="#8c97a4" strokeWidth="1.600" strokeLinecap="round" strokeDasharray="6 3" />
-      <path d="M24 12l10 13-10 13-10-13z" fill="#1fa8e0" stroke="#e8edf2" strokeWidth="2.400" strokeLinejoin="round" />
-      <path d="M24 12l10 13H14z" fill="#7fd6f5" />
-      <path className="bd-p-pulse" d="M19 22l3-4" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+      <g fill="none" stroke="#b9c3ce" strokeWidth="1.8">
+        {[0, 30, 60, 90, 120, 150, 180, 210, 240, 300, 330].map((a) => {
+          const x = 24 + 15 * Math.cos((a * Math.PI) / 180);
+          const y = 26 + 15 * Math.sin((a * Math.PI) / 180);
+          return <ellipse key={a} cx={x} cy={y} rx="3" ry="1.8" transform={`rotate(${a + 90} ${x} ${y})`} />;
+        })}
+      </g>
+      <ellipse cx="24" cy="11" rx="6" ry="5" fill="#d7dee6" stroke="#8c97a4" strokeWidth=".8" />
+      <ellipse cx="24" cy="11" rx="4.4" ry="3.6" fill="#1590d0" />
+      <ellipse className="bd-p-pulse" cx="23.3" cy="10" rx="2.6" ry="1.8" fill="#4fc1ef" />
     </>
   ),
   car: (
     <>
-      <path d="M3 33h42v-6l-7-2-5-9H19l-6 9-10 2z" fill="#19b5c9" />
-      <path d="M18 17h8v8H13zM28 17h4l5 8H28z" fill="#d9f3f7" />
+      <path d="M3 33h42v-6l-7-2-5-9H19l-6 9-10 2z" fill="#d62828" />
+      <path d="M18 17h8v8H13zM28 17h4l5 8H28z" fill="#fde2e2" />
+      <path d="M5 29h38" stroke="#a51d1d" strokeWidth="1" />
       <circle cx="13" cy="34" r="5.500" fill="#1b1f27" />
       <circle cx="36" cy="34" r="5.500" fill="#1b1f27" />
       <circle cx="13" cy="34" r="2.200" fill="#cfd6de" />
@@ -244,12 +267,13 @@ const ART: Record<string, ReactNode> = {
       <path d="M17 33h14v15H17z" fill="#26262c" />
       <rect x="15" y="31" width="18" height="3" fill="#fff" />
       <rect x="15" y="13" width="18" height="19" rx="6" fill="#e8c7a8" />
-      <path d="M18 18h12M18 23h12M18 28h12" stroke="#c9a07e" strokeWidth="1.400" strokeLinecap="round" />
-      <path d="M33 19h12l-1 5H33z" fill="#dfe5ec" />
-      <path d="M33 19h12" stroke="#fff" strokeWidth="1" />
-      <rect x="31" y="17" width="3" height="9" rx="1" fill="#26262c" />
-      <path className="bd-p-fall" d="M44 25c2 3 2 5 0 6-2-1-2-3 0-6z" fill="#c0111f" />
-      <path d="M38 25c1.400 2 1.400 3.400 0 4-1.400-.6-1.400-2 0-4z" fill="#c0111f" />
+      <path d="M18 18h12M18 23h12M18 28h12" stroke="#c9a07e" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M34 17.5h7c2 0 4.5 1.5 6.5 4.5L34 23.5z" fill="#d9e0e8" />
+      <path d="M34 23.5l13.5-1.5" stroke="#8d99a8" strokeWidth=".9" />
+      <path d="M35 19h6" stroke="#fff" strokeWidth="1" strokeLinecap="round" />
+      <rect x="31" y="16" width="3" height="9" rx="1" fill="#26262c" />
+      <path className="bd-p-fall" d="M46 23.5c1.8 2.8 1.8 4.6 0 5.5-1.8-.9-1.8-2.7 0-5.5z" fill="#c0111f" />
+      <path d="M40 24c1.3 1.9 1.3 3.2 0 3.8-1.3-.6-1.3-1.9 0-3.8z" fill="#c0111f" />
     </>
   ),
   spiral: (
@@ -311,19 +335,48 @@ const ART: Record<string, ReactNode> = {
   ),
   waterfall: (
     <>
-      <rect x="6" y="0" width="36" height="48" fill="#2a79ad" />
-      <path className="bd-p-flow" d="M14 0v48M24 0v48M34 0v48" stroke="#e6f5ff" strokeWidth="3.400" strokeDasharray="7 9" />
-      <path d="M0 0h8v48H0zM40 0h8v48h-8z" fill="#4a4036" />
+      <path d="M0 0h48v48H0z" fill="#9fc7e3" />
+      <path d="M0 8l6-3 6 4v39H0z" fill="#5b5248" />
+      <path d="M48 6l-6-2-6 5v39h12z" fill="#5b5248" />
+      <path d="M0 18l5-1 4 3-2 6-7 2z" fill="#6f655a" />
+      <path d="M48 22l-6 1-3 5 4 5 5-1z" fill="#6f655a" />
+      <path d="M10 9h28v4H10z" fill="#3f7fb0" />
+      <path d="M11 12h26v28H11z" fill="#3b8fcb" />
+      <g className="bd-p-flow" strokeLinecap="round" strokeDasharray="9 3">
+        <path d="M14 12v28" stroke="#d8eefb" strokeWidth="2.4" />
+        <path d="M19 12v28" stroke="#ffffff" strokeWidth="1.4" />
+        <path d="M24 12v28" stroke="#cbe7fa" strokeWidth="3" />
+        <path d="M29 12v28" stroke="#ffffff" strokeWidth="1.6" />
+        <path d="M34 12v28" stroke="#d8eefb" strokeWidth="2.2" />
+      </g>
+      <path d="M0 40c8-3 40-3 48 0v8H0z" fill="#2f74a8" />
+      <g fill="#fff">
+        <ellipse cx="16" cy="40" rx="5" ry="2.4" />
+        <ellipse cx="24" cy="39.5" rx="6" ry="2.8" />
+        <ellipse cx="32" cy="40" rx="5" ry="2.4" />
+      </g>
+      <g className="bd-p-pulse" fill="#fff" fillOpacity=".55">
+        <circle cx="12" cy="36" r="2.5" />
+        <circle cx="36" cy="36" r="2.5" />
+        <circle cx="20" cy="35" r="2" />
+        <circle cx="29" cy="35" r="2" />
+      </g>
+      <path d="M6 45q4-1.5 8 0M30 45q4-1.5 8 0" stroke="#9fd0f0" strokeWidth="1.2" fill="none" />
     </>
   ),
 
   // Shah Rukh Khan: a cowbell, a rose, mustard flowers, a petal.
   cowbell: (
     <>
-      <path d="M18 13c0-6 12-6 12 0" stroke="#8d6a10" strokeWidth="3" fill="none" />
-      <path d="M14 14h20l6 26H8z" fill="#c9971c" />
-      <path d="M17 17h5l-2 20h-6z" fill="#e8c14f" />
-      <ellipse cx="24" cy="40" rx="16" ry="3.200" fill="#8d6a10" />
+      <rect x="18" y="0" width="12" height="3.2" fill="#d62828" />
+      <rect x="18" y="3.2" width="12" height="3.2" fill="#1f5fbf" />
+      <rect x="18" y="6.4" width="12" height="3.2" fill="#2e9e46" />
+      <rect x="18" y="9.6" width="12" height="3.2" fill="#f2c200" />
+      <rect x="18" y="12.8" width="12" height="2" fill="#d62828" />
+      <rect x="17" y="13.5" width="14" height="2.5" rx="1" fill="#8d6a10" />
+      <path d="M14 15h20l6 25H8z" fill="#c9971c" />
+      <path d="M17 18h5l-2 19h-6z" fill="#e8c14f" />
+      <ellipse cx="24" cy="40" rx="16" ry="3.2" fill="#8d6a10" />
       <circle cx="24" cy="44" r="3" fill="#5b4300" />
     </>
   ),
@@ -351,7 +404,7 @@ export const BIRTHDAY_ACCENTS: Record<string, { viewBox: string; body: ReactNode
   Object.entries(ART).map(([name, body]) => [`bd-${name}`, { viewBox: "0 0 48 48", body }]),
 );
 
-export type Motion = "sweep" | "spin" | "pulse" | "flash" | "cross" | "sway" | "swing" | "fall" | "sink" | "tip" | "snap" | "flip" | "wobble" | "drift" | "still";
+export type Motion = "sweep" | "spin" | "pulse" | "flash" | "cross" | "sway" | "swing" | "fall" | "sink" | "tip" | "snap" | "flip" | "wobble" | "drift" | "still" | "wander";
 
 export interface SceneItem {
   art: string;
@@ -364,7 +417,9 @@ export interface SceneItem {
   /** How long its turn of movement lasts, in seconds. */
   secs: number;
   /** An extra up-and-down while it crosses: a leap or the beat of wings. */
-  inner?: "hop" | "flap";
+  inner?: "hop" | "flap" | "stomp";
+  /** Drawn facing the other way, so it leads with its front when it crosses. */
+  mirror?: boolean;
 }
 
 interface Look {
@@ -394,20 +449,21 @@ export const LOOKS: Record<string, Look> = {
     ],
   },
   "born-spielberg": {
-    art: ["moonbike", "sharkfin", "clapper"],
+    art: ["sharkfin", "bicycle", "dinosaur"],
     lights: { shape: "star", colors: ["#8ab4ff", "#f5efd0", "#5cc8ff"] },
     scene: [
-      { art: "sharkfin", size: 56, side: "left", edge: "bottom", offset: "1%", motion: "cross", secs: 10 },
-      { art: "moonbike", size: 64, side: "right", edge: "top", offset: "10%", motion: "pulse", secs: 6 },
-      { art: "clapper", size: 54, side: "left", edge: "bottom", offset: "4%", motion: "snap", secs: 4 },
+      { art: "sharkfin", size: 60, side: "left", edge: "bottom", offset: "1%", motion: "cross", secs: 10, mirror: true },
+      { art: "bicycle", size: 58, side: "left", edge: "top", offset: "6%", motion: "cross", secs: 10 },
+      { art: "dinosaur", size: 64, side: "left", edge: "bottom", offset: "2%", motion: "cross", secs: 11, inner: "stomp" },
+      { art: "clapper", size: 50, side: "right", edge: "top", offset: "14%", motion: "snap", secs: 4 },
     ],
   },
   "born-salman": {
     art: ["bracelet", "car", "blackbuck"],
     lights: { shape: "bulb", colors: ["#19b5c9", "#7ee8f5", "#cfd6de"] },
     scene: [
-      { art: "car", size: 56, side: "left", edge: "bottom", offset: "1%", motion: "cross", secs: 9 },
-      { art: "blackbuck", size: 58, side: "left", edge: "bottom", offset: "5%", motion: "cross", secs: 9, inner: "hop" },
+      { art: "car", size: 56, side: "left", edge: "bottom", offset: "1%", motion: "wander", secs: 11 },
+      { art: "blackbuck", size: 58, side: "left", edge: "bottom", offset: "5%", motion: "wander", secs: 11, inner: "hop" },
       { art: "bracelet", size: 60, side: "right", edge: "top", offset: "12%", motion: "still", secs: 6 },
     ],
   },
