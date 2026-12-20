@@ -65,8 +65,8 @@ export function serve(handler: (req: Request) => Promise<unknown>): void {
       return out instanceof Response ? withCors(req, out) : json(req, out);
     } catch (err) {
       if (err instanceof HttpError) return json(req, { error: err.message }, err.status);
-      // Log the kind of failure only; never log request bodies, which can contain keys.
-      console.error("Unhandled error:", err instanceof Error ? err.name : "unknown");
+      // Log the kind of failure and its short message; never log request bodies, which can contain keys.
+      console.error("Unhandled error:", err instanceof Error ? `${err.name}: ${err.message.slice(0, 200)}` : "unknown");
       return json(req, { error: "Something went wrong on the server." }, 500);
     }
   });
