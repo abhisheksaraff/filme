@@ -1,10 +1,11 @@
 // components/CollectionForm.tsx
-// The Collection tab of the new entry page: make a collection of your own, or edit one. Titles come from a TMDB or IMDb link,
-// an IMDb export file, or the search box (TMDB movies and shows, and custom titles already in your log). They can be sorted,
+// The Collection tab of the new entry page: make a collection of your own, or edit one. Titles come from a TMDB or IMDb link for a whole collection,
+// or the search box (TMDB movies and shows, and custom titles already in your log). They can be sorted,
 // dragged into any order by their six dots, and removed. The poster and cover are picked like a title's.
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CancelButton } from "@/components/EntryActions";
 import DragList from "@/components/DragList";
 import Icon from "@/components/Icon";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -15,12 +16,14 @@ import RoundButton from "@/components/RoundButton";
 import SortButton from "@/components/SortButton";
 import { toast } from "@/components/Toast";
 import SuggestionList, { SUGGESTION_NOTE, SuggestionItem } from "@/components/ui/SuggestionList";
-import { AREA, FIELD_FULL } from "@/components/ui/fields";
+import { AREA, FIELD_SM_FULL } from "@/components/ui/fields";
+import Labeled from "@/components/ui/Labeled";
+import { useOutsideClose } from "@/components/ui/useOutsideClose";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import { ITEM_SORTS, itemKey, mergeRead, posterPathOf, sortItems, type ItemSort } from "@/lib/domain/myCollections";
 import { MEDIA_CATEGORIES, type MediaCategory } from "@/lib/domain/media";
 import { clearHomeCache } from "@/lib/home/rows";
-import { deleteMyCollection, readCollectionLink, readImdbFile, saveMyCollection, UNABLE, type ReadCollection } from "@/lib/myCollections";
+import { deleteMyCollection, readCollectionLink, saveMyCollection, UNABLE, type ReadCollection } from "@/lib/myCollections";
 import type { MyCollectionItem, MyCollectionSource } from "@/lib/ports/myCollections";
 import { services } from "@/lib/services";
 
@@ -44,9 +47,11 @@ interface Props {
   onLeave: (category: MediaCategory) => void;
   /** After saving or deleting. */
   onDone: () => void;
+  /** Cancel was confirmed: leave without saving. */
+  onCancel: () => void;
 }
 
-export default function CollectionForm({ collectionId, onLeave, onDone }: Props) {
+export default function CollectionForm({ collectionId, onLeave, onDone, onCancel }: Props) {
   const editing = collectionId !== null;
   const [loaded, setLoaded] = useState(!editing);
   const [name, setName] = useState("");
@@ -67,7 +72,10 @@ export default function CollectionForm({ collectionId, onLeave, onDone }: Props)
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const searchWrap = useRef<HTMLDivElement>(null);
+  // The text whose suggestions were closed by a tap elsewhere; typing more brings them back.
+  const [closedFor, setClosedFor] = useState("");
 
   // Editing: the saved collection and the pictures chosen for it.
   useEffect(() => {
@@ -98,7 +106,7 @@ export default function CollectionForm({ collectionId, onLeave, onDone }: Props)
 
   const shown = useMemo(() => items.filter((i) => !i.removed), [items]);
   const inList = useMemo(() => new Set(shown.map(itemKey)), [shown]);
-  const linked = source === "tmdb-list" || source === "tmdb-keyword" || source === "imdb-list" || source === "imdb-file";
+  const linked = source === "tmdb-list" || source === "tmdb-keyword" || source === "imdb-list";
 
   // Search: TMDB's movies and shows, and the custom titles in your log, a moment after typing stops.
   useEffect(() => {
@@ -146,7 +154,8 @@ export default function CollectionForm({ collectionId, onLeave, onDone }: Props)
       cancelled = true;
     };
   }, [coverSources]);
-  const shownHits = query.trim().length >= 2 ? hits : [];
+  const shownHits = query.trim().length >= 2 && closedFor !== query ? hits : [];
+  useOutsideClose(searchWrap, shownHits.length > 0, () => setClosedFor(query));
   const coverList = coverSources ? covers : [];
   const posters = useMemo(() => [...new Set(shown.flatMap((i) => (i.posterPath && !i.posterPath.startsWith("http") ? [i.posterPath] : [])))], [shown]);
 
@@ -208,23 +217,12 @@ export default function CollectionForm({ collectionId, onLeave, onDone }: Props)
     applyRead(res.value);
   }
 
-  async function importFile(chosenFile: File | undefined) {
-    if (!chosenFile) return;
-    setLinkProblem(null);
-    setBusy("Reading the file…");
-    const res = await readImdbFile(chosenFile);
-    setBusy(null);
-    if (!res.ok) return setLinkProblem(res.error);
-    setLinkText("");
-    applyRead(res.value);
-  }
-
   async function save() {
     if (!name.trim()) return setProblem("Give the collection a name.");
     if (shown.length === 0) return setProblem("Add at least one title.");
     setBusy("Saving…");
     const res = await saveMyCollection(
-      { id: collectionId, name, overview: overview || null, source: link || source === "imdb-file" ? source : "own", link, reordered, refreshedAt, items },
+      { id: collectionId, name, overview: overview || null, source: link ? source : "own", link, reordered, refreshedAt, items },
       poster,
       backdrop,
     );
@@ -268,15 +266,21 @@ export default function CollectionForm({ collectionId, onLeave, onDone }: Props)
         <button type="button" role="radio" aria-checked className={`${CHIP} ${CHIP_ON}`}>Collection</button>
       </div>
 
+      <Labeled label="Collection name">
+        <input className={FIELD_SM_FULL} placeholder="Name of the collection, such as Marvel Cinematic Universe" value={name} onChange={(e) => setName(e.target.value)} />
+      </Labeled>
+      <Labeled label="Description">
+        <textarea className={AREA} rows={3} placeholder="What the collection is about" value={overview} onChange={(e) => setOverview(e.target.value)} />
+      </Labeled>
       <section className="flex flex-col gap-2">
-        <div className="flex items-center gap-2">
-          <input className={`${FIELD_FULL} min-w-0`} inputMode="url" placeholder="Paste a TMDB or IMDb link" value={linkText}
-            onChange={(e) => { setLinkText(e.target.value); setLinkProblem(null); }}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void importLink(); } }} />
-          <RoundButton icon="download" label="Import from this link" tone="dark" disabled={!linkText.trim() || busy !== null} onClick={() => void importLink()} />
-          <RoundButton icon="upload" label="Import an IMDb export file" onClick={() => file.current?.click()} />
-          <input ref={file} type="file" accept=".csv,text/csv" hidden onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ""; }} />
-        </div>
+        <Labeled label="Import from link" plain>
+          <div className="flex items-center gap-2">
+            <input className={`${FIELD_SM_FULL} min-w-0`} inputMode="url" placeholder="Paste a TMDB or IMDb list link to bring in a whole collection" value={linkText}
+              onChange={(e) => { setLinkText(e.target.value); setLinkProblem(null); }}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void importLink(); } }} />
+            <RoundButton icon="link" label="Import from this link" tone="dark" disabled={!linkText.trim() || busy !== null} onClick={() => void importLink()} />
+          </div>
+        </Labeled>
         {linkProblem && <p className="px-1 text-sm text-red-600 dark:text-red-400">{linkProblem}</p>}
         {link && (
           <div className="flex items-center justify-between gap-2 px-1">
@@ -284,22 +288,18 @@ export default function CollectionForm({ collectionId, onLeave, onDone }: Props)
             <RoundButton icon="refresh" label="Check the link for new titles now" size="sm" disabled={busy !== null} onClick={() => void importLink(link)} />
           </div>
         )}
-        {source === "imdb-file" && !link && <p className="px-1 text-xs text-neutral-500">Read from an IMDb file. Choose a newer file to bring in new titles.</p>}
       </section>
-
-      <input className={FIELD_FULL} placeholder="Name of the collection" value={name} onChange={(e) => setName(e.target.value)} />
-      <textarea className={AREA} rows={3} placeholder="What it is about (optional)" value={overview} onChange={(e) => setOverview(e.target.value)} />
 
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between px-1">
-          <h2 className="text-xs uppercase tracking-wide text-neutral-500">Titles · {shown.length}</h2>
+          <h2 className="text-xs text-neutral-500">Titles · {shown.length}</h2>
           <div className="flex items-center gap-2">
             {linked && reordered && items.some((i) => i.linkRank !== null) && <RoundButton icon="undo" label="Use the link's order" onClick={() => void sortBy("link")} />}
             {shown.length > 1 && <SortButton value={"keep" as ItemSort | "keep"} options={sorts} onChange={(v) => void sortBy(v)} label="Sort titles" />}
           </div>
         </div>
-        <div className="flex flex-col gap-1">
-          <input className={FIELD_FULL} placeholder="Search to add a movie, show or custom title" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div ref={searchWrap} className="flex flex-col gap-1">
+          <input className={FIELD_SM_FULL} placeholder="Search for a movie, show or custom title to add" value={query} onChange={(e) => setQuery(e.target.value)} />
           {shownHits.length > 0 && (
             <SuggestionList scroll label="Titles to add">
               {shownHits.map((hit) => {
@@ -318,7 +318,7 @@ export default function CollectionForm({ collectionId, onLeave, onDone }: Props)
                         <span className="truncate font-medium">{hit.item.title}</span>
                         <span className={SUGGESTION_NOTE}>{hit.note}</span>
                       </span>
-                      {added ? <span className="flex items-center gap-1 pr-2 text-xs"><Icon name="check" size={14} /> Added</span> : <span className="pr-2"><Icon name="plus" size={18} /></span>}
+                      {added ? <span className="flex items-center gap-1 pr-2 text-xs"><Icon name="check" size={14} /> Added</span>  : null}
                     </button>
                   </SuggestionItem>
                 );
@@ -351,7 +351,7 @@ export default function CollectionForm({ collectionId, onLeave, onDone }: Props)
             );
           }}
         />
-        {shown.length === 0 && <p className="px-1 text-sm text-neutral-500">Paste a link, choose a file or search to add titles.</p>}
+        {shown.length === 0 && <p className="px-1 text-sm text-neutral-500">Search to add titles.</p>}
       </section>
 
       <PosterChooser title="Poster" shape="poster" paths={posters} defaultPath={chosen.poster ?? posters[0] ?? null} choice={poster} onChoose={setPoster} />
@@ -361,12 +361,17 @@ export default function CollectionForm({ collectionId, onLeave, onDone }: Props)
         className="rounded-full bg-neutral-950 px-5 py-4 text-base font-medium text-white disabled:opacity-50 dark:bg-white dark:text-neutral-950 wide:w-[22.5rem] wide:self-center">
         Save
       </button>
+      <CancelButton shape="full" disabled={busy !== null} onClick={() => setConfirmCancel(true)} />
       {editing && (
         <div className="flex justify-center">
           <RoundButton icon="trash" label="Delete this collection" tone="danger" size="lg" disabled={busy !== null} onClick={() => setConfirmDelete(true)} />
         </div>
       )}
 
+      {confirmCancel && (
+        <ConfirmPopup title={editing ? "Discard your changes?" : "Discard this collection?"} message={editing ? "Your edits won't be saved." : "Everything you've entered here will be cleared."} confirmLabel="Discard" confirmIcon="trash"
+          onConfirm={() => { setConfirmCancel(false); onCancel(); }} onCancel={() => setConfirmCancel(false)} />
+      )}
       {confirmDelete && (
         <ConfirmPopup title="Delete this collection?" message={`${name || "The collection"} is removed with its card. Your viewings of its titles stay.`} confirmLabel="Delete" confirmIcon="trash"
           busy={busy !== null} onConfirm={() => void removeCollection()} onCancel={() => setConfirmDelete(false)} />

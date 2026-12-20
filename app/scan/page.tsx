@@ -41,6 +41,8 @@ import { services } from "@/lib/services";
 import { forgetEntry, recallEntry, rememberEntry } from "@/lib/entryMemory";
 
 const SEARCH_DELAY_MS = 500;
+/** The page's title follows the type chosen. */
+const NEW_TITLE: Record<string, string> = { Movie: "New movie", "TV Show": "New TV show", Concert: "New concert", "Live Event": "New live event" };
 const THUMB = "block h-14 w-14 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800";
 const PLUS = "flex h-14 w-14 items-center justify-center rounded-full bg-neutral-950 text-xl text-white dark:bg-white dark:text-neutral-950";
 
@@ -68,6 +70,9 @@ function ScanView() {
   const [draft, setDraft] = useState<EntryDraft>(kept?.draft ?? EMPTY_DRAFT);
   const [match, setMatch] = useState<CatalogDetails | null>(kept?.match ?? null);
   const [hits, setHits] = useState<CatalogHit[]>([]);
+  /** Clear all on the Collection tab: asking first, and a counter that restarts the form. */
+  const [clearCollection, setClearCollection] = useState(false);
+  const [collectionRun, setCollectionRun] = useState(0);
   /** What the blocking overlay says while something loads; null when the page is free to use. */
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -295,14 +300,20 @@ function ScanView() {
   const canSearch = draft.category === "Movie" || draft.category === "TV Show";
   const pictures = tmdbPictures && tmdbPictures.tmdbId === matchId ? tmdbPictures : null;
 
-  const suggestions = <TitleHits hits={hits} onPick={pick} />;
+  const suggestions = <TitleHits hits={hits} onPick={pick} onClose={() => setHits([])} />;
 
   if (collection !== null) {
     return (
       <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-6 wide:pt-0">
-        <PageHeader title={collection === "new" ? "New collection" : "Edit collection"} />
+        <PageHeader title={collection === "new" ? "New collection" : "Edit collection"}>
+          {collection === "new" && (
+            <button type="button" onClick={() => setClearCollection(true)} className="shrink-0 rounded-full bg-neutral-100 px-4 py-1.5 text-sm dark:bg-neutral-800">
+              Clear all
+            </button>
+          )}
+        </PageHeader>
         <CollectionForm
-          key={String(collection)}
+          key={`${String(collection)}-${collectionRun}`}
           collectionId={collection === "new" ? null : collection}
           onLeave={(category) => {
             setCollection(null);
@@ -310,7 +321,12 @@ function ScanView() {
             router.replace("/scan/");
           }}
           onDone={() => router.replace("/profile/collections/")}
+          onCancel={() => router.push(collection === "new" ? "/home/" : "/profile/collections/")}
         />
+        {clearCollection && (
+          <ConfirmPopup title="Clear this collection?" message="Everything you've entered here will be removed." confirmLabel="Clear" confirmIcon="trash"
+            onConfirm={() => { setClearCollection(false); setCollectionRun((n) => n + 1); }} onCancel={() => setClearCollection(false)} />
+        )}
       </main>
     );
   }
@@ -319,7 +335,7 @@ function ScanView() {
     <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-6 wide:pt-0">
       <LoadingOverlay active={busy !== null} hiddenAtStart />
 
-      <PageHeader title="New entry">
+      <PageHeader title={NEW_TITLE[draft.category] ?? "New entry"}>
         <button type="button" onClick={() => setConfirm("clear")}
           className={`shrink-0 rounded-full px-4 py-1.5 text-sm transition-colors duration-150 ${clearFlash ? "bg-neutral-950 text-white dark:bg-white dark:text-neutral-950" : "bg-neutral-100 dark:bg-neutral-800"}`}>
           Clear all

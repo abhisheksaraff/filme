@@ -2,14 +2,19 @@
 // The TMDB titles that match what was typed in the title box, as a list to pick from, plus the search that fills it.
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useOutsideClose } from "@/components/ui/useOutsideClose";
 import SuggestionList, { SUGGESTION_NOTE, SuggestionItem } from "@/components/ui/SuggestionList";
 import type { CatalogHit } from "@/lib/ports/catalog";
 import { services } from "@/lib/services";
 
-export function TitleHits({ hits, onPick }: { hits: CatalogHit[]; onPick: (hit: CatalogHit) => void }) {
+export function TitleHits({ hits, onPick, onClose }: { hits: CatalogHit[]; onPick: (hit: CatalogHit) => void; onClose: () => void }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  // A tap or click anywhere else hides the list; the typed title stays, and the list comes back when typing resumes.
+  useOutsideClose(wrap, hits.length > 0, onClose);
   if (hits.length === 0) return null;
   return (
+    <div ref={wrap}>
     <SuggestionList>
       {hits.map((hit) => (
         <SuggestionItem key={`${hit.kind}-${hit.tmdbId}`}>
@@ -28,6 +33,7 @@ export function TitleHits({ hits, onPick }: { hits: CatalogHit[]; onPick: (hit: 
         </SuggestionItem>
       ))}
     </SuggestionList>
+    </div>
   );
 }
 

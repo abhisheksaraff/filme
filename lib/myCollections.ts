@@ -1,7 +1,6 @@
 // lib/myCollections.ts
 // Reading a collection from a link or an IMDb export file, the weekly refresh of linked collections, and saving one with its pictures.
 import type { CoverChoice } from "@/components/PosterChooser";
-import { parseCsv } from "@/lib/importCsv";
 import { mergeRead, parseCollectionLink, type CollectionLink, type ReadTitle } from "@/lib/domain/myCollections";
 import type { ListedTitle } from "@/lib/ports/catalog";
 import type { MyCollection, MyCollectionDraft, MyCollectionSource } from "@/lib/ports/myCollections";
@@ -10,7 +9,6 @@ import { services } from "@/lib/services";
 
 /** What every failed read of a link or file says, whatever the reason. */
 export const UNABLE = "Unable to read link";
-export const UNABLE_FILE = "Unable to read file";
 
 /** Enough for any real list; stops a runaway keyword at 1,000 titles. */
 const MAX_PAGES = 50;
@@ -104,25 +102,6 @@ export async function readCollectionLink(text: string): Promise<Result<ReadColle
     return res.ok && res.value.titles.length === 0 ? fail(UNABLE) : res;
   } catch {
     return fail(UNABLE);
-  }
-}
-
-/** Reads the file IMDb's Export gives for a list: the IMDb ids in the Const column, in the list's Position order. */
-export async function readImdbFile(file: File): Promise<Result<ReadCollection>> {
-  try {
-    const rows = parseCsv(await file.text());
-    const head = (rows[0] ?? []).map((h) => h.trim().toLowerCase());
-    const id = head.indexOf("const");
-    const position = head.indexOf("position");
-    if (id < 0) return fail(UNABLE_FILE);
-    const body = rows.slice(1).filter((r) => /^tt\d{5,10}$/.test((r[id] ?? "").trim()));
-    if (position >= 0) body.sort((a, b) => Number(a[position]) - Number(b[position]));
-    const ids = [...new Set(body.map((r) => r[id].trim()))];
-    const titles = await fromImdbIds(ids);
-    if (titles.length === 0) return fail(UNABLE_FILE);
-    return ok({ source: "imdb-file", link: null, name: file.name.replace(/\.csv$/i, "").trim() || "IMDb list", overview: null, titles: unique(titles) });
-  } catch {
-    return fail(UNABLE_FILE);
   }
 }
 

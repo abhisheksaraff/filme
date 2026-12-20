@@ -15,6 +15,7 @@ import PeopleInput from "./PeopleInput";
 import TagInput from "./TagInput";
 import { parseSeatTag, rolesFor, ROLE_LABEL, seatLabel, type DraftSeat, type EntryDraft } from "./entryDraft";
 import DateField from "@/components/ui/DateField";
+import Labeled from "@/components/ui/Labeled";
 import SuggestionList, { SUGGESTION_NOTE, SuggestionItem } from "@/components/ui/SuggestionList";
 import { yearChoices } from "@/lib/domain/years";
 
@@ -46,17 +47,6 @@ interface Props {
 const byName = (a: string, b: string) => a.localeCompare(b);
 const FORMATS_SORTED = [...PRIMARY_FORMATS].sort(byName);
 const ADDONS_SORTED = [...FORMAT_ADDONS].sort(byName);
-
-function Labeled({ label, children, plain = false }: { label: string; children: React.ReactNode; plain?: boolean }) {
-  // A date box with an x inside a <label> sends the x's taps to the date picker, so those use a plain wrapper.
-  const Wrap = plain ? "div" : "label";
-  return (
-    <Wrap className="flex flex-col gap-1">
-      <span className="px-1 text-xs text-neutral-500">{label}</span>
-      {children}
-    </Wrap>
-  );
-}
 
 interface VenueSuggestion {
   key: string;

@@ -7,6 +7,7 @@
 import { FIELD_FULL } from "@/components/ui/fields";
 import SuggestionList, { SUGGESTION_NOTE, SuggestionItem } from "@/components/ui/SuggestionList";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useOutsideClose } from "@/components/ui/useOutsideClose";
 import Icon from "@/components/Icon";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import type { StarringPick } from "@/lib/adapters/supabase/credits";
@@ -45,6 +46,9 @@ export default function PeopleInput({ label, people, onChange, disabled }: Props
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  // The text whose suggestions were closed by a tap elsewhere; typing more brings them back.
+  const [closedFor, setClosedFor] = useState("");
   useLayoutEffect(() => {
     const el = list.current;
     if (el) setOverflows(el.scrollHeight > 72 + 1);
@@ -78,10 +82,12 @@ export default function PeopleInput({ label, people, onChange, disabled }: Props
 
   const text = query.trim();
   const items = text.length >= 2 && found.query === text ? found.items : [];
+  const listOpen = text.length >= 2 && closedFor !== text;
+  useOutsideClose(wrap, listOpen, () => setClosedFor(text));
   const exact = items.find((s) => s.name.toLowerCase() === text.toLowerCase());
 
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={wrap} className="flex flex-col gap-2">
       <span className="px-1 text-xs text-neutral-500">{label}</span>
 
       {people.length > 0 && (
@@ -119,7 +125,7 @@ export default function PeopleInput({ label, people, onChange, disabled }: Props
         className={FIELD_FULL}
       />
 
-      {text.length >= 2 && (
+      {listOpen && (
         <SuggestionList>
           {items.map((s) => (
             <SuggestionItem key={`${s.personId ?? "t"}-${s.tmdbId ?? s.name}`}>

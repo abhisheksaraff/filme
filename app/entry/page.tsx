@@ -199,7 +199,7 @@ function EditView() {
             onChange={setDraft}
             disabled={busy}
             showTmdbId={draft.category === "TV Show" ? (media?.tmdbId ?? null) : null}
-            titleExtra={<TitleHits hits={hits} onPick={pickHit} />}
+            titleExtra={<TitleHits hits={hits} onPick={pickHit} onClose={done} />}
             link={media ? { tmdbId: media.tmdbId, label: `${media.title}${media.releaseDate ? ` · ${media.releaseDate.slice(0, 4)}` : ""}`, onClear: () => { setMedia(null); setDraft((current) => (current ? { ...current, people: withoutMatchPeople(current.people) } : current)); } } : null}
           />
           {id && <SessionPicturesEditor sessionId={id} onTickets={setTicketUrls} />}

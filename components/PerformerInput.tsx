@@ -5,7 +5,8 @@
 import ProblemPopup from "@/components/ProblemPopup";
 import { FIELD } from "@/components/ui/fields";
 import SuggestionList, { SUGGESTION_NOTE, SuggestionItem } from "@/components/ui/SuggestionList";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useOutsideClose } from "@/components/ui/useOutsideClose";
 import { addPerformer } from "@/lib/credits";
 import type { ArtistHit } from "@/lib/ports/artists";
 import { services } from "@/lib/services";
@@ -20,6 +21,9 @@ export default function PerformerInput({ mediaId, onAdded }: Props) {
   const [role, setRole] = useState<"performer" | "opener">("performer");
   const [hits, setHits] = useState<ArtistHit[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  // The text whose suggestions were closed by a tap elsewhere; typing more brings them back.
+  const [closedFor, setClosedFor] = useState("");
 
   // Wait for a pause in typing so MusicBrainz is not asked on every keystroke.
   useEffect(() => {
@@ -47,8 +51,10 @@ export default function PerformerInput({ mediaId, onAdded }: Props) {
   }
 
   const field = FIELD;
+  const listOpen = name.trim().length >= 2 && closedFor !== name;
+  useOutsideClose(wrap, listOpen, () => setClosedFor(name));
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={wrap} className="flex flex-col gap-2">
       <div className="flex gap-2">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Add an artist" maxLength={120} className={`${field} flex-1`} />
         <select value={role} onChange={(e) => setRole(e.target.value as "performer" | "opener")} className={field} aria-label="Role">
@@ -57,7 +63,7 @@ export default function PerformerInput({ mediaId, onAdded }: Props) {
         </select>
       </div>
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
-      {name.trim().length >= 2 && (
+      {listOpen && (
         <SuggestionList>
           {hits.map((hit) => (
             <SuggestionItem key={hit.id}>
