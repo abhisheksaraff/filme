@@ -1,30 +1,18 @@
 // app/profile/collections/page.tsx
-// Your own collections: how far through each one you are, in your order (drag the six dots to change it) or sorted another way
-// just for looking. The plus makes a new one and the pencil edits one, both on the new entry page's Collection tab.
+// Your own collections: how far through each one you are, in your order (drag the six dots to change it). The plus makes a new one and the pencil edits one, both on the new entry page's Collection tab.
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import DragList from "@/components/DragList";
 import PageHeader from "@/components/PageHeader";
 import ProblemPopup from "@/components/ProblemPopup";
 import RoundButton from "@/components/RoundButton";
-import SortButton from "@/components/SortButton";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import { loadCollection } from "@/lib/collections";
-import { usePageState } from "@/lib/pageMemory";
 import type { MyCollection } from "@/lib/ports/myCollections";
 import { services } from "@/lib/services";
-
-type ViewSort = "mine" | "release-old" | "release-new" | "watched";
-
-const SORTS: { id: ViewSort; label: string }[] = [
-  { id: "mine", label: "My order" },
-  { id: "release-old", label: "Release date, oldest first" },
-  { id: "release-new", label: "Release date, newest first" },
-  { id: "watched", label: "Last watched" },
-];
 
 interface Progress {
   seen: number;
@@ -35,15 +23,11 @@ interface Progress {
   poster: string | null;
 }
 
-/** The earliest release date among the titles, for sorting by release. */
-const firstRelease = (c: MyCollection) => c.items.filter((i) => !i.removed && i.releaseDate).map((i) => i.releaseDate as string).sort()[0] ?? "";
-
 export default function MyCollectionsPage() {
   const ready = useRequireSession();
   const [list, setList] = useState<MyCollection[] | null>(null);
   const [progress, setProgress] = useState<Map<number, Progress>>(new Map());
   const [problem, setProblem] = useState<string | null>(null);
-  const [sort, setSort] = usePageState<ViewSort>("collections.sort", "mine");
 
   useEffect(() => {
     if (!ready) return;
@@ -67,19 +51,7 @@ export default function MyCollectionsPage() {
     };
   }, [ready]);
 
-  const shown = useMemo(() => {
-    if (!list) return [];
-    if (sort === "mine") return list;
-    const sorted = [...list];
-    if (sort === "watched") sorted.sort((a, b) => (progress.get(b.id)?.last ?? "").localeCompare(progress.get(a.id)?.last ?? ""));
-    else sorted.sort((a, b) => {
-      const ra = firstRelease(a);
-      const rb = firstRelease(b);
-      if (!ra || !rb) return ra ? -1 : rb ? 1 : 0;
-      return sort === "release-old" ? ra.localeCompare(rb) : rb.localeCompare(ra);
-    });
-    return sorted;
-  }, [list, sort, progress]);
+  const shown = list ?? [];
 
   async function reorder(next: MyCollection[]) {
     setList(next);
@@ -117,17 +89,11 @@ export default function MyCollectionsPage() {
   return (
     <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-6 wide:pt-0">
       <PageHeader title="Collections">
-        <SortButton value={sort} options={SORTS} onChange={setSort} />
         <RoundButton icon="plus" label="New collection" tone="dark" href="/scan/?collection=new" />
       </PageHeader>
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
       {!list && !problem && <div className="skeleton h-40 rounded-2xl" />}
-      {list && list.length === 0 && <p className="text-sm text-neutral-500">No collections yet. Tap the plus to make one.</p>}
-      {sort === "mine" ? (
-        <DragList items={shown} keyOf={(c) => String(c.id)} onReorder={(next) => void reorder(next)} render={(c, handle) => row(c, handle)} />
-      ) : (
-        <ul className="flex flex-col gap-2">{shown.map((c) => <li key={c.id}>{row(c, null)}</li>)}</ul>
-      )}
+      <DragList items={shown} keyOf={(c) => String(c.id)} onReorder={(next) => void reorder(next)} render={(c, handle) => row(c, handle)} />
     </main>
   );
 }

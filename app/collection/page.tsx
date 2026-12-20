@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import ProblemPopup from "@/components/ProblemPopup";
+import SortButton from "@/components/SortButton";
 import RewatchLine from "@/components/RewatchLine";
 import StackCard, { cardOf } from "@/components/StackCard";
 import StatusBadge from "@/components/StatusBadge";
@@ -31,6 +32,37 @@ import { logCollectionNow } from "@/lib/logCollection";
 import { formatMoney, formatRuntime, loadCollectionInfo, type CollectionInfo, type CollectionPerson } from "@/lib/collectionInfo";
 
 const today = () => new Date().toISOString().slice(0, 10);
+
+/** How the titles are shown, for looking only: the saved order comes back when the page opens again. */
+type PartSort = "saved" | "release-old" | "release-new" | "first-watched" | "last-watched" | "link";
+const PART_SORTS: { id: PartSort; label: string }[] = [
+  { id: "saved", label: "Collection order" },
+  { id: "release-old", label: "Release date, oldest first" },
+  { id: "release-new", label: "Release date, newest first" },
+  { id: "first-watched", label: "First watched" },
+  { id: "last-watched", label: "Last watched" },
+  { id: "link", label: "The link's order" },
+];
+
+/** The parts in the chosen order; titles with no date for that order go at the end. */
+function sortParts(data: CollectionData, sort: PartSort): CollectionData["detail"]["parts"] {
+  const parts = [...data.detail.parts];
+  if (sort === "saved") return parts;
+  if (sort === "link") return parts.sort((a, b) => (a.linkRank ?? Infinity) - (b.linkRank ?? Infinity));
+  const key = (p: CollectionData["detail"]["parts"][number]): string => {
+    if (sort === "release-old" || sort === "release-new") return p.releaseDate ?? "";
+    const mediaId = data.partMedia.get(partId(p));
+    const days = data.viewings.filter((v) => v.mediaId === mediaId && v.watchedOn).map((v) => v.watchedOn as string).sort();
+    return (sort === "first-watched" ? days[0] : days.at(-1)) ?? "";
+  };
+  const newestFirst = sort === "release-new" || sort === "last-watched";
+  return parts.sort((a, b) => {
+    const ka = key(a);
+    const kb = key(b);
+    if (!ka || !kb) return ka ? -1 : kb ? 1 : 0;
+    return newestFirst ? kb.localeCompare(ka) : ka.localeCompare(kb);
+  });
+}
 
 /** "1962–2021": the first and latest release years of the films that have a date. */
 function years(detail: { parts: { releaseDate: string | null }[] }): string {
@@ -99,6 +131,7 @@ function CollectionView() {
     toast(wanted ? "Removed from watchlist" : "Added to watchlist");
   }
 
+  const [partSort, setPartSort] = useState<PartSort>("saved");
   const byId = useMemo(() => new Map((data?.viewings ?? []).map((v) => [v.id, v] as const)), [data]);
 
   async function reset(): Promise<string | null> {
@@ -156,9 +189,15 @@ function CollectionView() {
             <RewatchLine passes={data.passes} onReset={reset} noun={partsNoun(data.detail, 1)} />
 
             <section className="flex flex-col gap-2">
-              <h2 className="font-serif text-lg">{isMine(data.detail.id) ? "Titles" : "Films"}</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-serif text-lg">{isMine(data.detail.id) ? "Titles" : "Films"} · {data.detail.parts.length}</h2>
+                {data.detail.parts.length > 1 && (
+                  <SortButton value={partSort} label="Sort titles" onChange={setPartSort}
+                    options={PART_SORTS.filter((s) => s.id !== "link" || data.detail.parts.some((p) => p.linkRank != null))} />
+                )}
+              </div>
               <ul className="-mx-5 flex gap-3 overflow-x-auto px-5">
-                {data.detail.parts.map((p) => {
+                {sortParts(data, partSort).map((p) => {
                   const mediaId = data.partMedia.get(partId(p));
                   const seen = data.seenParts.has(partId(p));
                   const poster = tmdbImageUrl(p.posterPath, "w185");

@@ -275,16 +275,18 @@ export default function CollectionForm({ collectionId, onLeave, onDone, onCancel
       <section className="flex flex-col gap-2">
         <Labeled label="Import from link" plain>
           <div className="flex items-center gap-2">
-            <input className={`${FIELD_SM_FULL} min-w-0`} inputMode="url" placeholder="Paste a TMDB or IMDb list link to bring in a whole collection" value={linkText}
+            <input className={`${FIELD_SM_FULL} min-w-0`} inputMode="url" placeholder="Add a link to import collection" value={linkText}
               onChange={(e) => { setLinkText(e.target.value); setLinkProblem(null); }}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void importLink(); } }} />
-            <RoundButton icon="link" label="Import from this link" tone="dark" disabled={!linkText.trim() || busy !== null} onClick={() => void importLink()} />
+            {/* Grey like Cancel until there is a link in the box, then black and ready to tap. */}
+            <RoundButton icon="link" label="Import from this link" tone="dark" disabled={!linkText.trim() || busy !== null} onClick={() => void importLink()}
+              className={linkText.trim() ? "" : "!bg-neutral-300 !text-neutral-500 disabled:!opacity-100 dark:!bg-neutral-600 dark:!text-neutral-400"} />
           </div>
         </Labeled>
         {linkProblem && <p className="px-1 text-sm text-red-600 dark:text-red-400">{linkProblem}</p>}
         {link && (
-          <div className="flex items-center justify-between gap-2 px-1">
-            <span className="text-xs text-neutral-500">{refreshedAt ? `Updated ${new Date(refreshedAt).toLocaleDateString()}` : "Not read yet"} · checked for new titles every week</span>
+          <div className="flex items-center justify-between gap-2 pl-5 pr-1">
+            <span className="text-[11px] text-neutral-400 dark:text-neutral-500">{refreshedAt ? `Last updated ${new Date(refreshedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}` : "Not read yet"}</span>
             <RoundButton icon="refresh" label="Check the link for new titles now" size="sm" disabled={busy !== null} onClick={() => void importLink(link)} />
           </div>
         )}
@@ -351,7 +353,6 @@ export default function CollectionForm({ collectionId, onLeave, onDone, onCancel
             );
           }}
         />
-        {shown.length === 0 && <p className="px-1 text-sm text-neutral-500">Search to add titles.</p>}
       </section>
 
       <PosterChooser title="Poster" shape="poster" paths={posters} defaultPath={chosen.poster ?? posters[0] ?? null} choice={poster} onChoose={setPoster} />

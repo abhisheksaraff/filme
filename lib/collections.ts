@@ -73,7 +73,7 @@ async function loadMine(collectionId: number): Promise<Result<CollectionData>> {
   ]);
   if (!mine.ok) return fail(mine.error);
   const items = mine.value.items.filter((i) => !i.removed);
-  const parts: CollectionPart[] = items.map((i, n) => ({ tmdbId: i.tmdbId ?? 0, title: i.title, releaseDate: i.releaseDate, posterPath: i.posterPath, kind: i.kind, key: n + 1, mediaId: i.mediaId }));
+  const parts: CollectionPart[] = items.map((i, n) => ({ tmdbId: i.tmdbId ?? 0, title: i.title, releaseDate: i.releaseDate, posterPath: i.posterPath, kind: i.kind, key: n + 1, mediaId: i.mediaId, linkRank: i.linkRank }));
   const pictures = chosen.ok ? chosen.value : {};
   const detail: CollectionDetail = {
     id: collectionId,

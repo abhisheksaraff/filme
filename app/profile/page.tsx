@@ -2,6 +2,7 @@
 // Your picture, storage use, and everything that is not logging or browsing.
 "use client";
 
+import PageHeader from "@/components/PageHeader";
 import ProblemPopup from "@/components/ProblemPopup";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,7 +22,7 @@ const LINKS: { href: string; label: string; note: string; icon: IconName }[] = [
   { href: "/stats/", icon: "chart", label: "Stats", note: "Totals and charts for everything you have logged" },
   { href: "/profile/appearance/", icon: "palette", label: "Appearance", note: "Light or dark, themes and decorations" },
   { href: "/profile/data/", icon: "archive", label: "Import and export", note: "Letterboxd and Trakt files" },
-  { href: "/profile/collections/", icon: "layers", label: "Collections", note: "Make your own, or bring one in from TMDB or IMDb" },
+  { href: "/profile/collections/", icon: "fan", label: "Collections", note: "Make your own, or import one from a link" },
   { href: "/home/customize/", icon: "sliders", label: "Customize Home", note: "Choose and order the rows, or shuffle them" },
   { href: "/profile/hidden/", icon: "close", label: "Do not recommend", note: "Titles kept out of Home, with undo" },
   { href: "/profile/watch/", icon: "watch", label: "Watch link", note: "Which website the Watch button opens" },
@@ -119,8 +120,8 @@ export default function ProfilePage() {
   const share = used === null ? 0 : Math.min(100, (used / FREE_BYTES) * 100);
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-8">
-      <h1 className="font-serif text-3xl tracking-tight">Profile</h1>
+    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-6 wide:pt-0">
+      <PageHeader title="Profile" />
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
 
       <div className="flex items-center gap-4">

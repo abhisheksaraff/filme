@@ -67,6 +67,8 @@ export interface CollectionPart {
   key?: number;
   /** A custom title's own id in your log. */
   mediaId?: string | null;
+  /** Where the collection's link puts it, for a collection of yours read from a link. */
+  linkRank?: number | null;
 }
 
 /** A title as a TMDB list, a keyword or an IMDb lookup gives it. */
