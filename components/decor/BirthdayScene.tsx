@@ -1,10 +1,13 @@
 // components/decor/BirthdayScene.tsx
 // On a "born today" day, that person's drawings take turns on Home: two at a time, each at a new random place, moving
 // slowly before fading out for the next pair. Some wander the whole screen on a fresh random path. Nothing shows between
-// turns. They cannot be tapped, sit behind the page, and stay away when the phone asks for less motion.
+// turns. They sit behind the page and stay away when the phone asks for less motion. A tap bursts one that stays in
+// place into confetti in the person's colours; one that travels jumps and hurries off.
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useDecorTap } from "./tap";
+import { Bits } from "./Touchy";
 import { LOOKS, SceneArt, type SceneItem } from "./birthdays";
 import { useDecor } from "./useDecor";
 
@@ -53,6 +56,13 @@ function through(p0: Point, p1: Point, p2: Point, p3: Point, t: number): Point {
 /** Runs about the screen on a random path: in from one side, a few sharp turns at uneven speeds, then out at a side. */
 function Wander({ item }: { item: SceneItem }) {
   const holder = useRef<HTMLDivElement>(null);
+  // Tapped, it jumps and runs off at several times the speed.
+  const speed = useRef(1);
+  const [jumped, setJumped] = useState(false);
+  useDecorTap(holder, () => {
+    speed.current = 3.5;
+    setJumped(true);
+  }, !jumped);
 
   useEffect(() => {
     const el = holder.current;
@@ -69,13 +79,16 @@ function Wander({ item }: { item: SceneItem }) {
     const shares = points.slice(1).map(() => between(0.6, 1.6));
     const total = shares.reduce((a, b) => a + b, 0);
     const ms = item.secs * 1000;
-    const started = performance.now();
+    let progress = 0;
+    let lastNow = performance.now();
     let face = fromLeft ? 1 : -1;
     let last = points[0];
     let frame = 0;
 
     const step = (now: number) => {
-      let t = Math.min(1, (now - started) / ms) * total;
+      progress = Math.min(1, progress + ((now - lastNow) / ms) * speed.current);
+      lastNow = now;
+      let t = progress * total;
       let i = 0;
       while (i < shares.length - 1 && t > shares[i]) {
         t -= shares[i];
@@ -85,7 +98,7 @@ function Wander({ item }: { item: SceneItem }) {
       if (Math.abs(p.x - last.x) > 0.5) face = p.x >= last.x ? 1 : -1;
       last = p;
       el.style.transform = `translate(${p.x}px, ${p.y}px) scaleX(${face})`;
-      if (now - started < ms) frame = requestAnimationFrame(step);
+      if (progress < 1) frame = requestAnimationFrame(step);
       else el.style.opacity = "0";
     };
     frame = requestAnimationFrame(step);
@@ -93,27 +106,43 @@ function Wander({ item }: { item: SceneItem }) {
   }, [item]);
 
   return (
-    <div ref={holder} className="bd-on absolute left-0 top-0 will-change-transform" style={{ transform: "translate(-400px, -400px)" }}>
-      <SceneArt name={item.art} size={item.size} className={item.inner ? `bd-${item.inner}` : ""} />
+    <div ref={holder} data-slop={16} className="bd-on absolute left-0 top-0 will-change-transform" style={{ transform: "translate(-400px, -400px)" }}>
+      <span className={`block ${jumped ? "bd-jump" : ""}`}>
+        <SceneArt name={item.art} size={item.size} className={item.inner ? `bd-${item.inner}` : ""} />
+      </span>
     </div>
   );
 }
 
-/** One drawing in place for its turn: it fades in at its spot, moves, then fades out. */
-function Placed({ item, spot }: { item: SceneItem; spot: Spot }) {
+/** One drawing for its turn: it fades in at its spot, moves, then fades out. Tapped, it bursts or hurries off. */
+function Placed({ item, spot, colors }: { item: SceneItem; spot: Spot; colors: readonly string[] }) {
   const crossing = item.motion === "cross" || item.motion === "drift";
+  const holder = useRef<HTMLDivElement>(null);
+  const moving = useRef<HTMLDivElement>(null);
+  const [tapped, setTapped] = useState(false);
+  const [over, setOver] = useState(false);
+  useDecorTap(holder, () => {
+    setTapped(true);
+    // A traveller jumps and then crosses the rest of the way at several times the speed.
+    if (crossing) moving.current?.getAnimations().forEach((a) => (a.playbackRate = 4));
+  }, !tapped && !over);
+
   // A crossing piece only takes a height and travels the width; a falling one starts high and drops; the rest stay at their spot.
   const place: CSSProperties = {
     left: crossing ? 0 : `${spot.x * 100}%`,
     top: item.motion === "fall" ? `${spot.y * 30}%` : `${spot.y * 100}%`,
     animationDuration: `${Math.min(item.secs + 0.6, TURN)}s`,
   };
+  if (over) return null;
   return (
-    <div className="bd-life absolute" style={place}>
-      <div className={`bd-on bd-${item.motion} will-change-transform`} style={{ width: item.size, height: item.size, animationDuration: `${item.secs}s` }}>
-        <span className="block" style={item.mirror ? { transform: "scaleX(-1)" } : undefined}>
-          <SceneArt name={item.art} size={item.size} className={item.inner ? `bd-${item.inner}` : ""} />
+    <div ref={holder} data-slop={14} className="bd-life absolute" style={place} onAnimationEnd={(e) => e.target === e.currentTarget && setOver(true)}>
+      <div ref={moving} className={`bd-on bd-${item.motion} relative will-change-transform`} style={{ width: item.size, height: item.size, animationDuration: `${item.secs}s` }}>
+        <span className={`decor-piece block ${tapped && !crossing ? "decor-gone" : ""} ${tapped && crossing ? "bd-jump" : ""}`}>
+          <span className="block" style={item.mirror ? { transform: "scaleX(-1)" } : undefined}>
+            <SceneArt name={item.art} size={item.size} className={item.inner ? `bd-${item.inner}` : ""} />
+          </span>
         </span>
+        {tapped && !crossing && <Bits colors={colors} count={14} />}
       </div>
     </div>
   );
@@ -144,7 +173,7 @@ export default function BirthdayScene() {
         const item = look.scene[spot.index];
         if (!item) return null;
         const key = `${theme?.slug}-${turn.round}-${spot.index}`;
-        return item.motion === "wander" ? <Wander key={key} item={item} /> : <Placed key={key} item={item} spot={spot} />;
+        return item.motion === "wander" ? <Wander key={key} item={item} /> : <Placed key={key} item={item} spot={spot} colors={look.lights.colors} />;
       })}
     </div>
   );

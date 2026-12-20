@@ -320,3 +320,32 @@ select {
 @keyframes bd-p-fall { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(14px); opacity: 0; } }
 @keyframes bd-p-snap { 0%, 60%, 100% { transform: rotate(0); } 30% { transform: rotate(-16deg); } }
 @keyframes bd-p-flow { to { stroke-dashoffset: -16; } }
+
+/* Extra holiday pieces: a shooting star, sparklers that flare, a pot that tips and spills coins, a rainbow that comes and goes,
+   a bunny's hop, a dreidel's spin, and a dragon's weave. */
+.shoot { width: 90px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, rgba(255, 255, 255, 0), #fff 70%, #fff3b0); transform-origin: right center; animation: shoot 1.3s ease-out forwards; }
+@keyframes shoot { from { transform: translate(0, 0) rotate(28deg); opacity: 0; } 15% { opacity: 1; } to { transform: translate(220px, 120px) rotate(28deg); opacity: 0; } }
+.flare { animation: flare 6s ease-in-out infinite; }
+@keyframes flare { 0%, 40%, 100% { opacity: 0; transform: scale(0.3); } 50%, 80% { opacity: 1; transform: scale(1); } 65% { transform: scale(1.25); } }
+.spark-ray { position: absolute; left: 0; top: 0; width: 2px; height: 14px; margin-left: -1px; border-radius: 1px; transform-origin: 50% 0; transform: rotate(var(--a)); animation: twinkle 0.4s linear infinite; }
+.pot-tip { transform-origin: 80% 100%; animation: pot-tip 14s ease-in-out infinite; }
+@keyframes pot-tip { 0%, 55%, 100% { transform: rotate(0); } 62%, 72% { transform: rotate(38deg); } 80% { transform: rotate(-4deg); } 86% { transform: rotate(0); } }
+.coin-spill { opacity: 0; animation: coin-spill 14s ease-in infinite; }
+@keyframes coin-spill { 0%, 63% { opacity: 0; transform: translate(0, 0); } 65% { opacity: 1; } 68% { transform: translate(var(--cx), var(--cy)); } 76% { opacity: 1; transform: translate(calc(var(--cx) * 1.5), 30px); } 80%, 100% { opacity: 0; transform: translate(calc(var(--cx) * 1.5), 30px); } }
+.rainbow-fade { animation: rainbow-fade 18s ease-in-out infinite; }
+@keyframes rainbow-fade { 0%, 100% { opacity: 0; } 30%, 70% { opacity: 0.65; } }
+.hop { animation: hop 0.9s ease-in-out infinite; }
+@keyframes hop { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-20px); } }
+.leap { animation: leap 0.9s ease-out; }
+@keyframes leap { 0% { transform: translateY(0) rotate(0); } 40% { transform: translateY(-70px) rotate(-20deg); } 100% { transform: translateY(0) rotate(-360deg); } }
+.roll { animation: bd-spin 1.4s linear infinite; }
+.roll-fast { animation: bd-spin 0.25s linear infinite; }
+.weave { animation: weave 2.4s ease-in-out infinite; }
+@keyframes weave { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(26px); } }
+.scatter { animation: scatter 0.9s ease-out forwards; }
+@keyframes scatter { to { transform: translate(var(--dx, 0), var(--dy, -200px)) rotate(20deg); opacity: 0; } }
+/* A tapped birthday piece that travels jumps, then hurries off. */
+.bd-jump { animation: leap 0.8s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .flare, .pot-tip, .coin-spill, .rainbow-fade, .hop, .roll, .weave { animation: none; }
+}

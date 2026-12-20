@@ -1,5 +1,6 @@
 // components/decor/Scene.tsx
-// The moving background of the active theme: snow, fireworks, lanterns, a night sky, balloons, or Halloween walkers.
+// The moving background of the active theme: snow, fireworks, lanterns, a night sky, balloons, Halloween walkers and more.
+// Every theme has two or three things going on.
 // It is drawn behind the page, so text always reads over it. Taps on the page reach it through tap.ts: pieces pop,
 // fireworks go off early (or fizzle and fall), creatures lunge. Only opacity and position are animated so it stays smooth on iPhone.
 "use client";
@@ -9,6 +10,7 @@ import { Accent, Balloon, Bat, Cloud, Dracula, Lantern, Monster, Moon, Petal, Sl
 import { useDecorTap } from "./tap";
 import { Bits, Piece } from "./Touchy";
 import { useDecor } from "./useDecor";
+import { Coin, Dragon, Goose, Rainbow, ShootingStar, Sparkler, SpillingPot } from "./festive";
 
 /** Deterministic pseudo-random numbers, so a piece keeps its place between renders. */
 const seeded = (i: number, salt: number) => {
@@ -259,6 +261,17 @@ function Night() {
   );
 }
 
+/** The Eid sky: the night with its moon and stars, shooting stars, and glowing lanterns floating up. */
+function EidNight() {
+  return (
+    <>
+      <Night />
+      <ShootingStars />
+      <Drifting count={5} direction="up" slow={1.6} bits={EID_BITS} render={(i) => <Accent name="lantern" size={26 + Math.round(seeded(i, 6) * 8)} />} />
+    </>
+  );
+}
+
 function Lanterns() {
   return (
     <>
@@ -395,6 +408,90 @@ const SPRINKLES = ["#ff5c8a", "#5cc8ff", "#ffd54a", "#62d26f", "#c58bff"];
 const SNOW_BITS = ["#ffffff", "#cfe8ff", "#e6f3ff"];
 const SLEIGH_BITS = ["#ffd54a", "#e5322d", "#62d26f", "#ffffff"];
 
+const GOLD_BITS = ["#ffd54a", "#ffe08a", "#e0a800"];
+const SHAMROCK_BITS = ["#2fb560", "#7be59d", "#1d7f40"];
+const EGG_BITS = ["#b79cff", "#7ce0c3", "#ffd54a", "#ff8fb1"];
+const HANUKKAH_BITS = ["#5cc8ff", "#2f6fdb", "#9cc9ff"];
+const ENVELOPE_BITS = ["#e23b2e", "#ffd54a"];
+const MAPLE_BITS = ["#e5322d", "#ff7a76", "#ffb3b0"];
+const EID_BITS = ["#f5c14b", "#1a9e8f", "#ffe08a"];
+const RAINBOW_BITS = ["#e5322d", "#ffd54a", "#62d26f", "#3d8bfd"];
+
+/** Now and then a shooting star streaks across the upper sky. */
+function ShootingStars() {
+  const [star, setStar] = useState<{ id: number; left: number; top: number } | null>(null);
+  useEffect(() => {
+    const timer = star
+      ? setTimeout(() => setStar(null), 1500)
+      : setTimeout(() => {
+          if (document.visibilityState === "visible") setStar({ id: Date.now(), left: between(4, 55), top: between(3, 30) });
+        }, between(5, 12) * 1000);
+    return () => clearTimeout(timer);
+  }, [star]);
+  if (!star) return null;
+  return (
+    <Piece key={star.id} colors={STAR_BITS} back={600000} slop={30} className="absolute block" style={{ left: `${star.left}%`, top: `${star.top}%` }}>
+      <ShootingStar />
+    </Piece>
+  );
+}
+
+/** Two sparklers near the bottom corners that flare up in turn. */
+function EdgeSparklers({ color }: { color: string }) {
+  return (
+    <>
+      {[{ left: "4%", delay: 0 }, { left: "92%", delay: 3 }].map((s) => (
+        <Piece key={s.left} colors={[color, "#ffffff", "#ffe9a8"]} back={5000} slop={20} className="absolute bottom-[13%] block" style={{ left: s.left }}>
+          <Sparkler delay={s.delay} color={color} />
+        </Piece>
+      ))}
+    </>
+  );
+}
+
+/** A few gold coins dotted about that glint. */
+function Coins() {
+  return (
+    <>
+      {Array.from({ length: 6 }, (_, i) => (
+        <Piece key={i} colors={GOLD_BITS} back={9000} slop={14} className="twinkle absolute block" style={{ left: `${4 + seeded(i, 11) * 88}%`, top: `${10 + seeded(i, 12) * 70}%`, animationDelay: `${seeded(i, 13) * 3}s` }}>
+          <Coin size={16 + Math.round(seeded(i, 14) * 6)} />
+        </Piece>
+      ))}
+    </>
+  );
+}
+
+/** A row of tulips along the bottom, each swaying on its stem; a tap makes one swing harder. */
+function Tulips() {
+  return (
+    <>
+      {[6, 30, 66, 88].map((left, i) => (
+        <Piece key={left} mode="kick" colors={EGG_BITS} slop={14} className="swing absolute bottom-[11%] block" style={{ left: `${left}%`, transformOrigin: "bottom center", animationDuration: `${3.5 + i * 0.6}s`, animationDelay: `${-i * 1.1}s` }}>
+          <Accent name="tulip" size={36} />
+        </Piece>
+      ))}
+    </>
+  );
+}
+
+/** A flock of geese in a loose V; a tap scatters them. */
+function Geese({ scattered }: { scattered: boolean }) {
+  return (
+    <div className="flex items-start gap-2">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <span
+          key={i}
+          className={`block ${scattered ? "bat-scatter" : ""}`}
+          style={{ marginTop: Math.abs(2 - i) * 12, "--dx": `${(i - 2) * 70}px`, "--dy": `${i % 2 ? -240 : -170}px` } as CSSProperties}
+        >
+          <Goose size={30 + (i === 2 ? 6 : 0)} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 const SCENES: Record<string, () => ReactNode> = {
   christmas: () => (
     <>
@@ -408,12 +505,57 @@ const SCENES: Record<string, () => ReactNode> = {
       <Crosser top="16%" seconds={20} wait={WAIT_CUPID} first={25} bits={PETALS}><Accent name="cupid" size={54} /></Crosser>
     </>
   ),
-  "lunar-new-year": () => <Lanterns />,
-  "eid-al-fitr": () => <Night />,
-  "eid-al-adha": () => <Night />,
-  "new-year": () => <Fireworks colors={GOLD} gap={GAP_FEW} />,
-  "canada-day": () => <Fireworks colors={RED} gap={GAP_FEWER} />,
-  diwali: () => <Fireworks colors={MULTI} gap={GAP_FEW} />,
+  "lunar-new-year": () => (
+    <>
+      <Lanterns />
+      <Drifting count={8} direction="down" slow={1.4} bits={ENVELOPE_BITS} render={(i) => <Accent name="envelope" size={20 + Math.round(seeded(i, 6) * 8)} />} />
+      <Crosser top="30%" seconds={18} wait={[35, 60]} first={12} bits={LANTERN_BITS}><span className="weave block"><Dragon /></span></Crosser>
+    </>
+  ),
+  "eid-al-fitr": () => <EidNight />,
+  "eid-al-adha": () => <EidNight />,
+  "new-year": () => (
+    <>
+      <Fireworks colors={GOLD} gap={GAP_FEW} />
+      <Drifting count={18} direction="down" slow={1.3} bits={SPRINKLES} render={(i) => <i className="block h-1.5 w-3 rounded-full" style={{ background: GOLD[i % GOLD.length], transform: `rotate(${i * 37}deg)` }} />} />
+      <EdgeSparklers color="#ffd54a" />
+    </>
+  ),
+  "canada-day": () => (
+    <>
+      <Fireworks colors={RED} gap={GAP_FEWER} />
+      <Drifting count={10} direction="down" slow={1.3} bits={MAPLE_BITS} render={(i) => <Accent name="mapleleaf" size={18 + Math.round(seeded(i, 6) * 10)} />} />
+      <Crosser top="18%" seconds={14} wait={[30, 55]} first={10} slop={34}>{(scattered) => <Geese scattered={scattered} />}</Crosser>
+    </>
+  ),
+  diwali: () => (
+    <>
+      <Fireworks colors={MULTI} gap={GAP_FEW} />
+      <Drifting count={6} direction="up" slow={1.5} bits={MULTI} render={(i) => <Accent name="diya" size={26 + Math.round(seeded(i, 6) * 8)} />} />
+      <EdgeSparklers color="#ff8a2a" />
+    </>
+  ),
+  "st-patricks": () => (
+    <>
+      <Drifting count={12} direction="down" slow={1.3} bits={SHAMROCK_BITS} render={(i) => <Accent name="shamrock" size={16 + Math.round(seeded(i, 6) * 12)} />} />
+      <Piece colors={RAINBOW_BITS} back={12000} slop={6} className="rainbow-fade absolute left-1/2 top-[7%] block -translate-x-1/2"><Rainbow size={220} /></Piece>
+      <Piece colors={GOLD_BITS} back={8000} slop={16} className="absolute bottom-[12%] right-[6%] block"><SpillingPot /></Piece>
+    </>
+  ),
+  easter: () => (
+    <>
+      <Drifting count={8} direction="up" slow={1.2} bits={EGG_BITS} render={(i) => <Accent name="egg" size={22 + Math.round(seeded(i, 6) * 12)} />} />
+      <Tulips />
+      <Crosser top="78%" seconds={14} wait={[25, 45]} first={6} slop={20}>{(tapped) => <span className={`block ${tapped ? "leap" : "hop"}`}><Accent name="bunny" size={52} /></span>}</Crosser>
+    </>
+  ),
+  hanukkah: () => (
+    <>
+      <Drifting count={14} direction="down" slow={1.4} bits={HANUKKAH_BITS} render={(i) => <Star size={8 + Math.round(seeded(i, 6) * 8)} color={HANUKKAH_BITS[i % HANUKKAH_BITS.length]} />} />
+      <Coins />
+      <Crosser top="80%" seconds={16} wait={[20, 40]} first={5} slop={20}>{(tapped) => <span className={`block ${tapped ? "roll-fast" : "roll"}`}><Accent name="dreidel" size={42} /></span>}</Crosser>
+    </>
+  ),
   birthday: () => (
     <>
       <Drifting count={7} direction="up" slow={1.1} bits={BALLOONS} render={(i) => <Balloon size={34 + Math.round(seeded(i, 6) * 16)} color={BALLOONS[i % BALLOONS.length]} />} />
