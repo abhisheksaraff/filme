@@ -1,5 +1,5 @@
 // components/RatingsLine.tsx
-// Under a title: a plain-text IMDb link, then IMDb's rating.
+// Under a title: a plain-text IMDb link, then IMDb's rating (or the catalogue's when IMDb has none).
 import Icon from "@/components/Icon";
 import { formatScore } from "@/lib/domain/score";
 import type { TitleLinks } from "@/lib/ports/ratings";
@@ -11,8 +11,8 @@ interface Props {
 const num = formatScore;
 
 export default function RatingsLine({ links }: Props) {
-  const shown = links?.imdbRating ?? null;
-  // Only IMDb's rating is shown; TMDB's score is never a stand-in, and your own rating is never shown.
+  // IMDb's rating; when IMDb has none yet, the catalogue's score stands in; with neither, no rating is drawn.
+  const shown = links?.imdbRating ?? (links?.tmdbRating != null && links.tmdbRating > 0 ? Math.round(links.tmdbRating * 10) / 10 : null);
 
   return (
     <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">

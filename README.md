@@ -43,7 +43,7 @@ Filmè is a personal watch log built for the iPhone home screen. Scan a ticket a
 - **Detail pages** for movies, shows, seasons, episodes, collections and people, with IMDb ratings, cast, and more like this.
 - **Photo viewer** for every poster, cover and still: browse TMDB's pictures, upload your own, download, and choose the main one.
 - **Progress rings** on posters, and completion cards for finished seasons, shows and collections.
-- **IMDb ratings** from OMDb when a page opens, plus a daily job that reads IMDb's own ratings file so new releases get theirs within a day.
+- **IMDb ratings** from OMDb when a rating is about to be shown, then from IMDb's own published ratings file when OMDb has none yet, then TMDB's score, and nothing if there is none.
 
 <!-- ![Title pages and photo viewer](./public/readme/title.gif) -->
 
@@ -70,7 +70,7 @@ Filmè is a personal watch log built for the iPhone home screen. Scan a ticket a
 | Styling | Tailwind CSS 4 with a custom `wide` variant for big landscape screens |
 | Validation | Zod |
 | On-device reading | Tesseract.js (OCR), PDF.js |
-| Backend | Supabase: Postgres with Row Level Security, Auth, Storage, Vault, pg_cron |
+| Backend | Supabase: Postgres with Row Level Security, Auth, Storage, Vault |
 | Server code | Supabase Edge Functions (Deno) |
 | Data sources | TMDB, OMDb, IMDb datasets, MusicBrainz, Openverse, Nominatim, OpenStreetMap / CARTO |
 | AI | Gemini, OpenAI, Claude (your own keys, tried in your chosen order) |
@@ -99,7 +99,7 @@ pages and components  →  lib/services.ts  →  lib/ports/*     (what the app n
 | `tmdb` | Proxies TMDB through an allow-list of paths |
 | `ai` | Reads tickets, looks up moving holidays, answers plain-language questions about your log |
 | `omdb` | Looks up an IMDb rating with your saved OMDb keys |
-| `imdb-daily` | Runs every morning and fills in IMDb ratings from IMDb's published ratings file |
+| `imdb-file` | Looks up IMDb ratings in IMDb's published ratings file when OMDb does not have them yet |
 | `keys` | Saves and tests your API keys in Vault |
 | `files` | Uploads and serves ticket stubs and photos from your S3 bucket |
 | `link-check` | Checks whether a page on another site exists |
@@ -148,13 +148,7 @@ npm run test:rls    # checks every table's Row Level Security
 
 1. **Migrations:** apply everything in `supabase/migrations/` in order, either with `supabase db push` or by pasting each file into the SQL Editor.
 2. **Function secrets:** add the bucket settings (`B2_*`) under *Edge Functions → Secrets*.
-3. **Daily IMDb job:** save the project URL and service_role key in Vault once:
-   ```sql
-   select vault.create_secret('https://your-project-ref.supabase.co', 'project_url');
-   select vault.create_secret('your-service-role-key', 'service_role_key');
-   ```
-   Migration `0031` schedules the job with pg_cron.
-4. **Your API keys** (TMDB, OMDb, Gemini, OpenAI, Claude) are added inside the app under *Profile → API keys*. They are stored in Vault and never sent back to the browser.
+3. **Your API keys** (TMDB, OMDb, Gemini, OpenAI, Claude) are added inside the app under *Profile → API keys*. They are stored in Vault and never sent back to the browser.
 
 ---
 
@@ -202,7 +196,7 @@ public/                  icons and static files
 
 - **Row Level Security on every table:** each person can only read and write their own rows, and `npm run test:rls` checks it.
 - **No secrets in the browser:** API keys live in Supabase Vault and are only used inside Edge Functions.
-- **Locked-down functions:** each function checks who is calling (the signed-in user, or the daily schedule for `imdb-daily`), most have a daily limit, and all accept only known inputs. For example, TMDB paths go through an allow-list, and file paths must start with your own user id.
+- **Locked-down functions:** each function checks who is calling (the signed-in user), most have a daily limit, and all accept only known inputs. For example, TMDB paths go through an allow-list, and file paths must start with your own user id.
 - **Your files stay yours:** ticket stubs and photos go to your own bucket, served through short-lived links.
 
 ---

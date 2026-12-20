@@ -22,7 +22,7 @@ export async function requireUser(req: Request): Promise<{ userId: string }> {
 
 /** Counts this call against today's limit and refuses once it is used up. */
 /** What each limited function is called in the message. */
-const LIMIT_NAMES: Record<string, string> = { tmdb: "TMDB", ai: "Ask AI", omdb: "ratings" };
+const LIMIT_NAMES: Record<string, string> = { tmdb: "TMDB", ai: "Ask AI", omdb: "ratings", "imdb-file": "ratings" };
 
 export async function enforceLimit(userId: string, fn: string, perDay: number): Promise<void> {
   const { data, error } = await adminClient().rpc("app_bump_usage", {

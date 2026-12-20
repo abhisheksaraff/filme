@@ -1,5 +1,6 @@
 // lib/adapters/supabase/SupabaseRatingsRepository.ts
 // IMDb ids and ratings for the title pages: saved on the title, refreshed from OMDb at most weekly.
+import { imdbFileRating } from "@/lib/adapters/imdb/ImdbFile";
 import { edgeCatalog } from "@/lib/adapters/tmdb/EdgeCatalog";
 import { ok } from "@/lib/ports/result";
 import { cardKey, scoreKey, type CardTitle, type ImdbInfo, type RatingsRepository, type ScoreItem } from "@/lib/ports/ratings";
@@ -91,21 +92,26 @@ export const supabaseRatingsRepository: RatingsRepository = {
           let imdb: number | null = null;
           if (imdbId) {
             const res = await callFunction<{ rating: number | null }>("omdb", { imdbId });
-            // Both keys used up, no key, or OMDb down: nothing is saved, the catalogue score stands, and OMDb is left alone a while.
-            if (!res.ok) {
-              omdbPausedUntil = Date.now() + 10 * 60_000;
+            if (res.ok) imdb = res.value.rating;
+            // Both keys used up, no key, or OMDb down: OMDb is left alone a while.
+            else omdbPausedUntil = Date.now() + 10 * 60_000;
+            // OMDb has no rating (or could not be asked): IMDb's own published file is tried next.
+            if (imdb === null) imdb = await imdbFileRating(imdbId);
+            // Still nothing and OMDb could not be asked: nothing is saved, the catalogue score stands, and it is tried again later.
+            if (imdb === null && !res.ok) {
               asked.delete(keyOf(item));
               if (tmdb !== null && tmdb > 0 && !out.has(keyOf(item))) opts?.onScore?.(keyOf(item), Math.round(tmdb * 10) / 10);
               continue;
             }
-            imdb = res.value.rating;
           }
           const now = new Date().toISOString();
-          if (item.mediaId) await db.from("media_items").update({ imdb_id: imdbId, imdb_rating: imdb, imdb_rating_at: now }).eq("id", item.mediaId);
+          // A rating already saved is never wiped by an answer of "none".
+          const keep = imdb ?? k?.imdb ?? null;
+          if (item.mediaId) await db.from("media_items").update({ imdb_id: imdbId, imdb_rating: keep, imdb_rating_at: now }).eq("id", item.mediaId);
           else if (item.tmdbId !== null) {
-            await db.from("title_scores").upsert({ category: item.kind, tmdb_id: item.tmdbId, imdb_id: imdbId, imdb_rating: imdb, tmdb_rating: tmdb, released_at: releasedAt && /^\d{4}-\d{2}-\d{2}/.test(releasedAt) ? releasedAt.slice(0, 10) : null, imdb_checked_at: now }, { onConflict: "user_id,category,tmdb_id" });
+            await db.from("title_scores").upsert({ category: item.kind, tmdb_id: item.tmdbId, imdb_id: imdbId, imdb_rating: keep, tmdb_rating: tmdb, released_at: releasedAt && /^\d{4}-\d{2}-\d{2}/.test(releasedAt) ? releasedAt.slice(0, 10) : null, imdb_checked_at: now }, { onConflict: "user_id,category,tmdb_id" });
           }
-          const score = imdb ?? tmdb;
+          const score = keep ?? tmdb;
           if (score !== null && score > 0) opts?.onScore?.(keyOf(item), Math.round(score * 10) / 10);
         }
       };
@@ -122,7 +128,7 @@ export const supabaseRatingsRepository: RatingsRepository = {
     const wholes = items.filter((i) => i.season == null || i.episode == null);
     const episodes = items.filter((i) => i.season != null && i.episode != null);
     const [media, saved] = await Promise.all([
-      db.from("media_items").select("id, tmdb_id, imdb_id, imdb_rating, imdb_rating_at").in("id", ids),
+      db.from("media_items").select("id, tmdb_id, imdb_id, imdb_rating, imdb_rating_at, vote_average").in("id", ids),
       episodes.length ? db.from("episode_scores").select("media_id, season, episode, imdb_id, imdb_rating, checked_at").in("media_id", [...new Set(episodes.map((i) => i.mediaId))]) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     ]);
     const rows = new Map((media.data ?? []).map((r) => [r.id as string, r] as const));
@@ -131,7 +137,9 @@ export const supabaseRatingsRepository: RatingsRepository = {
       const r = rows.get(item.mediaId);
       const id = (r?.imdb_id as string | null | undefined) ?? null;
       const at = r?.imdb_rating_at as string | null | undefined;
+      // IMDb's rating when saved; otherwise the catalogue's score stands in until IMDb has one.
       if (id && r?.imdb_rating != null) out.set(item.key, { imdbId: id, rating: Number(r.imdb_rating) });
+      else if (id && Number(r?.vote_average) > 0) out.set(item.key, { imdbId: id, rating: Number(r?.vote_average) });
       if (!id || !at || Date.now() - Date.parse(at) > LIST_STALE_MS) late.push(item);
     }
     const have = new Map<string, Record<string, unknown>>((saved.data ?? []).map((r) => [`${r.media_id}:${r.season}:${r.episode}`, r]));
@@ -178,13 +186,17 @@ export const supabaseRatingsRepository: RatingsRepository = {
             let rating: number | null = null;
             if (imdbId) {
               const res = await callFunction<{ rating: number | null }>("omdb", { imdbId });
-              if (!res.ok) {
-                omdbPausedUntil = Date.now() + 10 * 60_000;
+              if (res.ok) rating = res.value.rating;
+              else omdbPausedUntil = Date.now() + 10 * 60_000;
+              // OMDb has no rating (or could not be asked): IMDb's own published file is tried next.
+              if (rating === null) rating = await imdbFileRating(imdbId);
+              if (rating === null && !res.ok) {
                 asked.delete(`c:${item.key}`);
                 continue;
               }
-              rating = res.value.rating;
             }
+            const before = have.get(cardKey(item.mediaId, item.season, item.episode))?.imdb_rating;
+            rating ??= before == null ? null : Number(before);
             await db.from("episode_scores").upsert({ media_id: item.mediaId, season: item.season, episode: item.episode, imdb_id: imdbId, imdb_rating: rating, checked_at: new Date().toISOString() }, { onConflict: "user_id,media_id,season,episode" });
             if (imdbId && rating !== null) onInfo(item.key, { imdbId, rating });
           }
@@ -226,9 +238,13 @@ export const supabaseRatingsRepository: RatingsRepository = {
     const fresh = imdbRating !== null && checkedAt !== null && Date.now() - Date.parse(checkedAt) < STALE_MS;
     if (imdbId && !fresh) {
       const res = await callFunction<{ rating: number | null }>("omdb", { imdbId });
-      // Without a key (or when OMDb is down) the TMDB rating is shown instead, and nothing is saved.
-      if (res.ok) {
-        imdbRating = res.value.rating;
+      let found = res.ok ? res.value.rating : null;
+      // OMDb has no rating (or could not be asked): IMDb's own published file is tried next.
+      if (found === null) found = await imdbFileRating(imdbId);
+      // Without an answer from either (OMDb down and nothing in the file) nothing is saved; the TMDB rating is shown instead.
+      if (res.ok || found !== null) {
+        // A rating already saved is never wiped by an answer of "none".
+        if (found !== null) imdbRating = found;
         if (mediaId) await db.from("media_items").update({ imdb_rating: imdbRating, imdb_rating_at: new Date().toISOString() }).eq("id", mediaId);
       }
     }

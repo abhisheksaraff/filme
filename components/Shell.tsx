@@ -7,7 +7,6 @@ import { useEffect } from "react";
 import BottomNav from "@/components/BottomNav";
 import FocusProxy from "@/components/FocusProxy";
 import RoundButton from "@/components/RoundButton";
-import { logImdbTest } from "@/lib/debug/imdbTest";
 import { notePath, openedFromOutside, recallScroll, saveScroll } from "@/lib/pageMemory";
 
 /** No bottom bar: signed-out pages and the full-screen recap. */
@@ -27,11 +26,6 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const showBack = !NO_BACK.includes(path);
   const overCover = OVER_COVER.includes(path);
   const fullScreen = FULL_SCREEN.includes(path);
-
-  // TEMPORARY test: prints the IMDb rating check for one film in the console.
-  useEffect(() => {
-    void logImdbTest();
-  }, []);
 
   // Keeps each page's scroll position, and returns to it when the page is reached with Back.
   useEffect(() => {

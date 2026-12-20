@@ -6,7 +6,7 @@ import type { Result } from "./result";
 export interface TitleLinks {
   /** null when the title was added by hand or the catalogue has no IMDb page for it. */
   imdbId: string | null;
-  /** IMDb's own rating, from OMDb; null without an OMDb key or when IMDb has none. */
+  /** IMDb's own rating, from OMDb or else IMDb's published ratings file; null when neither has one yet. */
   imdbRating: number | null;
   /** The catalogue's rating, shown instead when IMDb's is not available. */
   tmdbRating: number | null;

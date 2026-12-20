@@ -22,5 +22,5 @@ verify_jwt = false
 [functions.omdb]
 verify_jwt = false
 
-[functions.imdb-daily]
+[functions.imdb-file]
 verify_jwt = false
