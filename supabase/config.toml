@@ -24,3 +24,6 @@ verify_jwt = false
 
 [functions.imdb-file]
 verify_jwt = false
+
+[functions.imdb-list]
+verify_jwt = false

@@ -15,11 +15,10 @@ import TitleHero from "@/components/TitleHero";
 import WatchedCard from "@/components/WatchedCard";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
-import { isOut, loadCollection, type CollectionData } from "@/lib/collections";
+import { isMine, isOut, loadCollection, partHref, partId, partsNoun, type CollectionData } from "@/lib/collections";
 import { seenState } from "@/lib/domain/passes";
 import type { Completion } from "@/lib/ports/passes";
 import { services } from "@/lib/services";
-import { previewHref } from "@/lib/home/rows";
 import CollectionDoNotRecommend from "@/components/CollectionDoNotRecommend";
 import DateField from "@/components/ui/DateField";
 import Popup, { PopupAction } from "@/components/Popup";
@@ -38,6 +37,14 @@ function years(detail: { parts: { releaseDate: string | null }[] }): string {
   const ys = detail.parts.flatMap((p) => (p.releaseDate ? [p.releaseDate.slice(0, 4)] : []));
   if (ys.length === 0) return "";
   return ys[0] === ys[ys.length - 1] ? ys[0] : `${ys[0]}–${ys[ys.length - 1]}`;
+}
+
+/** For one of your collections: its titles' posters, or the covers of its first few titles. */
+async function ownPictures(parts: CollectionData["detail"]["parts"], kind: "poster" | "backdrop"): Promise<string[]> {
+  if (kind === "poster") return [...new Set(parts.flatMap((p) => (p.posterPath && !p.posterPath.startsWith("http") ? [p.posterPath] : [])))];
+  const titles = parts.filter((p) => p.kind !== "Custom").slice(0, 8);
+  const all = await Promise.all(titles.map((p) => services.catalog.images({ kind: p.kind === "TV Show" ? "TV Show" : "Movie", tmdbId: p.tmdbId })));
+  return [...new Set(all.flatMap((r) => (r.ok ? r.value.backdrops.slice(0, 5) : [])))];
 }
 
 function CollectionView() {
@@ -92,7 +99,6 @@ function CollectionView() {
     toast(wanted ? "Removed from watchlist" : "Added to watchlist");
   }
 
-  const byTmdb = useMemo(() => new Map((data?.viewings ?? []).map((v) => [v.tmdbId, v] as const)), [data]);
   const byId = useMemo(() => new Map((data?.viewings ?? []).map((v) => [v.id, v] as const)), [data]);
 
   async function reset(): Promise<string | null> {
@@ -111,7 +117,7 @@ function CollectionView() {
     setBusy(false);
     setWhen(null);
     if (!res.ok) return setProblem(res.error);
-    toast(`Logged ${res.value} ${res.value === 1 ? "film" : "films"}`);
+    toast(`Logged ${res.value} ${partsNoun(data.detail, res.value)}`);
     setReload((n) => n + 1);
   }
 
@@ -131,7 +137,7 @@ function CollectionView() {
         onCoverClick={data ? () => setViewer("backdrop") : undefined}
         onPosterClick={data ? () => setViewer("poster") : undefined}
         title={data?.detail.name ?? ""}
-        subtitle={data ? `${data.detail.parts.length} films` : ""}
+        subtitle={data ? `${data.detail.parts.length} ${partsNoun(data.detail)}` : ""}
         loading={!data && !problem}
       />
       <div className="flex flex-col gap-5 px-5 pb-8">
@@ -139,7 +145,7 @@ function CollectionView() {
         {data && (
           <>
             <InfoCards cards={[
-              { label: "Details", value: [years(data.detail), `${data.detail.parts.length} films`].filter(Boolean).join(" · ") },
+              { label: "Details", value: [years(data.detail), `${data.detail.parts.length} ${partsNoun(data.detail)}`].filter(Boolean).join(" · ") },
               { label: "Genres", value: info?.genres.slice(0, 6).join(", ") },
               { label: "Runtime", value: info && info.runtime > 0 && formatRuntime(info.runtime) },
               { label: "Box office", value: info && info.revenue > 0 && formatMoney(info.revenue) },
@@ -147,17 +153,18 @@ function CollectionView() {
             ]} />
             {data.detail.overview && <p className="text-sm text-neutral-600 dark:text-neutral-400">{data.detail.overview}</p>}
             <TitleActions wanted={wanted} watched={state?.kind === "eye"} progress={state?.kind === "ring" ? state.progress : undefined} canBookmark watch={null} busy={busy} onToggleWanted={() => void toggleWanted()} onLog={() => setWhen("ask")} />
-            <RewatchLine passes={data.passes} onReset={reset} noun="film" />
+            <RewatchLine passes={data.passes} onReset={reset} noun={partsNoun(data.detail, 1)} />
 
             <section className="flex flex-col gap-2">
-              <h2 className="font-serif text-lg">Films</h2>
+              <h2 className="font-serif text-lg">{isMine(data.detail.id) ? "Titles" : "Films"}</h2>
               <ul className="-mx-5 flex gap-3 overflow-x-auto px-5">
                 {data.detail.parts.map((p) => {
-                  const mine = byTmdb.get(p.tmdbId);
+                  const mediaId = data.partMedia.get(partId(p));
+                  const seen = data.seenParts.has(partId(p));
                   const poster = tmdbImageUrl(p.posterPath, "w185");
                   return (
-                    <li key={p.tmdbId} className="w-28 shrink-0 md:w-36 lg:w-40">
-                      <Link href={mine ? `/title/?id=${mine.mediaId}` : previewHref("Movie", p.tmdbId)} className="flex flex-col gap-1">
+                    <li key={partId(p)} className="w-28 shrink-0 md:w-36 lg:w-40">
+                      <Link href={partHref(p, mediaId)} className="flex flex-col gap-1">
                         <span className="relative block">
                           {poster ? (
                             // eslint-disable-next-line @next/next/no-img-element
@@ -165,10 +172,10 @@ function CollectionView() {
                           ) : (
                             <span className="block aspect-[2/3] w-full rounded-xl bg-neutral-200 dark:bg-neutral-800" />
                           )}
-                          {mine && <StatusBadge kind="watched" maxSize={28} className="absolute right-[4%] top-[3%]" />}
+                          {seen && <StatusBadge kind="watched" maxSize={28} className="absolute right-[4%] top-[3%]" />}
                         </span>
                         <span className="font-serif text-sm leading-tight">{p.title}</span>
-                        <span className="text-xs text-neutral-500">{isOut(p) ? p.releaseDate?.slice(0, 4) : p.releaseDate ? `Out ${p.releaseDate}` : "Not out yet"}</span>
+                        <span className="text-xs text-neutral-500">{isOut(p) ? [p.releaseDate?.slice(0, 4), p.kind === "TV Show" ? "TV Show" : null].filter(Boolean).join(" · ") : p.releaseDate ? `Out ${p.releaseDate}` : "Not out yet"}</span>
                       </Link>
                     </li>
                   );
@@ -181,7 +188,7 @@ function CollectionView() {
                 <section key={group} className="flex flex-col gap-2">
                   <h2 className="font-serif text-lg">{group}</h2>
                   <ul className="-mx-5 flex gap-3 overflow-x-auto px-5">
-                    {people.map((p) => <PersonCircle key={`${group}-${p.tmdbId}`} href={`/person/?tmdb=${p.tmdbId}`} name={p.name} profilePath={p.profilePath} note={`${p.films} ${p.films === 1 ? "film" : "films"}`} />)}
+                    {people.map((p) => <PersonCircle key={`${group}-${p.tmdbId}`} href={`/person/?tmdb=${p.tmdbId}`} name={p.name} profilePath={p.profilePath} note={`${p.films} ${partsNoun(data.detail, p.films)}`} />)}
                   </ul>
                 </section>
               ),
@@ -224,6 +231,7 @@ function CollectionView() {
           scope={`collection:${data.detail.id}`}
           kind={viewer}
           load={async () => {
+            if (isMine(data.detail.id)) return ownPictures(data.detail.parts, viewer);
             const res = await services.catalog.pictures({ collectionId: data.detail.id });
             return res.ok ? (viewer === "poster" ? res.value.posters : res.value.backdrops) : [];
           }}

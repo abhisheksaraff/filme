@@ -1,6 +1,6 @@
 // lib/adapters/tmdb/EdgeCatalog.ts
 // Asks TMDB questions through the `tmdb` Edge Function so the key never reaches the phone.
-import type { BrowseSpec, Catalog, CatalogCredit, CatalogDetails, CatalogHit, CatalogKind, CatalogMatch, CatalogPerson, CatalogPersonHit, EpisodePerson, EpisodeRef, SeasonDetail, ShowStatus } from "@/lib/ports/catalog";
+import type { BrowseSpec, Catalog, CatalogCredit, CatalogDetails, CatalogHit, CatalogKind, CatalogMatch, CatalogPerson, CatalogPersonHit, EpisodePerson, EpisodeRef, ListedTitle, SeasonDetail, ShowStatus } from "@/lib/ports/catalog";
 import { fail, ok, type Result } from "@/lib/ports/result";
 import { callFunction } from "../supabase/functions";
 import { readStored, writeStored } from "@/lib/persistentCache";
@@ -95,6 +95,22 @@ async function search(title: string, category: string, limit = 6): Promise<Resul
   const hits = await listHits(`/search/${isTv ? "tv" : "movie"}`, { query: title, include_adult: "false" }, category);
   return hits.ok ? ok(hits.value.slice(0, limit)) : hits;
 }
+
+/** A list, keyword or lookup row as a title of ours; rows that are neither a movie nor a show (people) are dropped. */
+function toListed(row: SearchRow & { media_type?: string }, fallback: CatalogKind | null): ListedTitle | null {
+  const kind: CatalogKind | null = row.media_type === "movie" ? "Movie" : row.media_type === "tv" ? "TV Show" : row.media_type ? null : fallback;
+  if (!kind || typeof row.id !== "number") return null;
+  return {
+    kind,
+    tmdbId: row.id,
+    title: (kind === "TV Show" ? row.name : row.title) ?? row.title ?? row.name ?? "Untitled",
+    releaseDate: (kind === "TV Show" ? row.first_air_date : row.release_date) || null,
+    posterPath: row.poster_path ?? null,
+  };
+}
+
+/** The sort orders TMDB's discover takes; anything else falls back to TMDB's own order. */
+const SORT_BY = /^[a-z_]+\.(asc|desc)$/;
 
 /** Seasons already fetched this session; a season page and the progress bars share them. */
 const seasonCache = new Map<string, SeasonDetail>();
@@ -452,6 +468,36 @@ const rawCatalog: Catalog = {
       .map((p) => ({ tmdbId: p.id, title: p.title, releaseDate: p.release_date || null, posterPath: p.poster_path ?? null }))
       .sort((a, b) => (a.releaseDate ?? "9999").localeCompare(b.releaseDate ?? "9999"));
     return ok({ id: d.id as number, name: d.name as string, overview: (d.overview as string) || null, posterPath: d.poster_path ?? null, backdropPath: d.backdrop_path ?? null, parts });
+  },
+
+  async tmdbList(id, page) {
+    const res = await callFunction<{ name?: string; description?: string; items?: (SearchRow & { media_type?: string })[]; total_pages?: number }>("tmdb", { path: `/list/${id}`, params: { page: String(page) } });
+    if (!res.ok) return fail(res.error);
+    const items = (res.value.items ?? []).flatMap((row) => toListed(row, null) ?? []);
+    return ok({ name: res.value.name ?? "", overview: res.value.description || null, items, totalPages: res.value.total_pages ?? 1 });
+  },
+
+  async keywordTitles(id, kind, sortBy, page) {
+    const params: Record<string, string> = { with_keywords: String(id), page: String(page), include_adult: "false" };
+    if (sortBy && SORT_BY.test(sortBy)) params.sort_by = sortBy;
+    const res = await callFunction<{ results?: SearchRow[]; total_pages?: number }>("tmdb", { path: `/discover/${kind === "TV Show" ? "tv" : "movie"}`, params });
+    if (!res.ok) return fail(res.error);
+    return ok({ items: (res.value.results ?? []).flatMap((row) => toListed(row, kind) ?? []), totalPages: res.value.total_pages ?? 1 });
+  },
+
+  async keywordName(id) {
+    const res = await callFunction<{ name?: string }>("tmdb", { path: `/keyword/${id}`, params: {} });
+    if (!res.ok) return fail(res.error);
+    return ok(res.value.name ?? "");
+  },
+
+  async findImdb(imdbId) {
+    const res = await callFunction<{ movie_results?: SearchRow[]; tv_results?: SearchRow[] }>("tmdb", { path: `/find/${imdbId}`, params: { external_source: "imdb_id" } });
+    if (!res.ok) return fail(res.error);
+    const movie = res.value.movie_results?.[0];
+    if (movie) return ok(toListed(movie, "Movie"));
+    const show = res.value.tv_results?.[0];
+    return ok(show ? toListed(show, "TV Show") : null);
   },
 };
 

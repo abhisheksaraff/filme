@@ -15,7 +15,7 @@ import { checkNewEpisodes, continueCandidates } from "@/lib/shows";
 import { hasMoreAfter, isNewSince, placeIn } from "@/lib/domain/tv";
 import type { TrackedShow } from "@/lib/ports/follows";
 import { showKey } from "@/lib/ports/progress";
-import { isOut, loadCollection } from "@/lib/collections";
+import { isOut, loadCollection, partHref, partId, partSeenKey, partsNoun } from "@/lib/collections";
 import type { CollectionDetail } from "@/lib/ports/catalog";
 import { normalize } from "@/lib/domain/search";
 
@@ -346,7 +346,7 @@ async function minePool(): Promise<CollectionPick[]> {
     const { detail, passes } = res.value;
     if ((noRec.ok && noRec.value.has(detail.id)) || detail.parts.filter(released).length < 2 || passes.seen === 0) continue;
     const have = new Set(passes.events.map((e) => e.episode));
-    const films = detail.parts.filter((p) => released(p) && !have.has(p.tmdbId) && !skipFilm.has(seenKey("Movie", p.tmdbId)));
+    const films = detail.parts.filter((p) => released(p) && !have.has(partId(p)) && !skipFilm.has(partSeenKey(p) ?? ""));
     if (films.length > 0) picks.push({ detail, films, subtitle: `${passes.seen} of ${passes.total} watched` });
   }
   return picks;
@@ -385,6 +385,20 @@ async function newPool(): Promise<CollectionPick[]> {
     // Two films out at least, and something left to see.
     if (out.length >= 2 && films.length > 0) picks.push({ detail: res.value, films, subtitle: `${out.length} films` });
   }
+  // Your own collections not started yet can turn up here too, now and then, among TMDB's.
+  const mine = await services.myCollections.list();
+  if (mine.ok) {
+    const waiting = shuffle(mine.value.filter((c) => !started.has(c.id) && !(noRec.ok && noRec.value.has(c.id)))).slice(0, 2);
+    for (const c of waiting) {
+      if (Math.random() < 0.5) continue;
+      const res = await loadCollection(c.id);
+      if (!res.ok) continue;
+      const out = res.value.detail.parts.filter(released);
+      const films = out.filter((p) => !skipFilm.has(partSeenKey(p) ?? ""));
+      if (films.length === 0) continue;
+      picks.splice(Math.floor(Math.random() * (picks.length + 1)), 0, { detail: res.value.detail, films, subtitle: `${out.length} ${partsNoun(res.value.detail, out.length)}` });
+    }
+  }
   return picks;
 }
 
@@ -401,7 +415,7 @@ async function collectionRow(kind: "mine" | "new", n: number): Promise<Result<Ro
     subtitle: pick.subtitle,
     empty: "",
     seeAll: `/collection/?id=${pick.detail.id}`,
-    items: pick.films.map((f) => ({ key: `film:${pick.detail.id}:${f.tmdbId}`, claim: seenKey("Movie", f.tmdbId), title: f.title, subtitle: f.releaseDate?.slice(0, 4) ?? null, posterUrl: tmdbImageUrl(f.posterPath, "w342"), href: previewHref("Movie", f.tmdbId) })),
+    items: pick.films.map((f) => ({ key: `film:${pick.detail.id}:${partId(f)}`, claim: partSeenKey(f) ?? undefined, title: f.title, subtitle: f.releaseDate?.slice(0, 4) ?? null, posterUrl: tmdbImageUrl(f.posterPath, "w342"), href: partHref(f) })),
   });
 }
 

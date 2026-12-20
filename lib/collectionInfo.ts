@@ -50,8 +50,10 @@ function tally(films: CatalogDetails[], role: CatalogCredit["role"], limit: numb
 
 export async function loadCollectionInfo(detail: CollectionDetail): Promise<CollectionInfo> {
   const films: CatalogDetails[] = [];
-  for (let i = 0; i < detail.parts.length; i += BATCH) {
-    const batch = await Promise.all(detail.parts.slice(i, i + BATCH).map((p) => services.catalog.details({ kind: "Movie", tmdbId: p.tmdbId })));
+  // Custom titles have nothing on TMDB to add up.
+  const parts = detail.parts.filter((p) => p.kind !== "Custom");
+  for (let i = 0; i < parts.length; i += BATCH) {
+    const batch = await Promise.all(parts.slice(i, i + BATCH).map((p) => services.catalog.details({ kind: p.kind === "TV Show" ? "TV Show" : "Movie", tmdbId: p.tmdbId })));
     for (const res of batch) if (res.ok) films.push(res.value);
   }
   const counts = new Map<string, number>();

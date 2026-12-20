@@ -7,7 +7,7 @@ export type IconName =
   | "note" | "trash" | "edit" | "filter" | "shuffle" | "refresh" | "database" | "watch" | "sliders" | "image" | "bell" | "archive"
   | "calendarPlus" | "check" | "back" | "search" | "user" | "undo" | "open" | "sparkle" | "globe" | "chart"
   | "map" | "film" | "mic" | "masks" | "tv" | "stubUpload" | "clock" | "sortNew" | "sortOld" | "sortHigh" | "sortLow" | "minus" | "palette" | "key" | "folder" | "logout" | "left" | "right" | "layers" | "fan" | "posterFrame" | "coverFrame" | "none" | "eye" | "sound" | "mute"
-  | "dancer" | "comedy" | "stadium" | "tent" | "car" | "people" | "plane" | "pin" | "chevronDown";
+  | "dancer" | "comedy" | "stadium" | "tent" | "car" | "people" | "plane" | "pin" | "chevronDown" | "grip";
 
 interface Props {
   name: IconName;
@@ -186,6 +186,14 @@ export default function Icon({ name, size = 20, filled = false }: Props) {
       </>
     ),
     chevronDown: <path d="M6 9l6 6 6-6" />,
+    // Six dots: press and drag to move a row.
+    grip: (
+      <g fill="currentColor" stroke="none">
+        <circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" />
+        <circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" />
+        <circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" />
+      </g>
+    ),
     posterFrame: (
       <>
         <rect x="7" y="3" width="10" height="15" rx="1.500" />

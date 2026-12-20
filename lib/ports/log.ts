@@ -116,6 +116,8 @@ export interface LogRepository {
   titleDetail(mediaId: string): Promise<Result<TitleDetail>>;
   /** Every viewing of the films in a TMDB collection, newest first. */
   collectionViewings(collectionId: number): Promise<Result<CollectionViewing[]>>;
+  /** Every viewing of these titles, newest first: films and shows by TMDB id, custom titles by their own id. */
+  viewingsOfTitles(titles: { kind: "Movie" | "TV Show" | "Custom"; tmdbId: number | null; mediaId: string | null }[]): Promise<Result<CollectionViewing[]>>;
   /** Viewings by id, with their titles; deleted ones are left out. */
   viewingsByIds(ids: string[]): Promise<Result<CollectionViewing[]>>;
   /** One viewing as the edit form needs it. */

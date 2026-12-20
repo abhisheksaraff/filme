@@ -93,7 +93,7 @@ async function removeViewings(db: SupabaseClient, ids: string[]): Promise<Result
   const del = await db.from("watch_sessions").delete().in("id", ids);
   if (del.error) return fail("Could not remove the deleted viewing.");
   // Best effort: the weekly job sweeps up anything this misses.
-  await db.rpc("app_cleanup_venues");
+  await db.rpc("cleanup_my_venues");
   return ok(undefined);
 }
 
@@ -442,6 +442,41 @@ export const supabaseLogRepository: LogRepository = {
       .order("created_at", { ascending: false });
     if (rows.error) return fail("Could not load your viewings.");
     return ok((rows.data as unknown as Record<string, unknown>[]).map(toCollectionViewing));
+  },
+
+  async viewingsOfTitles(titles) {
+    const db = getSupabase();
+    const tmdbIds = [...new Set(titles.flatMap((t) => (t.kind !== "Custom" && t.tmdbId !== null ? [t.tmdbId] : [])))];
+    const mediaIds = [...new Set(titles.flatMap((t) => (t.kind === "Custom" && t.mediaId ? [t.mediaId] : [])))];
+    if (tmdbIds.length === 0 && mediaIds.length === 0) return ok([]);
+    const wanted = new Set(titles.map((t) => (t.kind === "Custom" ? `id:${t.mediaId}` : `${t.kind}:${t.tmdbId}`)));
+    const found: string[] = [];
+    // A long collection is asked about a few hundred titles at a time, so the request stays a sensible length.
+    for (let i = 0; i < Math.max(tmdbIds.length, mediaIds.length); i += 200) {
+      const tm = tmdbIds.slice(i, i + 200);
+      const md = mediaIds.slice(i, i + 200);
+      const filters = [tm.length ? `tmdb_id.in.(${tm.join(",")})` : null, md.length ? `id.in.(${md.join(",")})` : null].filter(Boolean).join(",");
+      const media = await db.from("media_items").select("id, category, tmdb_id").or(filters);
+      if (media.error) return fail("Could not load your viewings.");
+      for (const m of media.data ?? []) {
+        const key = m.tmdb_id !== null && (m.category === "Movie" || m.category === "TV Show") ? `${m.category}:${m.tmdb_id}` : null;
+        if ((key && wanted.has(key)) || wanted.has(`id:${m.id}`)) found.push(m.id as string);
+      }
+    }
+    if (found.length === 0) return ok([]);
+    const out: CollectionViewing[] = [];
+    for (let i = 0; i < found.length; i += 200) {
+      const rows = await db
+        .from("watch_sessions")
+        .select(`${COLLECTION_COLUMNS}, media:media_items(title, category, tmdb_id, poster_path), venue:venues(id, name, type, latitude, longitude)`)
+        .in("media_id", found.slice(i, i + 200))
+        .is("deleted_at", null)
+        .limit(5000);
+      if (rows.error) return fail("Could not load your viewings.");
+      out.push(...(rows.data as unknown as Record<string, unknown>[]).map(toCollectionViewing));
+    }
+    out.sort((a, b) => (b.watchedOn ?? "").localeCompare(a.watchedOn ?? "") || b.addedAt.localeCompare(a.addedAt));
+    return ok(out);
   },
 
   async viewingsByIds(ids) {

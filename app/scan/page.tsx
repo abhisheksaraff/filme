@@ -5,14 +5,15 @@
 
 import PageHeader from "@/components/PageHeader";
 import ProblemPopup from "@/components/ProblemPopup";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import PosterChooser, { type CoverChoice } from "@/components/PosterChooser";
 import RoundButton from "@/components/RoundButton";
 import { toast } from "@/lib/toast";
 import UploadToImages, { type FileProcessingError } from "@/components/UploadToImages";
 import { OcrClient } from "@/lib/ocrClient";
 import EntryForm from "@/components/EntryForm";
+import CollectionForm from "@/components/CollectionForm";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import ImageViewer from "@/components/ImageViewer";
 import { ConfirmPopup } from "@/components/Popup";
@@ -44,6 +45,14 @@ const THUMB = "block h-14 w-14 overflow-hidden rounded-full bg-neutral-200 dark:
 const PLUS = "flex h-14 w-14 items-center justify-center rounded-full bg-neutral-950 text-xl text-white dark:bg-white dark:text-neutral-950";
 
 export default function ScanPage() {
+  return (
+    <Suspense>
+      <ScanView />
+    </Suspense>
+  );
+}
+
+function ScanView() {
   const ready = useRequireSession();
   const router = useRouter();
   // What was typed before leaving the page comes back with it; saving or Clear all empties it.
@@ -64,6 +73,15 @@ export default function ScanPage() {
   const [problem, setProblem] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ kind: "ticket" | "photo"; start: number } | null>(null);
   const [confirm, setConfirm] = useState<"cancel" | "rescan" | "clear" | null>(null);
+  // The Collection tab: "new" to make one, or the id of one of yours to edit (from ?collection= in the address).
+  const asked = useSearchParams().get("collection");
+  const [collection, setCollection] = useState<"new" | number | null>(asked === "new" ? "new" : asked && Number(asked) < 0 ? Number(asked) : null);
+  // Opening another collection (or a new one) while this page is showing.
+  const [seenAsk, setSeenAsk] = useState(asked);
+  if (asked !== seenAsk) {
+    setSeenAsk(asked);
+    setCollection(asked === "new" ? "new" : asked && Number(asked) < 0 ? Number(asked) : null);
+  }
 
   // Written on every change so coming back finds the form as it was left.
   useEffect(() => {
@@ -279,6 +297,24 @@ export default function ScanPage() {
 
   const suggestions = <TitleHits hits={hits} onPick={pick} />;
 
+  if (collection !== null) {
+    return (
+      <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-6 wide:pt-0">
+        <PageHeader title={collection === "new" ? "New collection" : "Edit collection"} />
+        <CollectionForm
+          key={String(collection)}
+          collectionId={collection === "new" ? null : collection}
+          onLeave={(category) => {
+            setCollection(null);
+            setDraft((cur) => ({ ...cur, category }));
+            router.replace("/scan/");
+          }}
+          onDone={() => router.replace("/profile/collections/")}
+        />
+      </main>
+    );
+  }
+
   return (
     <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-6 wide:pt-0">
       <LoadingOverlay active={busy !== null} hiddenAtStart />
@@ -317,6 +353,11 @@ export default function ScanPage() {
           titleExtra={suggestions}
           link={match ? { tmdbId: match.tmdbId, label: `${match.title}${match.releaseDate ? ` · ${match.releaseDate.slice(0, 4)}` : ""}`, onClear: () => { setMatch(null); setTmdbPictures(null); setDraft((cur) => ({ ...cur, people: withoutMatchPeople(cur.people) })); } } : null}
           typeAction={<RoundButton icon="stubUpload" label="Upload ticket stubs" tone="dark" size="lg" onClick={() => document.getElementById("stub-upload")?.click()} />}
+          extraType={
+            <button type="button" role="radio" aria-checked={false} onClick={() => setCollection("new")} className="rounded-full bg-neutral-100 px-4 py-2 text-sm dark:bg-neutral-800">
+              Collection
+            </button>
+          }
           disabled={busy !== null}
         />
 

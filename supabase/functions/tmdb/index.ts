@@ -35,6 +35,10 @@ const ALLOWED_PATHS: RegExp[] = [
   /^\/trending\/(movie|tv|all)\/(day|week)$/,
   /^\/genre\/(movie|tv)\/list$/,
   /^\/collection\/\d+$/,
+  // Your own collections: a public list someone made, a keyword's name, and turning an IMDb id into a TMDB title.
+  /^\/list\/\d+$/,
+  /^\/keyword\/\d+$/,
+  /^\/find\/tt\d{5,10}$/,
 ];
 
 function cleanParams(value: unknown): Record<string, string> {
@@ -94,7 +98,11 @@ serve(async (req) => {
       await recordKeyResult(userId, slot.id, true, "Worked on its last use.");
       return await res.json();
     }
-    if (res.status === 404) throw new HttpError(404, "Not found on TMDB.");
+    // A private list is refused whatever the key, so that says nothing about the key either.
+    if (res.status === 404 || (path.startsWith("/list/") && (res.status === 401 || res.status === 403))) {
+      await res.body?.cancel();
+      throw new HttpError(404, "Not found on TMDB.");
+    }
     lastStatus = res.status;
     // Rate limited or refused: this key is out for a while, but a 5xx is TMDB's trouble, not the key's.
     if (res.status === 429 || res.status === 401 || res.status === 403) cooling.set(slot.id, Date.now() + COOLDOWN_MS);

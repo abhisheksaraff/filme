@@ -138,10 +138,18 @@ export default function WatchlistPage() {
     release: (r) => r.releaseDate,
   });
 
-  // Completion cards sit among the viewings by the day they were completed; under a sort that is not by date they go last.
+  // Completion cards sit right next to the viewing that completed them (above it newest first, below it oldest first), so they
+  // land in the right place even when nothing is dated. When that viewing is not in the list they go by the day they were
+  // completed; under a sort that is not by date they go last.
   type Item = { entry: RecentEntry } | { card: WatchedStack };
   const merged: Item[] = ordered.map((entry) => ({ entry }));
   for (const card of stored) {
+    const lastId = card.completion.lastViewingId;
+    const own = sort === "new" || sort === "old" ? merged.findIndex((m) => "entry" in m && m.entry.id === lastId) : -1;
+    if (own >= 0) {
+      merged.splice(sort === "new" ? own : own + 1, 0, { card });
+      continue;
+    }
     const day = card.date ?? "";
     const at = sort === "new" ? merged.findIndex((m) => "entry" in m && (m.entry.watchedOn ?? "") <= day) : sort === "old" ? merged.findIndex((m) => "entry" in m && (m.entry.watchedOn ?? "") >= day) : -1;
     merged.splice(at < 0 ? merged.length : at, 0, { card });

@@ -2,6 +2,7 @@
 // Keeps the stored completion cards up to date: after any viewing changes, and in the background for films logged before
 // collections existed. The cards are worked out the same way the show and collection pages work them out.
 import { loadCollection } from "@/lib/collections";
+import { itemKey } from "@/lib/domain/myCollections";
 import { loadSeasons } from "@/lib/logShow";
 import type { StackNode } from "@/lib/domain/passes";
 import type { CompletionDraft } from "@/lib/ports/passes";
@@ -20,11 +21,19 @@ async function syncShow(mediaId: string): Promise<void> {
   await services.passes.syncCompletions(mediaId, null, built.stacks.map(draftOf));
 }
 
-/** A movie collection's card. */
+/** A collection's card: TMDB's or one of yours. */
 export async function syncCollection(collectionId: number): Promise<void> {
   const loaded = await loadCollection(collectionId);
   if (!loaded.ok) return;
   await services.passes.syncCompletions({ collectionId }, loaded.value.detail.name, loaded.value.stacks.map(draftOf));
+}
+
+/** Your own collections that hold this title. */
+async function myCollectionsWith(detail: { mediaId: string; tmdbId: number | null; category: string }): Promise<number[]> {
+  const all = await services.myCollections.list();
+  if (!all.ok) return [];
+  const key = detail.tmdbId !== null && (detail.category === "Movie" || detail.category === "TV Show") ? `${detail.category}:${detail.tmdbId}` : null;
+  return all.value.filter((c) => c.items.some((i) => !i.removed && (itemKey(i) === key || itemKey(i) === `id:${detail.mediaId}`))).map((c) => c.id);
 }
 
 /** After a viewing of this title was added, changed, deleted or restored. Failures are quiet; the daily check catches up. */
@@ -32,6 +41,7 @@ export async function syncAfterChange(mediaId: string): Promise<void> {
   try {
     const detail = await services.log.titleDetail(mediaId);
     if (!detail.ok) return;
+    for (const id of await myCollectionsWith(detail.value)) await syncCollection(id);
     if (detail.value.category === "TV Show") return await syncShow(mediaId);
     if (detail.value.category === "Movie" && detail.value.tmdbId !== null) {
       let id = await collectionOf(mediaId);

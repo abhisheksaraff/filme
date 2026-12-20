@@ -21,6 +21,10 @@ import { supabaseRatingsRepository } from "@/lib/adapters/supabase/SupabaseRatin
 import { supabaseWantedRepository } from "@/lib/adapters/supabase/SupabaseWantedRepository";
 import { supabaseKeyVault } from "@/lib/adapters/supabase/SupabaseKeyVault";
 import { edgeCatalog } from "@/lib/adapters/tmdb/EdgeCatalog";
+import { supabaseMyCollectionRepository } from "@/lib/adapters/supabase/SupabaseMyCollectionRepository";
+import { imdbList } from "@/lib/adapters/imdb/ImdbList";
+import type { MyCollectionRepository } from "@/lib/ports/myCollections";
+import type { ImdbLists } from "@/lib/ports/imdbLists";
 import type { AiProvider } from "@/lib/ports/ai";
 import type { AuthProvider } from "@/lib/ports/auth";
 import type { FileStore } from "@/lib/ports/files";
@@ -81,6 +85,17 @@ const trackedLog: LogRepository = {
   },
 };
 
+/** Collections watched: TMDB's (found from the films logged) and your own with a title watched. */
+const trackedPasses: PassRepository = {
+  ...supabasePassRepository,
+  async collectionsSeen() {
+    const [tmdb, mine] = await Promise.all([supabasePassRepository.collectionsSeen(), supabaseMyCollectionRepository.started()]);
+    if (!tmdb.ok) return tmdb;
+    // Yours first: there are few of them, and lists that only look at the first few should not miss them.
+    return { ok: true, value: [...(mine.ok ? mine.value : []), ...tmdb.value] };
+  },
+};
+
 export const services: {
   ai: AiProvider;
   artists: ArtistSearch;
@@ -103,6 +118,8 @@ export const services: {
   passes: PassRepository;
   settings: SettingsRepository;
   wanted: WantedRepository;
+  myCollections: MyCollectionRepository;
+  imdbLists: ImdbLists;
 } = {
   ai: edgeAiProvider,
   artists: musicBrainzArtists,
@@ -122,7 +139,9 @@ export const services: {
   follows: supabaseFollowRepository,
   ratings: supabaseRatingsRepository,
   progress: supabaseProgressRepository,
-  passes: supabasePassRepository,
+  passes: trackedPasses,
   settings: supabaseSettingsRepository,
   wanted: supabaseWantedRepository,
+  myCollections: supabaseMyCollectionRepository,
+  imdbLists: imdbList,
 };

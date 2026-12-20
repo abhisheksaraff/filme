@@ -50,8 +50,32 @@ export interface CollectionDetail {
   overview: string | null;
   posterPath: string | null;
   backdropPath: string | null;
-  /** In release order; films with no date yet last. */
-  parts: { tmdbId: number; title: string; releaseDate: string | null; posterPath: string | null }[];
+  /** In release order; films with no date yet last. A collection of your own keeps your order. */
+  parts: CollectionPart[];
+}
+
+/** One title in a collection. TMDB collections hold films only; one of yours can also hold shows and custom titles. */
+export interface CollectionPart {
+  /** 0 for a custom title. */
+  tmdbId: number;
+  title: string;
+  releaseDate: string | null;
+  posterPath: string | null;
+  /** Left out for a TMDB collection, where every part is a film. */
+  kind?: "Movie" | "TV Show" | "Custom";
+  /** Its place in a collection of yours, which tells it apart where tmdbId cannot (custom titles). */
+  key?: number;
+  /** A custom title's own id in your log. */
+  mediaId?: string | null;
+}
+
+/** A title as a TMDB list, a keyword or an IMDb lookup gives it. */
+export interface ListedTitle {
+  kind: CatalogKind;
+  tmdbId: number;
+  title: string;
+  releaseDate: string | null;
+  posterPath: string | null;
 }
 
 /** One search result: enough to show a pick-list and to fetch the full details. */
@@ -214,4 +238,11 @@ export interface Catalog {
   searchCollections(query: string, page?: number): Promise<Result<{ id: number; name: string; posterPath: string | null }[]>>;
   /** A TMDB movie collection with its films, in release order. */
   collection(id: number): Promise<Result<CollectionDetail>>;
+  /** One page of a public TMDB list made by someone, in the order they set. */
+  tmdbList(id: number, page: number): Promise<Result<{ name: string; overview: string | null; items: ListedTitle[]; totalPages: number }>>;
+  /** One page of the movies or shows tagged with a TMDB keyword, in the order asked for. */
+  keywordTitles(id: number, kind: CatalogKind, sortBy: string | null, page: number): Promise<Result<{ items: ListedTitle[]; totalPages: number }>>;
+  keywordName(id: number): Promise<Result<string>>;
+  /** The movie or show with this IMDb id, or null when TMDB has none. */
+  findImdb(imdbId: string): Promise<Result<ListedTitle | null>>;
 }

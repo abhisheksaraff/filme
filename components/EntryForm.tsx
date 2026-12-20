@@ -33,6 +33,8 @@ interface Props {
   hideScope?: boolean;
   /** A round button kept at the right of the type choices, such as ticket upload. */
   typeAction?: React.ReactNode;
+  /** One more choice after the types, such as Collection on the new entry page. */
+  extraType?: React.ReactNode;
   disabled?: boolean;
   /** The matched show on TMDB; when set, Season and Episode become lists of its real seasons and episodes. */
   showTmdbId?: number | null;
@@ -78,7 +80,7 @@ async function findVenues(query: string): Promise<VenueSuggestion[]> {
   return [...mine, ...found];
 }
 
-export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, lockTitle, hideScope, typeAction, disabled, showTmdbId = null, link = null }: Props) {
+export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, lockTitle, hideScope, typeAction, extraType, disabled, showTmdbId = null, link = null }: Props) {
   const show = useShowData(showTmdbId, showTmdbId !== null);
   const seasonList = show?.seasons ?? [];
   const episodeList = seasonList.find((x) => String(x.season) === draft.season)?.episodes ?? [];
@@ -209,6 +211,7 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
               {c}
             </button>
           ))}
+          {extraType}
         </div>
         {typeAction && <div className="shrink-0">{typeAction}</div>}
         </div>

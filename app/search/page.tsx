@@ -393,6 +393,8 @@ function SearchView() {
       // Film series (collections) that match the typed words, listed with the titles; TMDB cannot narrow them by genre, year, rating or person.
       const withCollections = q.length >= 2 && !creditResult && (filter.category === null || filter.category === "Collection") && !filter.genre && filter.releaseFrom === null && filter.releaseTo === null && filter.minRating === null && !filter.person && !logOnly;
       const collectionRes = withCollections ? await services.catalog.searchCollections(q) : null;
+      // Your own collections whose name has the typed words, before TMDB's.
+      const ownCollections = withCollections ? await myCollectionsNamed(q) : [];
       const results = creditResult ? [creditResult] : await Promise.all(kinds.map(async (kind) => {
         if (q.length >= 2) {
           // Typed titles come from TMDB's search, which has no filters, so they are narrowed here.
@@ -425,7 +427,7 @@ function SearchView() {
         key: searchKey,
         // Movies and shows are mixed, best match of each first, rather than all movies and then all shows.
         hits: interleave(results.map((r) => (r.ok ? r.value : []))),
-        collections: collectionRes?.ok ? collectionRes.value.slice(0, 6) : undefined,
+        collections: collectionRes?.ok || ownCollections.length > 0 ? [...ownCollections, ...(collectionRes?.ok ? collectionRes.value.slice(0, 6) : [])] : undefined,
         people: people.slice(0, 12),
         problem: failed && !failed.ok ? failed.error : null,
       });
@@ -941,6 +943,20 @@ function SearchView() {
       {/* Empty room below everything, so the filters at the bottom can be scrolled clear of the bar. */}
       <div aria-hidden className="h-72" />
     </main>
+  );
+}
+
+/** Your own collections whose name has the typed words, with the poster chosen for each. */
+async function myCollectionsNamed(q: string): Promise<{ id: number; name: string; posterPath: string | null }[]> {
+  const all = await services.myCollections.list();
+  if (!all.ok) return [];
+  const t = normalize(q);
+  const hits = all.value.filter((c) => normalize(c.name).includes(t)).slice(0, 4);
+  return Promise.all(
+    hits.map(async (c) => {
+      const chosen = await services.images.chosen(`collection:${c.id}`);
+      return { id: c.id, name: c.name, posterPath: (chosen.ok ? chosen.value.poster : undefined) ?? c.items.find((i) => !i.removed && i.posterPath)?.posterPath ?? null };
+    }),
   );
 }
 
