@@ -3,10 +3,12 @@
 "use client";
 
 import { LightString, type LightShape } from "./art";
+import { BIRTHDAY_LIGHTS } from "./birthdays";
 import { Flickers } from "./Touchy";
 import { useDecor } from "./useDecor";
 
 const LIGHTS: Record<string, { shape: LightShape; colors: string[] }> = {
+  ...BIRTHDAY_LIGHTS,
   christmas: { shape: "bulb", colors: ["#ffcf4a", "#ff5c5c", "#62d26f", "#5cc8ff"] },
   halloween: { shape: "bulb", colors: ["#ff8a2a", "#a259ff", "#ff8a2a", "#62d26f"] },
   hanukkah: { shape: "bulb", colors: ["#5cc8ff", "#2f6fdb", "#b8c4d6"] },

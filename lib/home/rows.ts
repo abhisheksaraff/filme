@@ -486,10 +486,27 @@ export function loadStatRows(): Promise<Result<StatRow[]>> {
   return cached("stats", () => services.log.statRows());
 }
 
+/** Films of the person whose birthday it is: the ones you have watched first, then the ones you have not. */
+async function bornTodayRow(slug: string, lookup: string, name: string): Promise<Result<RowResult>> {
+  const found = await services.catalog.searchPeople(lookup);
+  if (!found.ok) return fail(found.error);
+  const match = found.value[0];
+  if (!match) return fail("Could not find them.");
+  const [person, watched] = await Promise.all([services.catalog.person(match.tmdbId), cached("seen", () => services.log.seen())]);
+  if (!person.ok) return fail(person.error);
+  const seen = new Set(watched.ok ? watched.value : []);
+  const items = person.value.works.map(hitItem);
+  const mine = items.filter((item) => seen.has(item.key)).map((item) => ({ ...item, watched: true }));
+  const rest = items.filter((item) => !seen.has(item.key));
+  const { items: shown, rest: more } = split([...mine, ...rest], 18);
+  return ok({ title: `Born today: ${name}`, icon: slug, items: shown, rest: more, empty: "No films found." });
+}
+
 /** Titles whose name carries the holiday's word, shown while its theme is on. */
 async function holidayRow(slug: string): Promise<Result<RowResult>> {
   const holiday = THEMES.find((h) => h.slug === slug);
   if (!holiday) return fail("Unknown holiday.");
+  if (holiday.person) return bornTodayRow(holiday.slug, holiday.person, holiday.name);
   const [movies, shows, seen] = await Promise.all([
     services.catalog.search(holiday.search, "Movie"),
     services.catalog.search(holiday.search, "TV Show"),

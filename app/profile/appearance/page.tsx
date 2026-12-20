@@ -93,7 +93,7 @@ export default function AppearancePage() {
       <section className="flex flex-col gap-3">
         <h2 className="font-serif text-xl">Theme</h2>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4">
-          {[{ id: "plain", name: "Plain" }, { id: "auto", name: "By the calendar" }, ...THEMES.map((t) => ({ id: t.slug, name: t.name }))].map((option) => (
+          {[{ id: "plain", name: "Plain" }, { id: "auto", name: "By the calendar" }, ...THEMES.filter((t) => !t.person).map((t) => ({ id: t.slug, name: t.name }))].map((option) => (
             <button
               key={option.id}
               type="button"
@@ -103,6 +103,25 @@ export default function AppearancePage() {
             >
               <ThemeIcon slug={option.id} />
               <span className="min-w-0">{option.name}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="font-serif text-xl">Birthdays</h2>
+        <p className="text-sm text-neutral-500">Each of these shows by itself on that person&apos;s birthday. Tap one to see how it looks.</p>
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4">
+          {THEMES.filter((t) => t.person).map((t) => (
+            <button
+              key={t.slug}
+              type="button"
+              onClick={() => choose(t.slug)}
+              aria-pressed={choice === t.slug}
+              className={`flex items-center gap-2.5 rounded-full px-4 py-3 text-left text-sm ${choice === t.slug ? "bg-neutral-950 font-medium text-white dark:bg-white dark:text-neutral-950" : "bg-neutral-100 dark:bg-neutral-800"}`}
+            >
+              <ThemeIcon slug={t.slug} />
+              <span className="min-w-0">{t.name}</span>
             </button>
           ))}
         </div>

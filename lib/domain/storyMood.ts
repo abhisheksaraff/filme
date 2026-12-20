@@ -57,7 +57,7 @@ function hash(text: string): number {
 
 /** The festival on a given day, or null. It does not depend on the user's theme settings. */
 export function festivalOn(date: Date, moving: MovingDates): Theme | null {
-  return activeHoliday(date, { holidayThemeEnabled: true, holidayTheme: null }, { moving });
+  return activeHoliday(date, { holidayThemeEnabled: true, holidayTheme: null }, { moving, holidaysOnly: true });
 }
 
 /** The mood of a story. Only a day story takes on a festival; months and years take their season. */

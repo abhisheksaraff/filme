@@ -96,7 +96,7 @@ export default function HomeRowSection({ rowId, nonce, load, index, onNear, bloc
   // A row with nothing to show (or that failed) is left out, but only once the rows above it have settled.
   if (empty) return null;
 
-  const label = HOME_ROWS.find((row) => row.id === rowId.split(":")[0])?.label ?? (rowId.startsWith("holiday:") ? "Holiday picks" : "");
+  const label = HOME_ROWS.find((row) => row.id === rowId.split(":")[0])?.label ?? (rowId.startsWith("holiday:born-") ? "Born today" : rowId.startsWith("holiday:") ? "Holiday picks" : "");
   const shown = ready && done.ok ? done.value : null;
 
   return (

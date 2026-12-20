@@ -13,6 +13,8 @@ export interface Theme {
   dark: string;
   /** Word used to find themed titles on TMDB. */
   search: string;
+  /** Set on a "born today" theme: the person it celebrates, who is looked up by this name for the Home row. */
+  person?: string;
   /** First and last day (inclusive) it shows in a year, or null when it is not on that year. */
   window(year: number, context: ThemeContext): { start: Date; end: Date } | null;
 }
@@ -24,6 +26,8 @@ export interface ThemeContext {
   moving?: MovingDates;
   /** The user's birthday as MM-DD. */
   birthday?: string | null;
+  /** Leave out the "born today" themes, for places that only want festivals (the stories). */
+  holidaysOnly?: boolean;
 }
 
 /** Slugs of the holidays whose dates must be looked up each year. */
@@ -66,7 +70,37 @@ function moving(slug: string) {
 
 const EID = { hue: 165, sat: 22, light: "#00796b", dark: "#5eead4", search: "eid" };
 
+/** The people whose birthdays have a theme of their own. Fixed dates, so nothing is looked up. */
+const PEOPLE: { key: string; name: string; lookup: string; month: number; day: number; hue: number; sat: number; light: string; dark: string }[] = [
+  { key: "lang", name: "Fritz Lang", lookup: "Fritz Lang", month: 12, day: 5, hue: 215, sat: 14, light: "#8a6d1f", dark: "#e0b84a" },
+  { key: "rajinikanth", name: "Rajinikanth", lookup: "Rajinikanth", month: 12, day: 12, hue: 45, sat: 8, light: "#8a6a00", dark: "#ffc400" },
+  { key: "spielberg", name: "Steven Spielberg", lookup: "Steven Spielberg", month: 12, day: 18, hue: 225, sat: 30, light: "#1d4ed8", dark: "#8ab4ff" },
+  { key: "salman", name: "Salman Khan", lookup: "Salman Khan", month: 12, day: 27, hue: 183, sat: 26, light: "#00838f", dark: "#4dd0e1" },
+  { key: "kurosawa", name: "Akira Kurosawa", lookup: "Akira Kurosawa", month: 3, day: 23, hue: 0, sat: 5, light: "#b71c1c", dark: "#ff5252" },
+  { key: "tarantino", name: "Quentin Tarantino", lookup: "Quentin Tarantino", month: 3, day: 27, hue: 30, sat: 30, light: "#b45309", dark: "#fbbf24" },
+  { key: "chaplin", name: "Charlie Chaplin", lookup: "Charlie Chaplin", month: 4, day: 16, hue: 0, sat: 2, light: "#374151", dark: "#e5e7eb" },
+  { key: "nolan", name: "Christopher Nolan", lookup: "Christopher Nolan", month: 7, day: 30, hue: 205, sat: 14, light: "#1e5f8a", dark: "#7fc4ee" },
+  { key: "hitchcock", name: "Alfred Hitchcock", lookup: "Alfred Hitchcock", month: 8, day: 13, hue: 350, sat: 16, light: "#9b1c1c", dark: "#ff6b6b" },
+  { key: "villeneuve", name: "Denis Villeneuve", lookup: "Denis Villeneuve", month: 10, day: 3, hue: 32, sat: 32, light: "#b45f06", dark: "#f4b266" },
+  { key: "rajamouli", name: "S. S. Rajamouli", lookup: "Rajamouli", month: 10, day: 10, hue: 22, sat: 30, light: "#c2410c", dark: "#fdba74" },
+  { key: "srk", name: "Shah Rukh Khan", lookup: "Shah Rukh Khan", month: 11, day: 2, hue: 352, sat: 24, light: "#c62828", dark: "#ff8a80" },
+];
+
+/** A theme for each person, on their birthday only. They come before the festivals, so a birthday wins for its day. */
+const BIRTHDAY_THEMES: Theme[] = PEOPLE.map((p) => ({
+  slug: `born-${p.key}`,
+  name: p.name,
+  hue: p.hue,
+  sat: p.sat,
+  light: p.light,
+  dark: p.dark,
+  search: p.lookup,
+  person: p.lookup,
+  window: (y) => ({ start: day(y, p.month, p.day), end: day(y, p.month, p.day) }),
+}));
+
 export const THEMES: readonly Theme[] = [
+  ...BIRTHDAY_THEMES,
   { slug: "new-year", name: "New Year", hue: 45, sat: 25, light: "#9a6b00", dark: "#ffd54a",
     search: "new year",
     window: (y) => ({ start: day(y, 12, 29), end: day(y + 1, 1, 2) }) },
@@ -130,6 +164,7 @@ export function activeHoliday(now: Date, choice: ThemeChoice, context: ThemeCont
 
   const today = day(now.getFullYear(), now.getMonth() + 1, now.getDate());
   for (const theme of THEMES) {
+    if (theme.person && context.holidaysOnly) continue;
     // Check neighbouring years too, because New Year's window crosses the new year.
     for (const year of [today.getFullYear() - 1, today.getFullYear(), today.getFullYear() + 1]) {
       const window = theme.window(year, context);

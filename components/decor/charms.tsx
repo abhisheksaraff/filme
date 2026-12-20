@@ -2,10 +2,12 @@
 // More small pieces for the festival charms that perch on headings, fields and cards. Each is drawn on a 48px grid
 // in flat colours, so they stay crisp at any size and read the same in light and dark.
 import type { ReactNode } from "react";
+import { BIRTHDAY_ACCENTS, BIRTHDAY_CHARMS } from "./birthdays";
 
 const piece = (body: ReactNode) => ({ viewBox: "0 0 48 48", body });
 
 export const MORE_ACCENTS: Record<string, { viewBox: string; body: ReactNode }> = {
+  ...BIRTHDAY_ACCENTS,
   bow: piece(
     <>
       <path d="M24 24L8 14c-3 5-3 15 0 20z" fill="#e5322d" />
@@ -254,6 +256,7 @@ export const MORE_ACCENTS: Record<string, { viewBox: string; body: ReactNode }> 
 
 /** Which charms each theme may hang on a heading, a field or a card. `icon` is the theme's own picture. */
 export const CHARMS: Record<string, string[]> = {
+  ...BIRTHDAY_CHARMS,
   christmas: ["wreath", "snowman", "snowglobe", "bow", "candycane", "stocking", "santahat", "icon"],
   birthday: ["cake", "partyhat", "gift", "rocket", "satellite", "planet", "beachball", "beach", "icon"],
   halloween: ["litPumpkin", "ghost", "witchhat", "bat", "icon"],

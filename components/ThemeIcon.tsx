@@ -1,8 +1,10 @@
 // components/ThemeIcon.tsx
 // One small coloured illustration per theme, drawn on a 32px grid in a shared style: flat colour, one highlight, rounded shapes.
 import type { ReactNode } from "react";
+import { BIRTHDAY_ICONS } from "./decor/birthdays";
 
 const ICONS: Record<string, ReactNode> = {
+  ...BIRTHDAY_ICONS,
   plain: (
     <>
       <rect x="6" y="6" width="20" height="20" rx="6" fill="#d4d4d4" />
