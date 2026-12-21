@@ -9,7 +9,7 @@ import ProblemPopup from "@/components/ProblemPopup";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import StoryDesign from "@/components/StoryDesign";
-import StoryStickers, { memoriesFor, stickersFor, type Sticker } from "@/components/StoryStickers";
+import StoryStickers, { memoriesFor, shuffleWith, stickerCount, stickersFor, type Sticker } from "@/components/StoryStickers";
 import { ACCENTS } from "@/components/decor/art";
 import { CHARMS } from "@/components/decor/charms";
 import { useRequireSession } from "@/hooks/useRequireSession";
@@ -17,14 +17,13 @@ import { useStoryMedia } from "@/hooks/useStoryMedia";
 import { useStoryMemories } from "@/hooks/useStoryMemories";
 import { useStoryMusic } from "@/hooks/useStoryMusic";
 import { useStoryTheme } from "@/hooks/useStoryTheme";
-import { storyThemeInput } from "@/lib/storyLoaders";
+import { forgetStory, storyThemeInput } from "@/lib/storyLoaders";
 import { gradientFor, gradientFromPicture, type Gradient } from "@/lib/color";
 import { moodFor } from "@/lib/domain/storyMood";
 import { readCachedAppearance, readCachedMoving } from "@/lib/theme";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import { buildStory, storyTitle, validPeriod, type Slide, type StoryKind } from "@/lib/domain/stories";
 import { loadStatRows } from "@/lib/home/rows";
-import { clearStored } from "@/lib/persistentCache";
 import { homeSnapshot } from "@/lib/home/session";
 import { services } from "@/lib/services";
 import type { StatRow } from "@/lib/domain/stats";
@@ -53,7 +52,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, x: number, y: number,
 }
 
 /** Long answers (a long film title) step down a size, so they stay within three lines. */
-const bigSize = (text: string) => (text.length > 28 ? "text-3xl" : "text-4xl");
+const bigSize = (text: string) => (text.length > 28 ? "text-2xl" : "text-3xl");
 
 function StoryView() {
   const ready = useRequireSession();
@@ -79,6 +78,10 @@ function StoryView() {
   /** Each poster's main colour as a gradient, filled in as the pictures are read. */
   const [grads, setGrads] = useState<Record<string, Gradient>>({});
   const [animate] = useState(() => readCachedAppearance().animationsEnabled);
+  /** New each time the story opens, so the stickers are picked and placed differently every time. */
+  const [seed] = useState(() => Math.floor(Math.random() * 1_000_000_000));
+  /** The poster tapped on each quiz slide, by slide number. */
+  const [picks, setPicks] = useState<Record<number, number>>({});
 
   const mood = useMemo(() => {
     if (!valid) return null;
@@ -96,9 +99,9 @@ function StoryView() {
   const music = useStoryMusic(media.tracks);
   // Real cut-outs when enough were found; otherwise a festival's own drawn charms.
   const pool: Sticker[] = useMemo(() => {
-    if (media.stickers.length >= 2) return media.stickers.map((m) => ({ kind: "picture", url: m.url }));
+    if (media.stickers.length >= 2) return shuffleWith(media.stickers.map((m): Sticker => ({ kind: "picture", url: m.url })), seed);
     return (mood?.holiday ? CHARMS[mood.holiday.slug] ?? [] : []).filter((n) => n !== "icon" && ACCENTS[n]).map((name) => ({ kind: "charm", name }));
-  }, [media.stickers, mood]);
+  }, [media.stickers, mood, seed]);
 
   useEffect(() => {
     if (!ready || !valid) return;
@@ -142,12 +145,14 @@ function StoryView() {
   /** Counts taps so a tap starts the slide's time again. */
   const [taps, setTaps] = useState(0);
   const lastIndex = slides ? slides.length - 1 : 0;
+  // A quiz waits for its answer before the story goes on.
+  const waiting = slides?.[index]?.design?.type === "quiz" && picks[index] === undefined;
   // Goes on by itself; stops on the last slide.
   useEffect(() => {
-    if (!slides || !started || index >= lastIndex) return;
+    if (!slides || !started || index >= lastIndex || waiting) return;
     const timer = setTimeout(() => setIndex((i) => Math.min(i + 1, lastIndex)), SLIDE_MS);
     return () => clearTimeout(timer);
-  }, [slides, started, index, lastIndex, taps]);
+  }, [slides, started, index, lastIndex, taps, waiting]);
 
   // Reaching the last slide counts as watching it to the end: it leaves the row under the search and joins the replay circle.
   const finishedMark = useRef<string | null>(null);
@@ -186,7 +191,7 @@ function StoryView() {
     ctx.fillStyle = back;
     ctx.fillRect(0, 0, 1080, 1920);
     // Stickers: only pictures that were checked as readable are drawn, so the canvas stays exportable.
-    for (const { sticker, slot } of stickersFor(pool, index)) {
+    for (const { sticker, slot } of stickersFor(pool, index, seed, stickerCount(memoriesFor(memories, index).length > 0))) {
       if (sticker.kind !== "picture") continue;
       try {
         const img = new Image();
@@ -237,13 +242,45 @@ function StoryView() {
         // Left out of the picture.
       }
     }
-    // The same order as on screen: the label, the picture, the answer, its detail, then the fact.
+    // The same order as on screen: the label, the picture, the answer, its detail, the AI's line, then the fact.
     ctx.fillStyle = "#ffffff99";
     ctx.textAlign = "center";
     ctx.font = "600 36px sans-serif";
     ctx.fillText(slide.heading.toUpperCase(), 540, 260);
     let textTop = 900;
-    if (poster) {
+    if (slide.design?.type === "summary") {
+      // The summary card: a soft panel with the top titles on the left and the totals on the right.
+      const card = slide.design;
+      ctx.fillStyle = "#00000040";
+      ctx.beginPath();
+      ctx.roundRect(140, 360, 800, 620, 60);
+      ctx.fill();
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#ffffff8c";
+      ctx.font = "600 28px sans-serif";
+      ctx.fillText("TOP TITLES", 200, 450);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "40px sans-serif";
+      card.top.forEach((t, i) => {
+        const text = `${i + 1}  ${t}`;
+        let cut = text;
+        while (ctx.measureText(cut).width > 400 && cut.length > 4) cut = cut.slice(0, -2);
+        ctx.fillText(cut === text ? text : `${cut.trimEnd()}…`, 200, 520 + i * 80);
+      });
+      const cells = [["TIME", card.time], ["VIEWINGS", String(card.viewings)], ...(card.genre ? [["TOP GENRE", card.genre]] : []), ...(card.place ? [["TOP PLACE", card.place]] : [])];
+      cells.forEach(([label, value], i) => {
+        ctx.fillStyle = "#ffffff8c";
+        ctx.font = "600 28px sans-serif";
+        ctx.fillText(label, 640, 450 + i * 130);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "40px sans-serif";
+        let cut = value;
+        while (ctx.measureText(cut).width > 260 && cut.length > 4) cut = cut.slice(0, -2);
+        ctx.fillText(cut === value ? value : `${cut.trimEnd()}…`, 640, 500 + i * 130);
+      });
+      ctx.textAlign = "center";
+      textTop = 1120;
+    } else if (poster) {
       try {
         const img = new Image();
         img.crossOrigin = "anonymous";
@@ -258,13 +295,18 @@ function StoryView() {
       }
     }
     ctx.fillStyle = "#ffffff";
-    ctx.font = `bold ${slide.big.length > 28 ? 72 : 84}px serif`;
-    let below = wrap(ctx, slide.big, 540, textTop, 900, slide.big.length > 28 ? 86 : 100) + 90;
+    ctx.font = `400 ${slide.big.length > 28 ? 60 : 72}px serif`;
+    let below = wrap(ctx, slide.big, 540, textTop, 900, slide.big.length > 28 ? 74 : 86) + 90;
     if (slide.caption) {
       ctx.fillStyle = "#ffffffe6";
       ctx.font = "500 48px sans-serif";
       ctx.fillText(slide.caption, 540, below);
       below += 100;
+    }
+    if (aiLine) {
+      ctx.fillStyle = "#ffffffcc";
+      ctx.font = "italic 44px serif";
+      below = wrap(ctx, aiLine, 540, below + 10, 860, 58) + 100;
     }
     if (slide.fact) {
       ctx.fillStyle = "#ffffff99";
@@ -338,6 +380,9 @@ function StoryView() {
   const poster = tmdbImageUrl(slide?.posterPath, "w342");
   const grad = (slide?.posterPath ? grads[slide.posterPath] : undefined) ?? gradientFor((mood?.hue ?? 220) + index * 28);
   const last = slides !== null && index === slides.length - 1;
+  // One of the AI's lines for each slide, taken in turn; a quiz has its question instead.
+  const lines = themeState.theme?.lines ?? [];
+  const aiLine = slide && slide.design?.type !== "quiz" && lines.length > 0 ? lines[index % lines.length] : null;
   // Whatever is on screen from Openverse is credited on the last slide.
   const credits = [
     ...(music.playing ? [music.playing.credit] : []),
@@ -372,13 +417,13 @@ function StoryView() {
         if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
       }}
     >
-      <StoryStickers pool={pool} index={index} animate={animate} memories={slide?.design?.type === "busy" || slide?.design?.type === "tickets" ? [] : memories} />
+      <StoryStickers pool={pool} index={index} seed={seed} animate={animate} memories={slide?.design?.type === "busy" || slide?.design?.type === "tickets" ? [] : memories} />
       <div className="relative z-10 flex gap-1 px-4 pt-[max(1rem,env(safe-area-inset-top))]">
         {slides?.map((_, i) => (
           <div key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-white/30">
-            {i < index || (i === index && started && (!animate || last)) ? (
+            {i < index || (i === index && started && !waiting && (!animate || last)) ? (
               <div className="h-full w-full bg-white" />
-            ) : i === index && started ? (
+            ) : i === index && started && !waiting ? (
               <div key={`${index}-${taps}`} className="h-full bg-white" style={{ animation: `story-fill ${SLIDE_MS}ms linear forwards` }} />
             ) : null}
           </div>
@@ -394,7 +439,7 @@ function StoryView() {
             </button>
           )}
           {/* Throws away this story's saved look, stickers and music and builds them again. */}
-          <button type="button" aria-label="Make this story again" onClick={(e) => { e.stopPropagation(); if (!storyKey) return; clearStored(`story-theme:${storyKey}`); clearStored(`story-media:${storyKey}`); window.location.reload(); }} className="relative z-10 px-2"><Icon name="refresh" size={22} /></button>
+          <button type="button" aria-label="Make this story again" onClick={(e) => { e.stopPropagation(); if (!storyKey) return; forgetStory(storyKey); window.location.reload(); }} className="relative z-10 px-2"><Icon name="refresh" size={22} /></button>
           <button type="button" aria-label="Save as picture" onClick={savePicture} className="relative z-10 px-2"><Icon name="download" size={22} /></button>
           <button type="button" aria-label="Close" onClick={close} className="relative z-10 px-2"><Icon name="close" size={22} /></button>
         </span>
@@ -413,16 +458,19 @@ function StoryView() {
             {/* What the slide is about: small, spaced out and soft, so the answer below leads. */}
             <p className="text-xs font-medium uppercase tracking-[0.2em] text-white/60">{slide.heading}</p>
             {slide.design ? (
-              <StoryDesign design={slide.design} animate={animate} memories={memories} />
+              <StoryDesign design={slide.design} animate={animate} memories={memories} picked={picks[index] ?? null}
+                onPick={(i) => { setPicks((p) => ({ ...p, [index]: i })); setTaps((n) => n + 1); music.touch(); }} />
             ) : poster && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={poster} alt="" className="w-40 rounded-xl shadow-lg" />
             )}
             {/* The answer and its detail read as one: big serif, then a bright line straight under it. */}
             <div className="flex flex-col items-center gap-1.5">
-              <p className={`line-clamp-3 font-serif leading-tight tracking-tight text-white ${bigSize(slide.big)}`}>{slide.big}</p>
+              <p className={`line-clamp-3 font-serif font-normal leading-tight text-white ${bigSize(slide.big)}`}>{slide.big}</p>
               {slide.caption && <p className="text-lg font-medium text-white/90">{slide.caption}</p>}
             </div>
+            {/* The AI's line about the story: italic and soft, between the answer and the fact. */}
+            {aiLine && <p className="max-w-xs font-serif text-base italic text-white/80">{aiLine}</p>}
             {/* A plain fact from your own log: smaller and softer, a little apart, like a footnote. */}
             {slide.fact && <p className="mt-2 max-w-xs text-sm text-white/60">{slide.fact}</p>}
             {last && credits.length > 0 && (

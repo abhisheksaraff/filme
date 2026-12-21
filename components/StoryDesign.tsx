@@ -1,6 +1,6 @@
 // components/StoryDesign.tsx
-// The designed layouts for story slides: a podium of posters, a map with a poster mosaic, drawn symbols, a scrolling grid
-// and a spiral of tickets. Each part sits either behind the slide's text or in its place. Still when animations are off.
+// The designed layouts for story slides: a podium of posters, a map with a poster mosaic, drawn symbols, a scrolling grid,
+// a spiral of tickets, a week of bars, a streak, a person, a quiz and the summary card. Each part sits either behind the slide's text or in its place. Still when animations are off.
 "use client";
 
 import { useEffect, useState } from "react";
@@ -184,8 +184,157 @@ function Spiral({ tiles, animate }: { tiles: Tile[]; animate: boolean }) {
   );
 }
 
-export default function StoryDesign({ design, animate, memories }: { design: SlideDesign; animate: boolean; memories: Memory[] }) {
+const WEEK = ["M", "T", "W", "T", "F", "S", "S"];
+
+/** A bar for each day of the week, Monday first, with the favourite day lit and the others soft. */
+function Week({ counts, top }: { counts: number[]; top: number }) {
+  const most = Math.max(1, ...counts);
+  return (
+    <div className="flex h-36 items-end gap-2.5">
+      {counts.map((n, i) => (
+        <div key={i} className="flex flex-col items-center gap-1.5">
+          <span className={`text-xs ${i === top ? "font-semibold text-white" : "text-white/50"}`}>{n}</span>
+          <div className={`w-6 rounded-full ${i === top ? "bg-white" : "bg-white/30"}`} style={{ height: `${Math.max(6, (n / most) * 96)}px` }} />
+          <span className={`text-xs ${i === top ? "font-semibold text-white" : "text-white/50"}`}>{WEEK[i]}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The posters from the streak fanned out, over a row of lit dots, one for each day in a row. */
+function Streak({ days, posters }: { days: number; posters: string[] }) {
+  const tiles = posterTiles(posters);
+  return (
+    <div className="pointer-events-none flex flex-col items-center gap-4">
+      {tiles.length > 0 && (
+        <div className="flex justify-center">
+          {tiles.map((t, i) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={t.url} src={t.url} alt="" className={`relative w-16 rounded-md shadow-lg ${i > 0 ? "-ml-5" : ""}`} style={{ transform: `rotate(${(i - (tiles.length - 1) / 2) * 6}deg) translateY(${Math.abs(i - (tiles.length - 1) / 2) * 4}px)`, zIndex: i }} />
+          ))}
+        </div>
+      )}
+      <div className="flex max-w-[16rem] flex-wrap justify-center gap-1.5">
+        {Array.from({ length: Math.min(days, 21) }, (_, i) => <span key={i} className="h-3 w-3 rounded-full bg-white shadow" />)}
+      </div>
+    </div>
+  );
+}
+
+/** Their photo in a circle, with posters of what you saw them in fanned behind it. */
+function Person({ name, posters }: { name: string; posters: string[] }) {
+  const [photo, setPhoto] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    services.catalog.searchPeople(name).then((res) => {
+      const match = res.ok ? res.value.find((p) => p.name === name) ?? res.value[0] : undefined;
+      if (!cancelled) setPhoto(tmdbImageUrl(match?.profilePath ?? null, "w342"));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [name]);
+  const tiles = posterTiles(posters);
+  return (
+    <div className="pointer-events-none relative flex h-60 w-64 items-center justify-center">
+      {tiles.slice(0, 4).map((t, i) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={t.url} src={t.url} alt="" className="absolute w-20 rounded-lg opacity-80 shadow-xl"
+          style={{ transform: `translate(${[-78, 78, -58, 58][i]}px, ${[-26, -20, 46, 52][i]}px) rotate(${[-14, 12, -6, 8][i]}deg)` }} />
+      ))}
+      <div className="relative z-10 h-36 w-36 overflow-hidden rounded-full border-4 border-white bg-white/20 shadow-2xl">
+        {photo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={photo} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center font-serif text-5xl text-white">{name.slice(0, 1)}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Three posters to tap. Tapping one shows whether it was right: the right one stays bright with a tick, the others dim,
+ * and each shows its answer under it. Taps here never move the story on.
+ */
+function Quiz({ choices, answer, picked, onPick }: { choices: { title: string; posterPath: string | null; note: string }[]; answer: number; picked: number | null; onPick?: (i: number) => void }) {
+  const done = picked !== null;
+  return (
+    <div className="relative z-20 flex flex-col items-center gap-3">
+      <div className="flex items-start gap-3">
+        {choices.map((c, i) => {
+          const url = tmdbImageUrl(c.posterPath, "w185");
+          return (
+            <button key={c.title} type="button" disabled={done} aria-label={c.title}
+              onClick={(e) => { e.stopPropagation(); onPick?.(i); }}
+              className={`flex w-24 flex-col items-center gap-1.5 transition ${done && i !== answer ? "opacity-40" : ""} ${done && i === answer ? "scale-105" : ""}`}>
+              <span className={`relative block w-full overflow-hidden rounded-lg shadow-xl ${done && i === answer ? "ring-4 ring-white" : ""}`}>
+                {url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={url} alt="" className="aspect-[2/3] w-full object-cover" />
+                ) : (
+                  <span className="flex aspect-[2/3] w-full items-center justify-center bg-white/20 p-2 text-xs text-white">{c.title}</span>
+                )}
+                {done && i === answer && <span className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-white text-neutral-950"><Icon name="check" size={14} /></span>}
+              </span>
+              {done && <span className="text-[11px] leading-tight text-white/80">{c.note}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-white/60">{!done ? "Tap a poster" : picked === answer ? "You got it" : `It was ${choices[answer].title}`}</p>
+    </div>
+  );
+}
+
+/** The whole story on one card: the top five on the left, the time, top genre and top place on the right. */
+function Summary({ design }: { design: Extract<SlideDesign, { type: "summary" }> }) {
+  const tiles = posterTiles(design.posters);
+  const cells = [
+    { label: "Time", value: design.time },
+    { label: "Viewings", value: String(design.viewings) },
+    ...(design.genre ? [{ label: "Top genre", value: design.genre }] : []),
+    ...(design.place ? [{ label: "Top place", value: design.place }] : []),
+  ];
+  return (
+    <div className="w-72 rounded-3xl bg-black/25 p-5 text-left shadow-2xl backdrop-blur-sm">
+      {tiles.length > 0 && (
+        <div className="mb-4 flex justify-center">
+          {tiles.map((t, i) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={t.url} src={t.url} alt="" className={`relative w-16 rounded-md shadow-lg ${i > 0 ? "-ml-3" : ""}`} style={{ transform: `rotate(${(i - 1) * 7}deg)`, zIndex: i === 1 ? 5 : i }} />
+          ))}
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-x-4">
+        <div className="min-w-0">
+          <p className="text-[10px] uppercase tracking-[0.18em] text-white/55">Top titles</p>
+          <ol className="mt-1 flex flex-col gap-0.5 text-sm text-white">
+            {design.top.map((t, i) => <li key={t} className="truncate"><span className="text-white/55">{i + 1}</span> {t}</li>)}
+          </ol>
+        </div>
+        <div className="flex min-w-0 flex-col gap-2">
+          {cells.map((c) => (
+            <div key={c.label} className="min-w-0">
+              <p className="text-[10px] uppercase tracking-[0.18em] text-white/55">{c.label}</p>
+              <p className="truncate text-sm text-white">{c.value}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function StoryDesign({ design, animate, memories, picked = null, onPick }: { design: SlideDesign; animate: boolean; memories: Memory[]; picked?: number | null; onPick?: (i: number) => void }) {
   if (design.type === "podium") return <Podium ranked={design.ranked} />;
+  if (design.type === "week") return <Week counts={design.counts} top={design.top} />;
+  if (design.type === "streak") return <Streak days={design.days} posters={design.posters} />;
+  if (design.type === "person") return <Person name={design.name} posters={design.posters} />;
+  if (design.type === "quiz") return <Quiz choices={design.choices} answer={design.answer} picked={picked} onPick={onPick} />;
+  if (design.type === "summary") return <Summary design={design} />;
   if (design.type === "place") return <Place name={design.name} posters={design.posters} others={design.others} />;
   if (design.type === "format") return <Formats others={design.others} animate={animate} />;
   const posters = posterTiles(design.posters);

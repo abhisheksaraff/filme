@@ -691,7 +691,7 @@ export const supabaseLogRepository: LogRepository = {
       const { data, error } = await db
         .from("watch_sessions")
         .select(
-          "id, media_id, watched_on, primary_format, addons, rating, total_tickets, notes, scope, season_number, episode_number, episodes_covered, seasons_covered, minutes, media:media_items(title, category, runtime, original_language, poster_path, release_date, imdb_rating, vote_average), venue:venues(name)",
+          "id, media_id, watched_on, watched_at, primary_format, addons, rating, total_tickets, notes, scope, season_number, episode_number, episodes_covered, seasons_covered, minutes, media:media_items(title, category, runtime, original_language, poster_path, release_date, imdb_rating, vote_average), venue:venues(name)",
         )
         .is("deleted_at", null)
         .order("created_at")
@@ -708,6 +708,7 @@ export const supabaseLogRepository: LogRepository = {
           category: media?.category ?? "Movie",
           posterPath: media?.poster_path ?? null,
           watchedOn: row.watched_on,
+          time: (row.watched_at as string | null) ?? null,
           runtime: media?.runtime ?? null,
           releaseYear: media?.release_date ? Number(String(media.release_date).slice(0, 4)) || null : null,
           venue: one<{ name: string }>(row.venue)?.name ?? null,

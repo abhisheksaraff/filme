@@ -3,6 +3,7 @@
 // recalculated each time so they always match the current log.
 import { MONTH_NAMES, computeStats, formatDuration, type StatRow } from "./stats";
 import { spokenDay } from "./dates";
+import { extraSlides, summarySlide } from "./storyExtras";
 
 export type StoryKind = "day" | "month" | "year";
 
@@ -17,7 +18,17 @@ export type SlideDesign =
   /** A tilted, slowly scrolling grid of everything from a busy stretch. */
   | { type: "busy"; posters: string[] }
   /** Stubs and posters scattered in a spiral round the number. */
-  | { type: "tickets"; posters: string[] };
+  | { type: "tickets"; posters: string[] }
+  /** A bar for each day of the week, Monday first, the favourite one lit. */
+  | { type: "week"; counts: number[]; top: number }
+  /** A row of lit days with the posters watched during them fanned out above. */
+  | { type: "streak"; days: number; posters: string[] }
+  /** Their photo, with posters of their titles fanned behind it. */
+  | { type: "person"; name: string; posters: string[] }
+  /** Three posters to tap; the right one is revealed with each one's answer under it. */
+  | { type: "quiz"; choices: { title: string; posterPath: string | null; note: string }[]; answer: number }
+  /** The whole story on one card: the top five, the time, the top genre and the top place. */
+  | { type: "summary"; top: string[]; posters: string[]; time: string; viewings: number; genre: string | null; place: string | null };
 
 export interface Slide {
   heading: string;
@@ -186,8 +197,24 @@ function periodSlides(all: StatRow[], kind: "month" | "year", period: string): S
   return slides;
 }
 
-/** The slides for one story; empty when the log has nothing for that period. */
-export function buildStory(rows: StatRow[], kind: StoryKind, period: string): Slide[] {
-  return kind === "day" ? daySlides(rows, period) : periodSlides(rows, kind, period);
+/** The viewings a story covers: that date in earlier years for "On this day", otherwise the month or year. */
+function storyRows(rows: StatRow[], kind: StoryKind, period: string): StatRow[] {
+  if (kind !== "day") return rows.filter((row) => row.watchedOn?.startsWith(period));
+  const year = Number(period.slice(0, 4));
+  return rows.filter((row) => row.watchedOn?.length === 10 && row.watchedOn.slice(5) === period.slice(5) && Number(row.watchedOn.slice(0, 4)) < year);
+}
+
+/**
+ * The slides for one story; empty when the log has nothing for that period. The usual slides come first and stay in
+ * order; a few extra ones picked at random are slotted in among them, and a month or year ends on its summary card.
+ */
+export function buildStory(rows: StatRow[], kind: StoryKind, period: string, random: () => number = Math.random): Slide[] {
+  const core = kind === "day" ? daySlides(rows, period) : periodSlides(rows, kind, period);
+  if (core.length === 0) return core;
+  const these = storyRows(rows, kind, period);
+  const slides = [...core];
+  for (const extra of extraSlides(these, kind, period, random)) slides.splice(1 + Math.floor(random() * slides.length), 0, extra);
+  const summary = kind === "day" ? null : summarySlide(these, storyTitle(kind, period));
+  return summary ? [...slides, summary] : slides;
 }
 

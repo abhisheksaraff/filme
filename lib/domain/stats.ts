@@ -11,6 +11,8 @@ export interface StatRow {
   posterPath: string | null;
   /** YYYY, YYYY-MM or YYYY-MM-DD. */
   watchedOn: string | null;
+  /** The time it started, as written on the ticket or entered ("7:30 PM"), when known. */
+  time?: string | null;
   runtime: number | null;
   /** The year the title came out. */
   releaseYear: number | null;

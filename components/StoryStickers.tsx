@@ -1,5 +1,5 @@
 // components/StoryStickers.tsx
-// Cut-out pictures scattered round the edges of a story slide, slightly tilted and drifting, like stickers.
+// Cut-out pictures scattered at random round the edges of a story slide, tilted and drifting, like stickers.
 "use client";
 
 import { Accent } from "@/components/decor/art";
@@ -7,20 +7,67 @@ import type { Memory } from "@/hooks/useStoryMemories";
 
 export type Sticker = { kind: "picture"; url: string } | { kind: "charm"; name: string };
 
-/** Where stickers sit: centre as a share of the screen, tilt in degrees and width as a share of the screen. */
-export const SLOTS = [
-  { x: 0.1, y: 0.2, rot: -14, size: 0.22 },
-  { x: 0.9, y: 0.16, rot: 12, size: 0.2 },
-  { x: 0.08, y: 0.78, rot: 10, size: 0.2 },
-  { x: 0.92, y: 0.84, rot: -10, size: 0.22 },
-  { x: 0.04, y: 0.5, rot: -8, size: 0.16 },
-  { x: 0.96, y: 0.52, rot: 8, size: 0.16 },
-];
+/** Where a sticker sits: centre as a share of the screen, tilt in degrees and width as a share of the screen. */
+export interface Slot {
+  x: number;
+  y: number;
+  rot: number;
+  size: number;
+}
 
-/** Two stickers for a slide, spread over different edges, changing from slide to slide. */
-export function stickersFor(pool: Sticker[], index: number): { sticker: Sticker; slot: (typeof SLOTS)[number] }[] {
+/** A small repeatable random number maker, so a slide keeps its stickers in place while it shows and in its saved picture. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** The list in a random order that stays the same for the same seed. */
+export function shuffleWith<T>(list: readonly T[], seed: number): T[] {
+  const random = seeded(seed);
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/** The bands round the edge where stickers may land, away from the text in the middle: top, bottom, left and right. */
+const BANDS = [
+  { x: [0.08, 0.92], y: [0.13, 0.22] },
+  { x: [0.08, 0.92], y: [0.8, 0.92] },
+  { x: [0.02, 0.13], y: [0.26, 0.76] },
+  { x: [0.87, 0.98], y: [0.26, 0.76] },
+] as const;
+
+/** How many stickers a slide gets: five, or three when its own stubs and photos are on it too. */
+export const stickerCount = (withMemories: boolean) => (withMemories ? 3 : 5);
+
+/**
+ * Stickers for a slide at random spots round the edges, at random sizes and tilts, none on top of another. The seed is
+ * new each time a story opens, so the stickers and where they lie change every time.
+ */
+export function stickersFor(pool: Sticker[], index: number, seed: number, count: number): { sticker: Sticker; slot: Slot }[] {
   if (pool.length === 0) return [];
-  return [0, 1].map((k) => ({ sticker: pool[(index * 2 + k) % pool.length], slot: SLOTS[(index + k * 3) % SLOTS.length] }));
+  const random = seeded(seed * 31 + index * 7919);
+  const placed: Slot[] = [];
+  const want = Math.min(count, pool.length);
+  for (let k = 0, tries = 0; placed.length < want && tries < 60; tries++, k++) {
+    // Bands taken in turn, starting somewhere different on each slide, so the stickers spread round the screen.
+    const band = BANDS[(k + Math.floor(random() * 4)) % BANDS.length];
+    const size = 0.14 + random() * 0.1;
+    const slot = { x: band.x[0] + random() * (band.x[1] - band.x[0]), y: band.y[0] + random() * (band.y[1] - band.y[0]), rot: Math.round(random() * 36 - 18), size };
+    // Distances in screen widths: the screen is about 16 widths tall for every 9 wide.
+    const apart = placed.every((p) => Math.hypot(p.x - slot.x, ((p.y - slot.y) * 16) / 9) > ((p.size + slot.size) / 2) * 1.05);
+    if (apart) placed.push(slot);
+  }
+  return placed.map((slot, k) => ({ sticker: pool[(index * count + k) % pool.length], slot }));
 }
 
 /**
@@ -41,7 +88,7 @@ export function memoriesFor(memories: Memory[], index: number): { memory: Memory
   return Array.from({ length: count }, (_, k) => ({ memory: memories[(index * MEMORY_SLOTS.length + k) % memories.length], slot: MEMORY_SLOTS[(k + index) % MEMORY_SLOTS.length] }));
 }
 
-export default function StoryStickers({ pool, index, animate, memories = [] }: { pool: Sticker[]; index: number; animate: boolean; memories?: Memory[] }) {
+export default function StoryStickers({ pool, index, seed, animate, memories = [] }: { pool: Sticker[]; index: number; seed: number; animate: boolean; memories?: Memory[] }) {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
       {/* A photo on the slide also washes softly behind everything, blurred and tinted by the slide's colours. */}
@@ -66,7 +113,7 @@ export default function StoryStickers({ pool, index, animate, memories = [] }: {
           )}
         </div>
       ))}
-      {stickersFor(pool, index).map(({ sticker, slot }, k) => (
+      {stickersFor(pool, index, seed, stickerCount(memoriesFor(memories, index).length > 0)).map(({ sticker, slot }, k) => (
         <div
           key={`${index}-${k}`}
           className={animate ? "sticker-drift" : ""}

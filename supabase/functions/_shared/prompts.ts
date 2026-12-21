@@ -98,7 +98,7 @@ Do not repeat the recent music listed. No hashtags, no emoji, no names of real p
 `;
 
 export const STORY_SHAPE = `
-Reply with ONLY a JSON object: {"lines": [string, string], "pictures": [string x 6], "music": string}.
-"lines": 2 short captions of at most 9 words each.
-"pictures": 6 search terms of one or two words, each naming a single physical thing that appears in, or is strongly tied to, the listed titles, genres, places or season. Plain nouns only: no words about style, colour, lighting or mood, and no scenes or descriptions.
-"music": one search of two to four words: a genre or an instrument followed by the word instrumental, chosen to fit the titles' genres, languages and decades.`;
+Reply with ONLY a JSON object: {"lines": [string x 6], "pictures": [string x 6], "music": string}.
+"lines": 6 different short captions of at most 9 words each, each one a complete sentence.
+"pictures": 6 search terms of one to three words, each naming a single object you could hold or point at that appears in, or is strongly tied to, the listed titles, genres, places or season. Never an idea, a feeling, a genre or a theme. Plain nouns only: no words about style, colour, lighting or mood, and no scenes or descriptions.
+"music": one search of two or three words: a genre or an instrument followed by the word instrumental, chosen to fit the titles' genres, languages and decades.`;

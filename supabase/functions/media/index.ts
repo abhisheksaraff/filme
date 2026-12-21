@@ -49,7 +49,10 @@ serve(async (req) => {
 
   const params = new URLSearchParams({ q, page_size: "20", mature: "false" });
   if (kind === "images") {
+    // Drawn pictures are far more often cut-outs than photos are; two sources whose files cannot be drawn on a canvas are left out.
     params.set("extension", "png");
+    params.set("category", "illustration");
+    params.set("excluded_source", "svgsilh,inaturalist");
   } else params.set("category", "music");
 
   const res = await fetch(`${BASE}/${kind}/?${params}`, {

@@ -101,7 +101,7 @@ async function search(path: "images" | "audio", query: string, extra: string): P
 
 export const openverseSearch: MediaSearch = {
   async pictures(query): Promise<MediaPicture[]> {
-    const rows = await search("images", query, "extension=png");
+    const rows = await search("images", query, "extension=png&category=illustration&excluded_source=svgsilh,inaturalist");
     return rows.map((r) => ({ url: r.url, credit: creditOf(r) }));
   },
 

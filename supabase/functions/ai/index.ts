@@ -153,7 +153,9 @@ function validateStory(data: unknown): unknown {
   const plain = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[^\p{L}\p{N} '&,.!?\-]/gu, "").trim().slice(0, max) : "");
   const list = (v: unknown, max: number, len: number) =>
     (Array.isArray(v) ? v : []).map((x) => plain(x, len)).filter(Boolean).slice(0, max);
-  const lines = list(raw.lines, 3, 70);
+  // A caption longer than 70 characters is cut at the last whole word, never mid-word.
+  const whole = (line: string) => (line.length <= 70 ? line : (line[70] === " " ? line.slice(0, 70) : line.slice(0, 70).replace(/\s+\S*$/, "")).replace(/[,\s]+$/, ""));
+  const lines = list(raw.lines, 8, 200).map(whole).filter(Boolean);
   const pictures = list(raw.pictures, 8, 30);
   const music = plain(raw.music, 50);
   if (lines.length === 0 || pictures.length === 0 || !music) throw new ModelError("story reply was incomplete");
