@@ -7,7 +7,7 @@ export type IconName =
   | "note" | "trash" | "edit" | "filter" | "shuffle" | "refresh" | "database" | "watch" | "sliders" | "image" | "bell" | "archive"
   | "calendarPlus" | "check" | "back" | "search" | "user" | "undo" | "open" | "sparkle" | "globe" | "chart"
   | "map" | "film" | "mic" | "masks" | "tv" | "stubUpload" | "clock" | "sortNew" | "sortOld" | "sortHigh" | "sortLow" | "minus" | "palette" | "key" | "folder" | "logout" | "left" | "right" | "layers" | "fan" | "posterFrame" | "coverFrame" | "none" | "eye" | "sound" | "mute"
-  | "dancer" | "comedy" | "stadium" | "tent" | "car" | "people" | "plane" | "pin" | "chevronDown" | "grip" | "link" | "trophy";
+  | "dancer" | "comedy" | "stadium" | "tent" | "car" | "people" | "plane" | "pin" | "chevronDown" | "grip" | "link" | "trophy" | "eyeOff";
 
 interface Props {
   name: IconName;
@@ -112,6 +112,7 @@ export default function Icon({ name, size = 20, filled = false }: Props) {
       </>
     ),
     chart: <path d="M5 20V10M12 20V4M19 20v-7" />,
+    eyeOff: <><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z" /><circle cx="12" cy="12" r="3" /><path d="M4 4l16 16" /></>,
     eye: <><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z" /><circle cx="12" cy="12" r="3" /></>,
     none: <><circle cx="12" cy="12" r="8" /><path d="M6.300 17.700L17.700 6.300" /></>,
     // A globe turned to show India in the middle, the land plotted from coastline coordinates. Outlines when unselected, filled when selected.

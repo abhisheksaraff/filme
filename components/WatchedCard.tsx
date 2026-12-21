@@ -298,7 +298,7 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
       </div>
 
       <div ref={spacer} className="flex-1" />
-      <div className={`px-3 pt-2 ${trophy ? "gold-text" : ""}`}>
+      <div className={`px-3 pt-2 ${trophy ? "gold-text-light" : ""}`}>
         <ViewingDetails view="summary" auditorium={entry.auditorium} seats={entry.seats} totalTickets={entry.totalTickets} format={entry.primaryFormat} addons={entry.addons} watchedOn={entry.watchedOn} watchedAt={entry.watchedAt} trailing={<PictureStack images={images} />} />
       </div>
 
@@ -307,7 +307,7 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
       {/* Rolls out below: the auditorium, any more seats (on as many rows as needed), extras and notes. */}
       <div inert={!open} className={`grid ${ease} ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
         <div className="min-h-0 overflow-hidden">
-          <div ref={extra} className={`flex flex-col gap-2 px-3 pt-2 ${trophy ? "gold-text" : ""}`}>
+          <div ref={extra} className={`flex flex-col gap-2 px-3 pt-2 ${trophy ? "gold-text-light" : ""}`}>
             <ViewingDetails view="more" auditorium={entry.auditorium} seats={entry.seats} totalTickets={entry.totalTickets} format={entry.primaryFormat} addons={entry.addons} watchedOn={null} watchedAt={null} />
             {notes && <p className="select-text text-sm">{notes}</p>}
           </div>

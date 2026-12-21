@@ -27,7 +27,7 @@ import type { CatalogDetails, CatalogKind } from "@/lib/ports/catalog";
 import type { TitleLinks } from "@/lib/ports/ratings";
 import type { TitleStatus } from "@/lib/ports/wanted";
 import { services } from "@/lib/services";
-import DoNotRecommend from "@/components/DoNotRecommend";
+import HideButton from "@/components/HideButton";
 
 const ROLES: [string, string][] = [["actor", "Cast"], ["director", "Director"], ["creator", "Creator"], ["producer", "Producer"], ["writer", "Writer"]];
 
@@ -187,8 +187,8 @@ function PreviewView() {
 
             <MoreLikeThis kind={details.category === "TV Show" ? "TV Show" : "Movie"} tmdbId={details.tmdbId} />
 
-            {/* Keeps it out of Home's recommendations; shown on every movie and show page so its state is always visible. */}
-            <DoNotRecommend title={{ category: details.category === "TV Show" ? "TV Show" : "Movie", tmdbId: details.tmdbId, title: details.title, posterPath: details.posterPath }} />
+            {/* Keeps it off Home; shown on every details page so its state is always visible. */}
+            <HideButton title={{ category: details.category === "TV Show" ? "TV Show" : "Movie", tmdbId: details.tmdbId, mediaId: null, title: details.title, posterPath: details.posterPath }} />
           </div>
         )}
       </div>

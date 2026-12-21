@@ -167,7 +167,9 @@ function hitItem(hit: CatalogHit): RowItem {
 /** Titles marked "Not interested", as "Movie:123" keys. */
 async function hiddenKeys(): Promise<string[]> {
   const res = await cached("hidden", () => services.hidden.list());
-  return res.ok ? res.value.map((h) => seenKey(h.category, h.tmdbId)) : [];
+  if (!res.ok) return [];
+  // A TMDB title by its TMDB id; anything else hidden by its id in your log, which is how its Home rows know it.
+  return res.value.flatMap((h) => (h.tmdbId !== null && (h.category === "Movie" || h.category === "TV Show") ? [seenKey(h.category, h.tmdbId)] : h.mediaId ? [`want:${h.mediaId}`, `show:${h.mediaId}`] : []));
 }
 
 /** Titles already seen or marked not interested; if either cannot be read, nothing is left out for it. */
@@ -250,7 +252,7 @@ async function trackedShows(): Promise<Result<TrackedShow[]>> {
 /**
  * Continue watching: shows with aired episodes after where you are, which is the end of the viewing you added last (an episode, a
  * season or the whole series). The ring says how far in that is, so a show you finished comes back when you watch one more
- * episode or when a new one airs, and rewatching an early episode moves the ring back there. Shows marked "Do not recommend",
+ * episode or when a new one airs, and rewatching an early episode moves the ring back there. Hidden shows,
  * switched off, or taken off Home since the last viewing stay out.
  */
 async function continueRow(): Promise<Result<RowResult>> {
@@ -707,7 +709,7 @@ export function loadRow(id: string): Promise<Result<RowResult>> {
     if (id.startsWith("genre-")) return genreRow(Number(id.slice("genre-".length)));
     return Promise.resolve(fail("Unknown row."));
   }, id === "continue" ? 0 : Infinity, id !== "continue" && id !== "want-pick" && id !== "because-saved");
-  // Whatever is marked "Do not recommend" never shows on Home, whichever row built the list.
+  // Whatever is hidden never shows on Home, whichever row built the list.
   const visible = result.then(withoutHidden);
   visible.then((res) => {
     if (res.ok) resolved.set(id, res);
@@ -715,7 +717,7 @@ export function loadRow(id: string): Promise<Result<RowResult>> {
   return visible;
 }
 
-/** Takes titles and collections marked "Do not recommend" out of a finished row. */
+/** Takes hidden titles and collections out of a finished row. */
 async function withoutHidden(res: Result<RowResult>): Promise<Result<RowResult>> {
   if (!res.ok) return res;
   const [hidden, noRec] = await Promise.all([hiddenKeys(), services.passes.hiddenCollectionIds()]);

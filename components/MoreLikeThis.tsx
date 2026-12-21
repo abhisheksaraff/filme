@@ -48,7 +48,7 @@ export default function MoreLikeThis({ kind, tmdbId }: { kind: CatalogKind; tmdb
         const similar = await services.catalog.similar({ kind, tmdbId });
         hits = similar.ok ? similar.value : [];
       }
-      const hiddenKeys = new Set(hidden.ok ? hidden.value.map((h) => seenKey(h.category, h.tmdbId)) : []);
+      const hiddenKeys = new Set(hidden.ok ? hidden.value.flatMap((h) => (h.tmdbId !== null && (h.category === "Movie" || h.category === "TV Show") ? [seenKey(h.category, h.tmdbId)] : [])) : []);
       const next = hits
         .filter((h) => h.tmdbId !== tmdbId && !hiddenKeys.has(seenKey(h.kind, h.tmdbId)))
         .slice(0, MAX)

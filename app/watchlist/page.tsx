@@ -54,9 +54,11 @@ export default function WatchlistPage() {
     if (!ready) return;
     let cancelled = false;
     (async () => {
-      const [rows, edits] = await Promise.all([services.passes.completions(), services.passes.allEdits()]);
+      const [rows, edits, hidden] = await Promise.all([services.passes.completions(), services.passes.allEdits(), services.passes.hiddenCollectionIds()]);
       if (cancelled || !rows.ok) return;
-      const cards = rows.value.filter((c) => c.lastViewingId);
+      // A hidden collection's card stays off Watched (it still shows on the collection's own page).
+      const hiddenIds = hidden.ok ? hidden.value : new Set<number>();
+      const cards = rows.value.filter((c) => c.lastViewingId && !(c.collectionId !== null && hiddenIds.has(c.collectionId)));
       const views = await services.log.viewingsByIds([...new Set(cards.map((c) => c.lastViewingId as string))]);
       if (cancelled || !views.ok) return;
       const byId = new Map(views.value.map((v) => [v.id, v] as const));

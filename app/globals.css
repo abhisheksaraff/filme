@@ -350,16 +350,26 @@ select {
   .flare, .pot-tip, .coin-spill, .rainbow-fade, .hop, .roll, .weave { animation: none; }
 }
 
-/* A completed collection's card: brushed classic gold that looks the same in light and dark, with deep brown text. */
+/* A completed collection's card: the two-tone gold (#FFE998 to #57370D) with a fine rounded lip. The lip's light runs all the way
+   round: brightest at the top left, darkest at the bottom right, so the edge reads as a thick card with softly rounded sides. */
 .gold-card {
-  color: #2b1e05;
-  background-image: linear-gradient(135deg, #a9771f 0%, #e9c46a 18%, #fff1b8 30%, #d9a93e 44%, #b8862b 58%, #f3d47e 74%, #fce9a8 82%, #b07a22 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -1px 0 rgba(90, 60, 10, 0.35), 0 8px 24px -8px rgba(120, 80, 10, 0.45);
+  color: #2e1e05;
+  background-image: linear-gradient(135deg, #ffe998 0%, #d9b65a 38%, #9a7428 70%, #57370d 100%);
+  box-shadow: 0 0 0 0.5px rgba(70, 42, 8, 0.45), 0 2px 3px rgba(0, 0, 0, 0.18), 0 16px 28px -12px rgba(70, 42, 8, 0.55);
 }
+.gold-card::before, .gold-card::after { content: ""; position: absolute; pointer-events: none; }
+.gold-card::before {
+  inset: 0; border-radius: inherit; padding: 3px;
+  background: conic-gradient(from -45deg, #fff7d1 0deg, #ebcb78 55deg, #97712a 130deg, #4a2e08 180deg, #97712a 230deg, #ebcb78 305deg, #fff7d1 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.gold-card::after { inset: 3px; border-radius: 21px; box-shadow: inset 0 0 0 1px rgba(70, 42, 8, 0.22), inset 0 0 5px rgba(70, 42, 8, 0.28); }
 .gold-card .gold-line { color: #4a3409; }
+/* Text on the light upper part of the gold is deep brown; on the darker lower part it is pale gold. */
 .gold-text, .gold-text [class*="text-neutral"]:not([class*="bg-neutral-9"]) { color: #4a3409 !important; }
+.gold-text-light, .gold-text-light [class*="text-neutral"]:not([class*="bg-neutral-9"]) { color: #ffe9b0 !important; }
 .gold-coin {
-  color: #4a3409;
-  background-image: linear-gradient(135deg, #c8952f, #fff0b3 45%, #c8952f);
+  color: #3a2606;
+  background-image: linear-gradient(135deg, #ffe998, #9a7428);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }

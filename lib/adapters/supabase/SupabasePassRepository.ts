@@ -138,13 +138,19 @@ export const supabasePassRepository: PassRepository = {
   },
 
   async setCollectionHidden(collectionId, hidden) {
-    return saveFollow(collectionId, { do_not_recommend: hidden });
+    return saveFollow(collectionId, { do_not_recommend: hidden, hidden_at: hidden ? new Date().toISOString() : null });
   },
 
   async hiddenCollectionIds() {
     const { data, error } = await getSupabase().from("collection_follows").select("collection_id").eq("do_not_recommend", true);
     if (error) return fail("Could not load Home.");
     return ok(new Set((data ?? []).map((r) => r.collection_id as number)));
+  },
+
+  async hiddenCollectionList() {
+    const { data, error } = await getSupabase().from("collection_follows").select("collection_id, hidden_at").eq("do_not_recommend", true).order("hidden_at", { ascending: false, nullsFirst: false });
+    if (error) return fail("Could not load what you hid.");
+    return ok((data ?? []).map((r) => ({ collectionId: r.collection_id as number, hiddenAt: (r.hidden_at as string | null) ?? null })));
   },
 
   async hiddenCollections() {

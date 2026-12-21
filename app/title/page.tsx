@@ -37,7 +37,8 @@ import type { TitleDetail, ViewingSummary } from "@/lib/ports/log";
 
 const NO_VIEWINGS: ViewingSummary[] = [];
 import { services } from "@/lib/services";
-import DoNotRecommend from "@/components/DoNotRecommend";
+import HideButton from "@/components/HideButton";
+import { mediaCategorySchema as hideCategory } from "@/lib/domain/media";
 
 const ROLE_LABEL: Record<string, string> = { actor: "Cast", director: "Director", producer: "Producer", writer: "Writer", creator: "Creator", performer: "Performers", opener: "Openers" };
 
@@ -225,9 +226,11 @@ function TitleView() {
             </section>
 
             {detail.tmdbId !== null && (detail.category === "Movie" || detail.category === "TV Show") && <MoreLikeThis kind={detail.category} tmdbId={detail.tmdbId} />}
-            {detail.tmdbId !== null && (detail.category === "Movie" || detail.category === "TV Show") && (
-              <DoNotRecommend title={{ category: detail.category, tmdbId: detail.tmdbId, title: detail.title, posterPath: detail.posterPath }} />
-            )}
+            {hideCategory.safeParse(detail.category).success && (() => {
+              // A TMDB movie or show is hidden by its TMDB id, so it matches its preview page; anything else by its id in your log.
+              const byTmdb = detail.tmdbId !== null && (detail.category === "Movie" || detail.category === "TV Show");
+              return <HideButton title={{ category: hideCategory.parse(detail.category), tmdbId: byTmdb ? detail.tmdbId : null, mediaId: detail.mediaId, title: detail.title, posterPath: detail.posterPath }} />;
+            })()}
 
             <h2 className="font-serif text-xl">Your viewings</h2>
             <ul className="flex flex-col gap-5 md:grid md:grid-cols-2 md:items-start lg:grid-cols-3">

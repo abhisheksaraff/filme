@@ -24,7 +24,7 @@ const LINKS: { href: string; label: string; note: string; icon: IconName }[] = [
   { href: "/profile/data/", icon: "archive", label: "Import and export", note: "Letterboxd and Trakt files" },
   { href: "/profile/collections/", icon: "fan", label: "Collections", note: "Make your own, or import one from a link" },
   { href: "/home/customize/", icon: "sliders", label: "Customize Home", note: "Choose and order the rows, or shuffle them" },
-  { href: "/profile/hidden/", icon: "close", label: "Do not recommend", note: "Titles kept out of Home, with undo" },
+  { href: "/profile/hidden/", icon: "eyeOff", label: "Hidden", note: "Everything you've hidden" },
   { href: "/profile/watch/", icon: "watch", label: "Watch link", note: "Which website the Watch button opens" },
   { href: "/profile/keys/", icon: "key", label: "API keys", note: "AI and TMDB keys, models and order" },
 ];

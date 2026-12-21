@@ -21,7 +21,7 @@ import { isMine, isOut, loadCollection, partHref, partId, partsNoun, type Collec
 import { seenState } from "@/lib/domain/passes";
 import type { Completion } from "@/lib/ports/passes";
 import { services } from "@/lib/services";
-import CollectionDoNotRecommend from "@/components/CollectionDoNotRecommend";
+import HideButton from "@/components/HideButton";
 import DateField from "@/components/ui/DateField";
 import Popup, { PopupAction } from "@/components/Popup";
 import InfoCards, { timesText } from "@/components/InfoCards";
@@ -252,7 +252,7 @@ function CollectionView() {
                 </ul>
               </section>
             )}
-            <CollectionDoNotRecommend collectionId={data.detail.id} />
+            <HideButton collectionId={data.detail.id} />
           </>
         )}
       </div>

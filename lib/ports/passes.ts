@@ -69,6 +69,8 @@ export interface PassRepository {
   /** Keeps a collection out of Home's recommendations and Continue watching (or lets it back in). */
   setCollectionHidden(collectionId: number, hidden: boolean): Promise<Result<void>>;
   hiddenCollectionIds(): Promise<Result<Set<number>>>;
+  /** The hidden collections with when each was hidden, newest first. */
+  hiddenCollectionList(): Promise<Result<{ collectionId: number; hiddenAt: string | null }[]>>;
   /** Movies whose collection has not been looked up yet, to fill in for films logged before collections existed. */
   uncheckedMovies(limit: number): Promise<Result<{ mediaId: string; tmdbId: number }[]>>;
   /** A film's collection id: null when it has none, undefined when it was never looked up. */
