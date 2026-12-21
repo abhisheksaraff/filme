@@ -27,3 +27,6 @@ verify_jwt = false
 
 [functions.imdb-list]
 verify_jwt = false
+
+[functions.media]
+verify_jwt = false

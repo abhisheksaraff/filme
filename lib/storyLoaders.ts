@@ -23,9 +23,23 @@ const GIVE_UP_MS = 60_000;
 const THEME_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
 const MEDIA_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 const RECENT_KEY = "filme-story-music";
-// Eight picture searches and room for plenty of stickers, so slides can all differ.
-const WANT_STICKERS = 16;
-const MAX_SEARCHES = 8;
+// Four picture searches, so a story stays well inside Openverse's limits, and room for plenty of stickers.
+const WANT_STICKERS = 12;
+const MAX_SEARCHES = 4;
+/** A sticker is picked from this many of the top results for each search, at random, so stories vary. */
+const POOL = 8;
+
+/** True for a title in a script other than Latin (Bengali, Hindi, Chinese…), which a story would not expect. */
+const otherScript = (text: string) => /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(text);
+
+function shuffled<T>(list: readonly T[]): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
 
 /** Music searches used for the last few stories, newest first. */
 function recentMusic(): string[] {
@@ -74,11 +88,16 @@ export async function loadStoryTheme(storyKey: string, input: Omit<StoryThemeInp
   return res;
 }
 
-async function findStickers(queries: string[]): Promise<MediaPicture[]> {
+/**
+ * Two cut-outs for each search, picked at random from its top results. Pictures labelled in another script are skipped
+ * unless the story is for a festival, where they may well belong (rangoli at Diwali).
+ */
+async function findStickers(queries: string[], festival: boolean): Promise<MediaPicture[]> {
   const found: MediaPicture[] = [];
   for (const query of queries.slice(0, MAX_SEARCHES)) {
     if (found.length >= WANT_STICKERS) break;
-    const candidates = (await services.media.pictures(query)).slice(0, 5);
+    const pool = (await services.media.pictures(query)).slice(0, POOL).filter((c) => festival || !otherScript(c.credit.title));
+    const candidates = shuffled(pool).slice(0, 5);
     const clean = await Promise.all(candidates.map(async (c) => ((await isCutout(c.url)) ? c : null)));
     const good = clean.filter((c): c is MediaPicture => c !== null);
     found.push(...good.slice(0, 2));
@@ -102,13 +121,22 @@ async function findTracks(queries: string[]): Promise<MediaTrack[]> {
 /** The story's sticker pictures and music: the saved ones, or searched for using the AI's picks. */
 export async function loadStoryMedia(storyKey: string, mood: Mood, theme: StoryTheme): Promise<StoryMediaFound> {
   const kept = readStored<StoryMediaFound>(`story-media:${storyKey}`, MEDIA_KEEP_MS);
-  if (kept) {
-    console.info("[story music]", `${storyKey}: using what was saved before, ${kept.tracks.length} tracks${kept.tracks.length === 0 ? " (no music was found then; refresh the story to search again)" : ""}`);
+  const musicSearches = [theme.music, ...mood.music];
+  if (kept && kept.tracks.length > 0) {
+    console.info("[story music]", `${storyKey}: using what was saved before, ${kept.tracks.length} tracks`);
     return kept;
   }
-  const [stickers, tracks] = await Promise.all([findStickers([...theme.pictures, ...mood.stickers]), findTracks([theme.music, ...mood.music])]);
+  // Stickers saved before with no music: the stickers are kept and only the music is looked for again.
+  if (kept) {
+    console.info("[story music]", `${storyKey}: stickers saved before, no music then; looking again`);
+    const tracks = await findTracks(musicSearches);
+    const found = { stickers: kept.stickers, tracks };
+    if (tracks.length > 0) writeStored(`story-media:${storyKey}`, found);
+    return found;
+  }
+  const [stickers, tracks] = await Promise.all([findStickers([...theme.pictures, ...mood.stickers], mood.holiday !== null), findTracks(musicSearches)]);
   const found = { stickers, tracks };
-  // Nothing found is not remembered, so a slow moment does not leave the story bare for a month.
+  // Nothing found is not remembered, so a slow moment does not leave the story bare for a month; missing music is looked for again next time.
   if ((stickers.length > 0 || tracks.length > 0)) writeStored(`story-media:${storyKey}`, found);
   return found;
 }
@@ -136,7 +164,8 @@ const prepared = new Set<string>();
  * any failure just leaves that story to be prepared when it is opened.
  */
 export async function prepareStories(rows: StatRow[], stories: { kind: StoryKind; period: string }[]): Promise<void> {
-  for (const { kind, period } of stories) {
+  // Only the next story is got ready ahead: preparing several used up Openverse's searches before any was opened.
+  for (const { kind, period } of stories.slice(0, 1)) {
     const storyKey = `${kind}:${period}`;
     if (prepared.has(storyKey)) continue;
     prepared.add(storyKey);
