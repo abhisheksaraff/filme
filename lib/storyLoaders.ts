@@ -32,6 +32,19 @@ const POOL = 8;
 /** True for a title in a script other than Latin (Bengali, Hindi, Chinese…), which a story would not expect. */
 const otherScript = (text: string) => /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(text);
 
+/**
+ * Pictures already found unusable: a dead link (a file its site has since removed) or one that is not a cut-out. They are
+ * remembered for a month and not loaded again, so a dead link shows its error in the console once, not on every story.
+ */
+const REJECTED_KEY = "story-rejected-pictures";
+const REJECTED_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+const REJECTED_MAX = 500;
+const rejected = (): Set<string> => new Set(readStored<string[]>(REJECTED_KEY, REJECTED_KEEP_MS) ?? []);
+function reject(urls: string[]): void {
+  if (urls.length === 0) return;
+  writeStored(REJECTED_KEY, [...new Set([...(readStored<string[]>(REJECTED_KEY, REJECTED_KEEP_MS) ?? []), ...urls])].slice(-REJECTED_MAX));
+}
+
 function shuffled<T>(list: readonly T[]): T[] {
   const out = [...list];
   for (let i = out.length - 1; i > 0; i--) {
@@ -96,9 +109,11 @@ async function findStickers(queries: string[], festival: boolean): Promise<Media
   const found: MediaPicture[] = [];
   for (const query of queries.slice(0, MAX_SEARCHES)) {
     if (found.length >= WANT_STICKERS) break;
-    const pool = (await services.media.pictures(query)).slice(0, POOL).filter((c) => festival || !otherScript(c.credit.title));
+    const skip = rejected();
+    const pool = (await services.media.pictures(query)).slice(0, POOL).filter((c) => !skip.has(c.url) && (festival || !otherScript(c.credit.title)));
     const candidates = shuffled(pool).slice(0, 5);
     const clean = await Promise.all(candidates.map(async (c) => ((await isCutout(c.url)) ? c : null)));
+    reject(candidates.filter((_, i) => clean[i] === null).map((c) => c.url));
     const good = clean.filter((c): c is MediaPicture => c !== null);
     found.push(...good.slice(0, 2));
   }
