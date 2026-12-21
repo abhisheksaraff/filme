@@ -404,10 +404,8 @@ function StoryView() {
             )}
             <p className="font-serif text-4xl leading-tight tracking-tight">{slide.big}</p>
             {slide.caption && <p className="text-white/70">{slide.caption}</p>}
-            {themeState.theme && (
-              // One caption per slide from the AI's few, going round without repeating until they run out.
-              <p className="font-serif text-lg italic text-white/80">{themeState.theme.lines[index % themeState.theme.lines.length]}</p>
-            )}
+            {/* A plain fact from your own log, not an AI caption. */}
+            {slide.fact && <p className="text-base text-white/80">{slide.fact}</p>}
             {last && credits.length > 0 && (
               <ul className="absolute inset-x-6 bottom-6 flex flex-col gap-0.5 text-[11px] leading-snug text-white/50">
                 {credits.slice(0, 5).map((c) => <li key={c} className="truncate">{c}</li>)}

@@ -2,6 +2,7 @@
 // Manage providers, their model lists and their API keys. Keys are sent once and never shown again.
 "use client";
 
+import DragList from "@/components/DragList";
 import Icon from "@/components/Icon";
 import { toast } from "@/components/Toast";
 import { AREA } from "@/components/ui/fields";
@@ -25,14 +26,6 @@ const primary =
   "rounded-2xl bg-neutral-900 px-5 py-3 text-base font-medium text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900 wide:w-[22.5rem] wide:self-center";
 
 /** Returns a copy of `list` with the item at `index` swapped with its neighbour. */
-function moved<T>(list: T[], index: number, by: -1 | 1): T[] | null {
-  const target = index + by;
-  if (target < 0 || target >= list.length) return null;
-  const next = [...list];
-  [next[index], next[target]] = [next[target], next[index]];
-  return next;
-}
-
 /** Runs a change while everything else waits, then reloads the saved keys; the caller shows what came of it. */
 type Run = (action: () => Promise<Result<unknown>>) => Promise<Result<unknown>>;
 
@@ -116,8 +109,14 @@ function ProviderSection({ provider, config, busy, testing, run, onTest }: Secti
     }
   }
 
-  const reorder = (next: KeySummary[] | null) => {
-    if (next) void run(() => services.keys.reorderKeys(next.map((x) => x.id))).then((r) => !r.ok && toast(r.error));
+  // The new order shows at once while it saves; the saved one takes over when it comes back.
+  const [moving, setMoving] = useState<KeySummary[] | null>(null);
+  const reorder = (next: KeySummary[]) => {
+    setMoving(next);
+    void run(() => services.keys.reorderKeys(next.map((x) => x.id))).then((r) => {
+      setMoving(null);
+      if (!r.ok) toast(r.error);
+    });
   };
 
   return (
@@ -185,26 +184,30 @@ function ProviderSection({ provider, config, busy, testing, run, onTest }: Secti
               )}
             </div>
             {keys.length === 0 && <p className="text-sm text-neutral-500">No keys saved yet.</p>}
-            <ul className="flex flex-col gap-2">
-              {keys.map((k, i) => (
-                <li key={k.id} className="flex flex-col gap-1 rounded-2xl bg-white p-3 dark:bg-neutral-800">
+            {/* Dragged by the six dots to set the order they are tried in; one key has nothing to move. */}
+            <DragList
+              items={moving ?? keys}
+              keyOf={(k) => k.id}
+              disabled={busy || keys.length < 2}
+              onReorder={reorder}
+              render={(k, handle) => (
+                <div className="flex flex-col gap-1 rounded-3xl bg-white p-3 dark:bg-neutral-800">
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2 text-sm">
                       {testing.includes(k.id) ? <span aria-label="Testing" className="h-4 w-4 animate-spin rounded-full border-2 border-neutral-300 border-t-neutral-600" /> : <Mark ok={k.lastOk} label={k.lastMessage} />}
                       Key …{k.hint}
                     </span>
                     <span className="flex shrink-0 flex-wrap justify-end gap-1">
-                      <button type="button" className={small} disabled={busy || i === 0} onClick={() => reorder(moved(keys, i, -1))}>↑</button>
-                      <button type="button" className={small} disabled={busy || i === keys.length - 1} onClick={() => reorder(moved(keys, i, 1))}>↓</button>
                       <button type="button" className={small} disabled={busy || testing.includes(k.id)} onClick={() => onTest([k.id])}>Test</button>
                       <button type="button" className={small} disabled={busy}
                         onClick={() => void run(() => services.keys.removeKey(k.id)).then((r) => toast(r.ok ? "Key removed." : r.error))}>Remove</button>
+                      {keys.length > 1 && handle}
                     </span>
                   </div>
                   {k.lastOk === false && k.lastMessage && <p className="pl-6 text-xs text-red-600">{k.lastMessage}</p>}
-                </li>
-              ))}
-            </ul>
+                </div>
+              )}
+            />
           </div>
         </>
       )}
@@ -217,6 +220,7 @@ export default function KeysPage() {
   const [config, setConfig] = useState<KeyConfig>({ keys: [], models: [], providerOrder: ["gemini", "openai", "claude"] });
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState<string[]>([]);
+  const [movingOrder, setMovingOrder] = useState<AiKeyProvider[] | null>(null);
 
   const load = useCallback(async () => {
     const res = await services.keys.load();
@@ -252,10 +256,15 @@ export default function KeysPage() {
   if (!ready) return null;
 
   const order = config.providerOrder;
-  const swapProvider = (index: number, by: -1 | 1) => {
-    const next = moved<AiKeyProvider>(order, index, by);
-    if (next) void run(() => services.keys.reorderProviders(next)).then((r) => !r.ok && toast(r.error));
+  // The new order shows at once while it saves; the saved one takes over when it comes back.
+  const reorderProviders = (next: AiKeyProvider[]) => {
+    setMovingOrder(next);
+    void run(() => services.keys.reorderProviders(next)).then((r) => {
+      setMovingOrder(null);
+      if (!r.ok) toast(r.error);
+    });
   };
+  const shownOrder = movingOrder ?? order;
 
   return (
     <main className="mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-6 px-6 pb-10 pt-0">
@@ -268,17 +277,19 @@ export default function KeysPage() {
 
       <section className="flex flex-col gap-2">
         <h2 className="font-serif text-xl">Provider order</h2>
-        <ul className="flex flex-col gap-2">
-          {order.map((p, i) => (
-            <li key={p} className="flex items-center justify-between">
+        {/* Dragged by the six dots; it saves as soon as you let go. */}
+        <DragList
+          items={shownOrder}
+          keyOf={(p) => p}
+          disabled={busy}
+          onReorder={reorderProviders}
+          render={(p, handle, i) => (
+            <div className="flex items-center justify-between gap-3 rounded-3xl bg-neutral-100 py-2 pl-4 pr-2 dark:bg-neutral-900">
               <span className="text-sm">{i + 1}. {PROVIDER_LABELS[p]}</span>
-              <span className="flex gap-1">
-                <button type="button" className={small} disabled={busy || i === 0} onClick={() => swapProvider(i, -1)}>↑</button>
-                <button type="button" className={small} disabled={busy || i === order.length - 1} onClick={() => swapProvider(i, 1)}>↓</button>
-              </span>
-            </li>
-          ))}
-        </ul>
+              {handle}
+            </div>
+          )}
+        />
       </section>
 
       {[...order, ...KEY_PROVIDERS.filter((p) => !isAiProvider(p))].map((provider) => (

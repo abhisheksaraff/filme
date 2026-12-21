@@ -87,17 +87,25 @@ async function findStickers(queries: string[]): Promise<MediaPicture[]> {
 }
 
 async function findTracks(queries: string[]): Promise<MediaTrack[]> {
+  console.info("[story music]", "searching for:", queries.slice(0, 2));
   for (const query of queries.slice(0, 2)) {
     const tracks = await services.media.music(query);
-    if (tracks.length > 0) return tracks.slice(0, 4);
+    if (tracks.length > 0) {
+      console.info("[story music]", `using ${Math.min(4, tracks.length)} tracks from "${query}"`);
+      return tracks.slice(0, 4);
+    }
   }
+  console.info("[story music]", "no music found");
   return [];
 }
 
 /** The story's sticker pictures and music: the saved ones, or searched for using the AI's picks. */
 export async function loadStoryMedia(storyKey: string, mood: Mood, theme: StoryTheme): Promise<StoryMediaFound> {
   const kept = readStored<StoryMediaFound>(`story-media:${storyKey}`, MEDIA_KEEP_MS);
-  if (kept) return kept;
+  if (kept) {
+    console.info("[story music]", `${storyKey}: using what was saved before, ${kept.tracks.length} tracks${kept.tracks.length === 0 ? " (no music was found then; refresh the story to search again)" : ""}`);
+    return kept;
+  }
   const [stickers, tracks] = await Promise.all([findStickers([...theme.pictures, ...mood.stickers]), findTracks([theme.music, ...mood.music])]);
   const found = { stickers, tracks };
   // Nothing found is not remembered, so a slow moment does not leave the story bare for a month.
