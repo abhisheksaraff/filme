@@ -55,7 +55,8 @@ export default function TitleHero({ backdropUrl, posterUrl, title, subtitle, loa
         })()}
         <div className="flex min-w-0 flex-col gap-1 pb-1">
           <h1 className="font-serif text-2xl leading-tight tracking-tight md:text-3xl lg:text-4xl">{titleHref ? <Link href={titleHref}>{title}</Link> : title}</h1>
-          <span className="text-[11px] text-neutral-400 md:text-xs dark:text-neutral-500">{subtitle}</span>
+          {/* The same size and grey as the IMDb rating under it. */}
+          <span className="text-xs text-neutral-400">{subtitle}</span>
           {extra && <div className="rise">{extra}</div>}
         </div>
       </div>
