@@ -183,7 +183,8 @@ function CollectionView() {
         {data && (
           <>
             <InfoCards cards={[
-              { label: "Details", value: [years(data.detail), `${data.detail.parts.length} ${partsNoun(data.detail)}`].filter(Boolean).join(" · ") },
+              // The count is already under the name.
+              { label: "Details", value: years(data.detail) },
               { label: "Genres", value: info?.genres.slice(0, 6).join(", ") },
               { label: "Runtime", value: info && info.runtime > 0 && formatRuntime(info.runtime) },
               { label: "Box office", value: info && info.revenue > 0 && formatMoney(info.revenue) },

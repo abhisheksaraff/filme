@@ -29,7 +29,7 @@ import type { TitleLinks } from "@/lib/ports/ratings";
 import type { TitleStatus } from "@/lib/ports/wanted";
 import { services } from "@/lib/services";
 import HideButton from "@/components/HideButton";
-import { localDay } from "@/lib/domain/dates";
+import { localDay, dateLine } from "@/lib/domain/dates";
 
 const ROLES: [string, string][] = [["actor", "Cast"], ["director", "Director"], ["creator", "Creator"], ["producer", "Producer"], ["writer", "Writer"]];
 
@@ -140,7 +140,8 @@ function PreviewView() {
         backdropUrl={details?.backdropUrl ?? details?.posterUrl ?? null}
         posterUrl={details?.posterUrl ?? early?.posterUrl ?? null}
         title={details?.title ?? early?.title ?? ""}
-        subtitle={details ? [details.releaseYear, details.runtime ? `${details.runtime} min` : null, details.category].filter(Boolean).join(" · ") : (early?.subtitle ?? "")}
+        // When it came out; the year, length and type are in the Details card below.
+        subtitle={details ? (details.category === "TV Show" ? dateLine(details.releaseDate, "First aired", "Premieres") : dateLine(details.releaseDate, "Released", "Releases")) ?? "" : (early?.subtitle ?? "")}
         onCoverClick={details ? () => setViewer("backdrop") : undefined}
         onPosterClick={details ? () => setViewer("poster") : undefined}
         loading={!details && !problem}

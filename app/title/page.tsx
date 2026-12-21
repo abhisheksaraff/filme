@@ -40,7 +40,7 @@ const NO_VIEWINGS: ViewingSummary[] = [];
 import { services } from "@/lib/services";
 import HideButton from "@/components/HideButton";
 import { mediaCategorySchema as hideCategory } from "@/lib/domain/media";
-import { localDay } from "@/lib/domain/dates";
+import { localDay, dateLine } from "@/lib/domain/dates";
 
 const ROLE_LABEL: Record<string, string> = { actor: "Cast", director: "Director", producer: "Producer", writer: "Writer", creator: "Creator", performer: "Performers", opener: "Openers" };
 
@@ -185,7 +185,8 @@ function TitleView() {
         backdropUrl={backdrop}
         posterUrl={poster}
         title={detail?.title ?? ""}
-        subtitle={detail ? [detail.releaseDate?.slice(0, 4), detail.runtime ? `${detail.runtime} min` : null, detail.category].filter(Boolean).join(" · ") : ""}
+        // When it came out; the year, length and type are in the Details card below.
+        subtitle={detail ? (detail.category === "TV Show" ? dateLine(detail.releaseDate, "First aired", "Premieres") : detail.category === "Movie" ? dateLine(detail.releaseDate, "Released", "Releases") : dateLine(detail.releaseDate, "", "")) ?? "" : ""}
         loading={!detail && !problem}
         onCoverClick={detail ? () => setViewer("backdrop") : undefined}
         onPosterClick={detail ? () => setViewer("poster") : undefined}

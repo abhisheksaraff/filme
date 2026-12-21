@@ -32,7 +32,7 @@ import WatchedCard from "@/components/WatchedCard";
 import { useShowData } from "@/hooks/useShowData";
 import { useShowPasses } from "@/hooks/useShowPasses";
 import { seenState, type StackNode } from "@/lib/domain/passes";
-import { localDay } from "@/lib/domain/dates";
+import { localDay, airedLine } from "@/lib/domain/dates";
 
 const today = () => localDay();
 const NO_VIEWINGS: ViewingSummary[] = [];
@@ -205,7 +205,8 @@ function SeasonView() {
           <>
             {/* The show's name opens the show; the season's own title does not. */}
             <Link href={id ? `/title/?id=${id}` : `/preview/?kind=tv&id=${tmdbParam}`} className="font-medium text-[var(--foreground)]">{detail.title}</Link>
-            {[season?.airDate?.slice(0, 4), season ? `${season.episodes.length} episodes` : null].filter(Boolean).map((part) => ` · ${part}`).join("")}
+            {/* When it ran; the year and episode count are in the Details card below. */}
+            {[season ? airedLine(season.episodes.map((ep) => ep.airDate)) : null].filter(Boolean).map((part) => ` · ${part}`).join("")}
           </>
         ) : ""}
         loading={!detail && !problem}

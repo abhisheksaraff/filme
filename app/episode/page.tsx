@@ -28,7 +28,7 @@ import type { ViewingSummary } from "@/lib/ports/log";
 import { services } from "@/lib/services";
 import WatchedCard from "@/components/WatchedCard";
 import { cardOf } from "@/components/StackCard";
-import { localDay } from "@/lib/domain/dates";
+import { localDay, dateLine } from "@/lib/domain/dates";
 
 /** The show as this page needs it: from your log, or from the catalogue when it has no viewings yet. */
 interface ShowInfo {
@@ -165,7 +165,8 @@ function EpisodeView() {
             {" · "}
             <Link href={`/season/?${showQuery}&n=${s}`} className="font-medium text-[var(--foreground)]">Season {s}</Link>
             {` Episode ${e}`}
-            {[episode?.runtime ? `${episode.runtime} min` : null, episode?.airDate].filter(Boolean).map((part) => ` · ${part}`).join("")}
+            {/* When it first aired; its length is in the Details card below. */}
+            {[dateLine(episode?.airDate, "First aired", "Airs")].filter(Boolean).map((part) => ` · ${part}`).join("")}
           </>
         ) : ""}
         loading={!detail && !problem}
@@ -177,7 +178,7 @@ function EpisodeView() {
         {detail && (
           <>
             <InfoCards cards={[
-              { label: "Details", value: [`Season ${s} Episode ${e}`, episode?.runtime ? `${episode.runtime} min` : null, episode?.airDate].filter(Boolean).join(" · ") },
+              { label: "Details", value: [`Season ${s} Episode ${e}`, episode?.runtime ? `${episode.runtime} min` : null].filter(Boolean).join(" · ") },
               { label: "Genres", value: genres.join(", ") },
               { label: "Watched", value: timesText(covering.length) },
             ]} />
