@@ -17,7 +17,10 @@ import { leaveGuard } from "@/lib/leaveGuard";
 import { services } from "@/lib/services";
 import PageHeader from "@/components/PageHeader";
 
-/** What Save would store: the switched-on rows in order, and Shuffle. Moving a row that is switched off changes nothing saved. */
+/** The header buttons shrink from 40px to 32px on the narrowest phones (under 360px), so "Customize" is never cut off. */
+const NARROW = "max-[359px]:!h-8 max-[359px]:!w-8";
+
+/** What Save would store, the switched-on rows in order, and Shuffle. */
 const savedForm = (rows: HomeRowState[] | null, shuffle: boolean) => JSON.stringify([rows?.filter((r) => r.on).map((r) => r.id) ?? null, shuffle]);
 
 export default function CustomizeHomePage() {
@@ -92,14 +95,13 @@ export default function CustomizeHomePage() {
   return (
     <main className="mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-8 pt-0">
       <PageHeader title="Customize Home">
+        {/* Three buttons the size of the pencil beside the profile picture; a little smaller on the narrowest phones so the title fits. */}
         {/* On: Home shows the rows in a new random order each time it opens, until this is switched off and saved. */}
-        <RoundButton icon="shuffle" label={shuffle ? "Stop shuffling rows" : "Shuffle rows"} pressed={shuffle} disabled={busy} onClick={() => setShuffle((on) => !on)} />
-        <RoundButton icon="undo" label="Reset to the standard rows" disabled={busy} onClick={() => setRows(arrangeHomeRows(resolveHomeRows([])))} />
-        {/* Grey and not tappable until something changes. */}
-        <button type="button" disabled={busy || !changed} onClick={() => void save()}
-          className={`shrink-0 rounded-full px-4 py-1.5 text-sm transition-colors ${changed ? "bg-neutral-950 text-white dark:bg-white dark:text-neutral-950" : "bg-neutral-200 text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500"}`}>
-          Save
-        </button>
+        <RoundButton icon="shuffle" label={shuffle ? "Stop shuffling rows" : "Shuffle rows"} pressed={shuffle} disabled={busy} onClick={() => setShuffle((on) => !on)} className={NARROW} />
+        <RoundButton icon="undo" label="Reset to the standard rows" disabled={busy} onClick={() => setRows(arrangeHomeRows(resolveHomeRows([])))} className={NARROW} />
+        {/* Grey and not tappable until something changes, then black. */}
+        <RoundButton icon="save" label="Save" tone="dark" disabled={busy || !changed} onClick={() => void save()}
+          className={`${NARROW} ${changed ? "" : "!bg-neutral-200 !text-neutral-400 disabled:!opacity-100 dark:!bg-neutral-800 dark:!text-neutral-500"}`} />
       </PageHeader>
       <p className="text-sm text-neutral-500">Switch rows on or off and drag the dots to change their order.</p>
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />

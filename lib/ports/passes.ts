@@ -78,4 +78,6 @@ export interface PassRepository {
   setCollection(mediaId: string, collection: { id: number; name: string } | null): Promise<Result<void>>;
   /** Gives a card its own copy of the last viewing's pictures, so changes to either no longer touch the other. */
   adoptPictures(completionId: string, fromSessionId: string): Promise<Result<void>>;
+  /** The card goes back to showing its last viewing's pictures (its own are removed separately). */
+  dropOwnPictures(completionId: string): Promise<Result<void>>;
 }

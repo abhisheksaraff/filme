@@ -176,6 +176,11 @@ export const supabasePassRepository: PassRepository = {
     return error ? fail("Could not save that.") : ok(undefined);
   },
 
+  async dropOwnPictures(completionId) {
+    const { error } = await getSupabase().from("tv_completions").update({ own_pictures: false }).eq("id", completionId);
+    return error ? fail("Could not remove the card's pictures.") : ok(undefined);
+  },
+
   async adoptPictures(completionId, fromSessionId) {
     const db = getSupabase();
     const mine = await db.from("tv_completions").select("own_pictures").eq("id", completionId).maybeSingle();

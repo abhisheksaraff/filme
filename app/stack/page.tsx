@@ -12,7 +12,7 @@ import { ConfirmPopup } from "@/components/Popup";
 import ProblemPopup from "@/components/ProblemPopup";
 import { draftFromEntry, entryFromDraft, type EntryDraft } from "@/components/entryDraft";
 import { useRequireSession } from "@/hooks/useRequireSession";
-import { viewingIdsOf, type StackNode } from "@/lib/domain/passes";
+import type { StackNode } from "@/lib/domain/passes";
 import type { LogEntry } from "@/lib/domain/entry";
 import { loadSeasons } from "@/lib/logShow";
 import type { StackFields } from "@/lib/ports/passes";
@@ -24,7 +24,7 @@ import { buildPasses, findStack } from "@/lib/showPasses";
 import { localDay } from "@/lib/domain/dates";
 import PageHeader from "@/components/PageHeader";
 
-type Ask = "save" | "cancel" | "reset" | "delete" | null;
+type Ask = "save" | "cancel" | "reset" | null;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -48,10 +48,11 @@ function StackEditView() {
   const [title, setTitle] = useState("");
   const [original, setOriginal] = useState<LogEntry | null>(null);
   const [draft, setDraft] = useState<EntryDraft | null>(null);
-  const [episodeIds, setEpisodeIds] = useState<string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<Ask>(null);
+  // Only a card you have changed (its details or pictures) has anything of yours to delete; an automatic one has none.
+  const [hasEdits, setHasEdits] = useState(false);
 
   useEffect(() => {
     if (!ready || (!mediaId && cParam === null) || !passKey) return;
@@ -70,13 +71,16 @@ function StackEditView() {
         const { venueId: _a, venueLatitude: _b, venueLongitude: _c, ...own } = saved ?? {};
         void _a; void _b; void _c;
         setTitle(res.value.detail.name);
+        setHasEdits(saved !== undefined);
         setNode(found);
         const blank = blankCard(base.value.entry);
         setOriginal(blank);
         setDraft({ ...draftFromEntry({ ...blank, ...own }), season: "", episode: "" });
-        setEpisodeIds(viewingIdsOf(found));
         const row = await services.passes.completion({ collectionId: cParam }, 1, passKey);
-        if (!cancelled && row.ok) setComp(row.value);
+        if (!cancelled && row.ok) {
+          setComp(row.value);
+          if (row.value?.ownPictures) setHasEdits(true);
+        }
         return;
       }
       if (!mediaId) return;
@@ -97,13 +101,15 @@ function StackEditView() {
       void _a; void _b; void _c;
       const entry = blankCard(base.value.entry);
       setTitle(detail.value.title);
+      setHasEdits(saved !== undefined);
       setNode(found);
       setOriginal(entry);
       setDraft({ ...draftFromEntry({ ...entry, ...own }), season: season === null ? "" : String(season), episode: "" });
-      const scopes = new Map(detail.value.viewings.map((v) => [v.id, v.scope] as const));
-      setEpisodeIds(viewingIdsOf(found).filter((id) => scopes.get(id) === "episode"));
       const row = await services.passes.completion(mediaId, season, passKey);
-      if (!cancelled && row.ok) setComp(row.value);
+      if (!cancelled && row.ok) {
+        setComp(row.value);
+        if (row.value?.ownPictures) setHasEdits(true);
+      }
     })();
     return () => {
       cancelled = true;
@@ -158,30 +164,19 @@ function StackEditView() {
     leave();
   }
 
+  /** Delete my changes: your details and pictures go, and the card is automatic again. No viewing is touched. */
   async function onReset() {
     if (!subject || !passKey) return;
     setBusy(true);
     const res = await services.passes.clearEdit(subject, season, passKey);
+    if (res.ok && comp?.ownPictures) {
+      const pictures = await services.images.list({ completionId: comp.id }, ["photo", "ticket"]);
+      if (pictures.ok) for (const picture of pictures.value) await services.images.remove(picture.id);
+      await services.passes.dropOwnPictures(comp.id);
+    }
     setBusy(false);
     if (!res.ok) return setProblem(res.error);
     leave();
-  }
-
-  /** Deletes every episode viewing in this pass; they wait in Recently deleted for 24 hours. */
-  async function onDelete() {
-    if (!subject || !passKey) return;
-    setBusy(true);
-    for (const id of episodeIds) {
-      const res = await services.log.deleteViewing(id);
-      if (!res.ok) {
-        setBusy(false);
-        setAsk(null);
-        return setProblem(res.error);
-      }
-    }
-    await services.passes.clearEdit(subject, season, passKey);
-    setBusy(false);
-    router.replace("/watchlist/");
   }
 
   if (!ready) return null;
@@ -203,24 +198,19 @@ function StackEditView() {
           <button type="submit" disabled={busy} className="rounded-2xl bg-neutral-900 px-5 py-3 text-base font-medium text-white disabled:opacity-50 dark:bg-white dark:text-neutral-900 wide:w-[22.5rem] wide:self-center">
             Save changes
           </button>
-          <button type="button" disabled={busy} onClick={() => setAsk("reset")}
-            className="rounded-2xl bg-neutral-100 px-5 py-3 text-base font-medium text-neutral-700 disabled:opacity-50 dark:bg-neutral-800 dark:text-neutral-200 wide:w-[22.5rem] wide:self-center">
-            Reset to automatic
-          </button>
           <CancelButton shape="box" disabled={busy} onClick={() => setAsk("cancel")} />
-          <button type="button" disabled={busy} onClick={() => setAsk("delete")} className="self-center py-2 text-sm font-medium text-neutral-950 disabled:opacity-40 dark:text-white">
-            Delete
-          </button>
+          {/* The card is made from your viewings, so it is never deleted: only what you changed on it can be. */}
+          {hasEdits && (
+            <button type="button" disabled={busy} onClick={() => setAsk("reset")} className="self-center py-2 text-sm font-medium text-neutral-950 disabled:opacity-40 dark:text-white">
+              Delete my changes
+            </button>
+          )}
         </form>
       )}
 
       {ask === "save" && <ConfirmPopup title="Save your changes?" message="This card keeps these details from now on." confirmLabel="Save" busy={busy} onConfirm={() => { setAsk(null); void onSave(); }} onCancel={() => setAsk(null)} />}
       {ask === "cancel" && <ConfirmPopup title="Discard your changes?" message="Your edits won't be saved." confirmLabel="Discard" confirmIcon="trash" onConfirm={() => { setAsk(null); leave(); }} onCancel={() => setAsk(null)} />}
-      {ask === "reset" && <ConfirmPopup title="Go back to automatic?" message="The card will copy the last episode again, and your changes are removed." confirmLabel="Reset" confirmIcon="refresh" busy={busy} onConfirm={() => { setAsk(null); void onReset(); }} onCancel={() => setAsk(null)} />}
-      {ask === "delete" && (
-        <ConfirmPopup title="Delete this card?" message={`This also deletes the ${episodeIds.length} ${cParam !== null ? (episodeIds.length === 1 ? "film" : "films") : episodeIds.length === 1 ? "episode" : "episodes"} watched in it. You can restore them from Watched for 24 hours.`}
-          confirmLabel="Delete" confirmIcon="trash" busy={busy} onConfirm={() => void onDelete()} onCancel={() => setAsk(null)} />
-      )}
+      {ask === "reset" && <ConfirmPopup title="Go back to the automatic card?" message="Your changes and pictures on this card are removed. Your viewings stay." confirmLabel="Delete" confirmIcon="trash" busy={busy} onConfirm={() => { setAsk(null); void onReset(); }} onCancel={() => setAsk(null)} />}
     </main>
   );
 }

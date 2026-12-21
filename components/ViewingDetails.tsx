@@ -65,7 +65,8 @@ export default function ViewingDetails({ view, auditorium, seats, totalTickets, 
           {trailing}
         </span>
       )}
-      {(watchedOn || watchedAt) && <span className="pt-0.5 text-[10px] text-neutral-500">{[watchedOn ? spokenDay(watchedOn) : null, watchedAt].filter(Boolean).join(" · ")}</span>}
+      {/* A viewing logged with no date says so, so its card never looks unfinished. */}
+      <span className="pt-0.5 text-[10px] text-neutral-500">{[watchedOn ? spokenDay(watchedOn) : "Undated", watchedAt].filter(Boolean).join(" · ")}</span>
     </div>
   );
 }
