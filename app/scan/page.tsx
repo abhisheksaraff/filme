@@ -325,7 +325,7 @@ function ScanView() {
 
   if (collection !== null) {
     return (
-      <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-6 wide:pt-0">
+      <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-0">
         <PageHeader title={collection === "new" ? "New collection" : "Edit collection"}>
           {collection === "new" && (
             <button type="button" onClick={() => setClearCollection(true)} className="shrink-0 rounded-full bg-neutral-100 px-4 py-1.5 text-sm dark:bg-neutral-800">
@@ -353,7 +353,7 @@ function ScanView() {
   }
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-6 wide:pt-0">
+    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-0">
       <LoadingOverlay active={busy !== null} hiddenAtStart />
 
       <PageHeader title={NEW_TITLE[draft.category] ?? "New entry"}>

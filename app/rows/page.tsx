@@ -8,6 +8,7 @@ import PosterRow from "@/components/PosterRow";
 import ProblemPopup from "@/components/ProblemPopup";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import { loadMoreRow, loadRow, peekRow, type RowItem, type RowResult } from "@/lib/home/rows";
+import PageHeader from "@/components/PageHeader";
 
 /** Pages tried in a row that bring nothing new (all seen or hidden) before the page stops asking. */
 const EMPTY_PAGES = 3;
@@ -77,11 +78,9 @@ function RowsView() {
 
   if (!ready) return null;
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-4 px-3 pb-4 pt-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="font-serif text-3xl tracking-tight">{row?.title ?? ""}</h1>
-        {row?.subtitle && <p className="text-sm text-neutral-500">{row.subtitle}</p>}
-      </div>
+    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-4 px-3 pb-4 pt-0">
+      <PageHeader title={row?.title ?? ""} />
+      {row?.subtitle && <p className="-mt-2 text-sm text-neutral-500">{row.subtitle}</p>}
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
       {row && items.length > 0 && <PosterRow items={items} grid />}
       {row && items.length === 0 && <p className="text-neutral-500">{row.empty}</p>}

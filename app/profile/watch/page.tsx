@@ -11,6 +11,7 @@ import { useRequireSession } from "@/hooks/useRequireSession";
 import { EMPTY_WATCH_LINKS, fillTemplate, PLACEHOLDERS, watchLinksSchema, type WatchContext, type WatchLinks } from "@/lib/domain/watchLinks";
 import { services } from "@/lib/services";
 import { forgetWatchChecks } from "@/lib/watch";
+import PageHeader from "@/components/PageHeader";
 
 const FIELDS: { key: keyof WatchLinks; label: string; hint: string; example: string }[] = [
   { key: "movie", label: "Movie link", hint: "Opens for any movie.", example: "https://example.org/movies/{tmdb}" },
@@ -64,8 +65,8 @@ export default function WatchSettingsPage() {
   if (!ready) return null;
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-2">
-      <h1 className="font-serif text-3xl tracking-tight">Watch link</h1>
+    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-0">
+      <PageHeader title="Watch link" />
       <p className="text-sm text-neutral-500">Tell the Watch button which website to open. Put a placeholder where the title goes and it is filled in for each movie or show. Nothing is set by default.</p>
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
 

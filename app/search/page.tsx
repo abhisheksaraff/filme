@@ -136,7 +136,7 @@ const totalKey = (title: string, year: string | null) => `${normalize(title)}:${
 function ResultRow({ item }: { item: Item }) {
   return (
     <li>
-      <Link href={item.href} onClick={() => warmTitle(item.href, { title: item.title, posterUrl: item.poster, subtitle: item.year })} className="relative flex gap-3 rounded-2xl bg-neutral-100 p-2 dark:bg-neutral-900">
+      <Link href={item.href} onClick={() => warmTitle(item.href, { title: item.title, posterUrl: item.poster, subtitle: item.year })} className="relative flex gap-3 rounded-3xl bg-neutral-100 p-2 dark:bg-neutral-900">
         {/* Round badges on the poster's top-right corner say it is in your log, on your Watchlist, or both. */}
         <span className="relative block w-20 shrink-0 md:w-24">
           {/* Spans the poster so each circle can take its size from the poster's width. */}
@@ -866,7 +866,7 @@ function SearchView() {
   const pill = (on: boolean) => `flex items-center gap-1.5 rounded-full px-3.5 py-1.5 ${on ? "bg-neutral-950 text-white dark:bg-white dark:text-neutral-950" : "bg-neutral-100 dark:bg-neutral-800"}`;
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-8 wide:pt-0">
+    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-0">
       <PageHeader title="Search" />
 
       {/* The same bar in both modes: Ask AI only changes what Return does. Ask AI and Filters are round buttons beside it, black while on. */}

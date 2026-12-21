@@ -29,7 +29,7 @@ export default function CollectionCard({ tmdbId }: { tmdbId: number }) {
   if (!info) return null;
   const poster = tmdbImageUrl(info.posterPath, "w185");
   return (
-    <Link href={`/collection/?id=${info.id}`} className="flex items-center gap-3 rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-900">
+    <Link href={`/collection/?id=${info.id}`} className="flex items-center gap-3 rounded-3xl bg-neutral-100 p-3 dark:bg-neutral-900">
       {poster ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={poster} alt="" loading="lazy" className="aspect-[2/3] w-12 shrink-0 rounded-lg object-cover" />

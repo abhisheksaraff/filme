@@ -123,7 +123,7 @@ export default function ProfilePage() {
   const share = used === null ? 0 : Math.min(100, (used / FREE_BYTES) * 100);
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-6 wide:pt-0">
+    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-0">
       <PageHeader title="Profile" />
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
 

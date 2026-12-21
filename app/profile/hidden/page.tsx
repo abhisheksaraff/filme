@@ -76,7 +76,7 @@ export default function HiddenPage() {
   if (!ready) return null;
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-6 wide:pt-0">
+    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-0">
       <PageHeader title="Hidden" />
       <p className="text-sm text-neutral-500">These stay off Home. Hidden collections also leave Watched. Search still finds them.</p>
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
@@ -89,7 +89,7 @@ export default function HiddenPage() {
           return (
             <li key={r.key}>
               {/* A slightly darker grey while pressed shows the tap landed. */}
-              <Link href={r.href} className="flex items-center gap-3 rounded-2xl bg-neutral-100 p-2 transition-colors active:bg-neutral-200 dark:bg-neutral-900 dark:active:bg-neutral-800">
+              <Link href={r.href} className="flex items-center gap-3 rounded-3xl bg-neutral-100 p-2 transition-colors active:bg-neutral-200 dark:bg-neutral-900 dark:active:bg-neutral-800">
                 {poster ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={poster} alt="" loading="lazy" className="aspect-[2/3] w-12 shrink-0 rounded-lg object-cover" />

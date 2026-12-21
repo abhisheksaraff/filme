@@ -230,8 +230,8 @@ export default function CalendarPage() {
   const visible = current - first;
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-4 px-4 pb-4 pt-6 wide:pt-0">
-      <PageHeader title="Calendar" className="px-1 wide:px-0 wide:pl-[5.75rem] wide:pr-4">
+    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-4 px-4 pb-4 pt-0">
+      <PageHeader title="Calendar">
         {/* On a big screen the filter button sits here, level with the title; the one beside the month is for phones. */}
         <span className="hidden wide:block"><RoundButton icon="filter" label="Filter" pressed={filterOpen} onClick={() => setFilterOpen((o) => !o)} /></span>
       </PageHeader>
@@ -306,7 +306,7 @@ export default function CalendarPage() {
               const parts = row.category === "TV Show" ? group.map((r) => scopeLabel(r.season, r.episode)) : [];
               return (
                 <li key={row.id}>
-                  <Link href={`/title/?id=${row.mediaId}`} className="flex items-center gap-3 rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-900">
+                  <Link href={`/title/?id=${row.mediaId}`} className="flex items-center gap-3 rounded-3xl bg-neutral-100 p-3 dark:bg-neutral-900">
                     {poster ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={poster} alt="" loading="lazy" className="aspect-[2/3] w-14 shrink-0 rounded-lg object-cover" />

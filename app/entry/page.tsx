@@ -20,6 +20,7 @@ import { savePeople, syncCredits } from "@/lib/credits";
 import { withCoverage } from "@/lib/logShow";
 import { previousPath } from "@/lib/pageMemory";
 import { services } from "@/lib/services";
+import PageHeader from "@/components/PageHeader";
 
 function EditView() {
   const ready = useRequireSession();
@@ -187,9 +188,9 @@ function EditView() {
   if (!id) return <main className="p-6 text-sm">No viewing selected.</main>;
 
   return (
-    <main className="mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 py-8">
+    <main className="mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-8 pt-0">
       <LoadingOverlay active={busy} hiddenAtStart />
-            <h1 className="font-serif text-3xl tracking-tight">{original?.title ?? "Edit viewing"}</h1>
+            <PageHeader title={original?.title ?? "Edit viewing"} />
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
 
       {draft && (

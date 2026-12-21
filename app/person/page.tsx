@@ -21,6 +21,7 @@ import type { PersonDetail, PersonPick } from "@/lib/ports/browse";
 import type { CatalogPerson } from "@/lib/ports/catalog";
 import { services } from "@/lib/services";
 import { formatScore } from "@/lib/domain/score";
+import { HEADER_ROW } from "@/components/PageHeader";
 
 /** People who work with this person: saved from TMDB, worked out once if not, or from your own log as a fallback. */
 async function loadRelated(personId: string | null, tmdbId: number | null): Promise<PersonPick[]> {
@@ -138,13 +139,14 @@ function PersonView() {
   }
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-5 pb-4 pt-6">
+    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-5 pb-4 pt-0">
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
       {/* View only: no upload, note or delete handlers, so the viewer offers none of them. */}
       {viewing && gallery.length > 0 && <ImageViewer images={gallery.map((url) => ({ url }))} start={0} onClose={() => setViewing(false)} />}
       {person && (
         <>
-          <div className="flex items-center gap-4">
+          {/* The photo and name sit in the back button's line, like every page's title. */}
+          <div className={`${HEADER_ROW} gap-4`}>
             {picture ? (
               <button type="button" aria-label={`Show pictures of ${person.name}`} onClick={() => openPhotos()} className="shrink-0 rounded-full">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -153,7 +155,7 @@ function PersonView() {
             ) : (
               <span className="flex h-24 w-24 items-center justify-center rounded-full bg-neutral-950 text-white dark:bg-white dark:text-neutral-950"><Icon name="user" size={40} /></span>
             )}
-            <h1 className="font-serif text-3xl tracking-tight">{person.name}</h1>
+            <h1 className="line-clamp-2 min-w-0 font-serif text-3xl leading-tight tracking-tight">{person.name}</h1>
           </div>
           {other?.biography && <p className="line-clamp-6 text-sm text-neutral-600 dark:text-neutral-400">{other.biography}</p>}
           {/* Dark text with a share arrow, like the one on a title; grey when IMDb has no page for them. */}

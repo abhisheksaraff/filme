@@ -274,7 +274,7 @@ function SeasonView() {
                     </span>
                   </>
                 );
-                const row = "flex items-center gap-3 rounded-2xl bg-neutral-100 p-2 dark:bg-neutral-900";
+                const row = "flex items-center gap-3 rounded-3xl bg-neutral-100 p-2 dark:bg-neutral-900";
                 return (
                   <li key={e.episode} className={unaired ? "opacity-50" : ""}>
                     {picking ? (

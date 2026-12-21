@@ -18,6 +18,7 @@ import {
 } from "@/lib/domain/keys";
 import { fail, ok, type Result } from "@/lib/ports/result";
 import { services } from "@/lib/services";
+import PageHeader from "@/components/PageHeader";
 
 const small = "rounded-2xl bg-neutral-200 px-3 py-1.5 text-sm disabled:opacity-40 dark:bg-neutral-700";
 const primary =
@@ -257,8 +258,8 @@ export default function KeysPage() {
   };
 
   return (
-    <main className="mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-6 px-6 py-10">
-      <h1 className="font-serif text-3xl tracking-tight">API keys</h1>
+    <main className="mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-6 px-6 pb-10 pt-0">
+      <PageHeader title="API keys" />
       <p className="text-sm text-neutral-600 dark:text-neutral-400">
         Keys are stored encrypted on the server and never shown again. A scan tries providers in the order
         below; for each provider it tries every model, and for each model every key. A tick means a key worked the last

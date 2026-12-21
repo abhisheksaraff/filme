@@ -13,6 +13,7 @@ import { MONTH_NAMES } from "@/lib/domain/stats";
 import { THEMES } from "@/lib/domain/holidays";
 import { services } from "@/lib/services";
 import { appearancePending, changeAppearance, readCachedAppearance, setAppearancePending } from "@/lib/theme";
+import PageHeader from "@/components/PageHeader";
 
 const MODES: { value: Appearance["themeMode"]; label: string }[] = [
   { value: "system", label: "Match my phone" },
@@ -77,8 +78,8 @@ export default function AppearancePage() {
     update({ ...appearance, birthday: `${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` });
 
   return (
-    <main className="mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-6 px-6 pb-4 pt-8">
-      <h1 className="font-serif text-3xl tracking-tight">Appearance</h1>
+    <main className="mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-6 px-6 pb-4 pt-0">
+      <PageHeader title="Appearance" />
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
 
       <fieldset className="flex flex-col gap-3">

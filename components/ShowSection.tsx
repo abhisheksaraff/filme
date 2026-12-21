@@ -40,7 +40,7 @@ export default function ShowSection({ mediaId, data, covers, passes = null, inCo
       )}
 
       {progress.next && (
-        <Link href={`/episode/?id=${mediaId}&s=${progress.next.season}&e=${progress.next.episode}`} className="flex items-center gap-3 rounded-2xl bg-neutral-100 p-3 dark:bg-neutral-900">
+        <Link href={`/episode/?id=${mediaId}&s=${progress.next.season}&e=${progress.next.episode}`} className="flex items-center gap-3 rounded-3xl bg-neutral-100 p-3 dark:bg-neutral-900">
           {nextEp?.stillPath ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={tmdbImageUrl(nextEp.stillPath, "w342") ?? ""} alt="" loading="lazy" className="aspect-video w-28 shrink-0 rounded-lg object-cover" />
@@ -59,7 +59,7 @@ export default function ShowSection({ mediaId, data, covers, passes = null, inCo
       )}
 
       {!progress.next && upcoming && (
-        <p className="rounded-2xl bg-neutral-100 p-3 text-sm dark:bg-neutral-900">
+        <p className="rounded-3xl bg-neutral-100 p-3 text-sm dark:bg-neutral-900">
           You are up to date. Next: S{upcoming.season} E{upcoming.episode}{upcoming.name ? ` · ${upcoming.name}` : ""}{upcoming.airDate ? `, airs ${upcoming.airDate}` : ""}.
         </p>
       )}

@@ -158,7 +158,7 @@ export default function WatchlistPage() {
   }
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl min-[1800px]:max-w-[1760px] flex-col gap-5 px-6 pb-4 pt-8 wide:pt-0">
+    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl min-[1800px]:max-w-[1760px] flex-col gap-5 px-6 pb-4 pt-0">
       <PageHeader title="Watched">
         <ScopeSearchButton scope="watched" />
         <SortButton value={sort} options={LIST_SORTS} onChange={setSort} />

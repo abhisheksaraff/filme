@@ -3,6 +3,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { leaveGuard } from "@/lib/leaveGuard";
 import { usePathname } from "next/navigation";
 import Icon, { type IconName } from "./Icon";
 
@@ -17,6 +19,7 @@ const TABS: { href: string; label: string; icon: IconName; fills?: boolean }[] =
 
 export default function BottomNav() {
   const path = usePathname() ?? "";
+  const router = useRouter();
   return (
     <nav className="fixed inset-x-0 bottom-0 z-20 flex justify-center px-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <ul className="flex items-center gap-1 rounded-full bg-neutral-950 px-2 py-2 max-[380px]:gap-0.5 text-white shadow-lg dark:bg-neutral-800">
@@ -28,7 +31,15 @@ export default function BottomNav() {
                 href={tab.href}
                 aria-label={tab.label}
                 // Already on Home: the Home button only takes you back to the top.
-                onClick={tab.href === "/home/" && path.replace(/\/?$/, "/") === "/home/" ? (e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); } : undefined}
+                onClick={(e) => {
+                  if (tab.href === "/home/" && path.replace(/\/?$/, "/") === "/home/") {
+                    e.preventDefault();
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                    return;
+                  }
+                  // A page with unsaved changes may ask first; leaving then goes where the tap was going.
+                  if (leaveGuard.stops(() => router.push(tab.href))) e.preventDefault();
+                }}
                 aria-current={active ? "page" : undefined}
                 className={`flex h-12 w-12 max-[380px]:h-11 max-[380px]:w-11 items-center justify-center rounded-full transition-colors ${active ? "bg-neutral-600 text-white" : "text-white"}`}
               >

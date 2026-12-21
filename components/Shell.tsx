@@ -8,6 +8,7 @@ import BottomNav from "@/components/BottomNav";
 import FocusProxy from "@/components/FocusProxy";
 import RoundButton from "@/components/RoundButton";
 import { notePath, openedFromOutside, recallScroll, saveScroll } from "@/lib/pageMemory";
+import { leaveGuard } from "@/lib/leaveGuard";
 
 /** No bottom bar: signed-out pages and the full-screen recap. */
 const NO_NAV = ["/", "/login/", "/story/"];
@@ -64,7 +65,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 label="Back"
                 className={`pointer-events-auto relative before:absolute before:-inset-3 before:content-[''] ${overCover ? "!bg-black/70 !text-white" : ""}`}
                 // From another website the browser's Back would leave the app, so the app's own arrow goes to Home instead.
-                onClick={() => (window.history.length > 1 && !openedFromOutside() ? router.back() : router.replace("/home/"))}
+                onClick={() => {
+                  const go = () => (window.history.length > 1 && !openedFromOutside() ? router.back() : router.replace("/home/"));
+                  // A page with unsaved changes may ask first.
+                  if (!leaveGuard.stops(go)) go();
+                }}
               />
             </div>
           </div>

@@ -336,7 +336,7 @@ export default function CollectionForm({ collectionId, onLeave, onDone, onCancel
           render={(item, handle) => {
             const thumb = tmdbImageUrl(item.posterPath, "w185");
             return (
-              <div className="flex items-center gap-3 rounded-2xl bg-neutral-100 p-2 dark:bg-neutral-900">
+              <div className="flex items-center gap-3 rounded-3xl bg-neutral-100 p-2 dark:bg-neutral-900">
                 {thumb ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={thumb} alt="" loading="lazy" className="h-14 w-10 shrink-0 rounded-lg object-cover" />

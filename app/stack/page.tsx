@@ -22,6 +22,7 @@ import type { Completion, Subject } from "@/lib/ports/passes";
 import { services } from "@/lib/services";
 import { buildPasses, findStack } from "@/lib/showPasses";
 import { localDay } from "@/lib/domain/dates";
+import PageHeader from "@/components/PageHeader";
 
 type Ask = "save" | "cancel" | "reset" | "delete" | null;
 
@@ -188,12 +189,10 @@ function StackEditView() {
   const label = cParam !== null ? "Collection completed" : season === null ? "Series completed" : `Season ${season} completed`;
 
   return (
-    <main className="mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 py-8">
+    <main className="mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-8 pt-0">
       <LoadingOverlay active={busy} hiddenAtStart />
-      <div className="flex flex-col gap-1">
-        <h1 className="font-serif text-3xl tracking-tight">{title || "Completed"}</h1>
-        <span className="text-sm text-neutral-500">{label}</span>
-      </div>
+      <PageHeader title={title || "Completed"} />
+      <span className="-mt-3 text-sm text-neutral-500">{label}</span>
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
 
       {draft && node && (

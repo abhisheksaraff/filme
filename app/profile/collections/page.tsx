@@ -68,7 +68,7 @@ export default function MyCollectionsPage() {
     const count = c.items.filter((i) => !i.removed).length;
     const note = !p ? `${count} ${count === 1 ? "title" : "titles"}` : p.done ? "Completed" : p.seen > 0 ? `${p.seen} of ${p.total} watched` : `${count} ${count === 1 ? "title" : "titles"}`;
     return (
-      <div className="flex items-center gap-3 rounded-2xl bg-neutral-100 p-2 dark:bg-neutral-900">
+      <div className="flex items-center gap-3 rounded-3xl bg-neutral-100 p-2 dark:bg-neutral-900">
         <Link href={`/collection/?id=${c.id}`} className="flex min-w-0 flex-1 items-center gap-3">
           {poster ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -88,7 +88,7 @@ export default function MyCollectionsPage() {
   };
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-6 wide:pt-0">
+    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-0">
       <PageHeader title="Collections">
         {/* Opens Search on the collections you made, where they can be searched by anything in them. */}
         <ScopeSearchButton scope="collections" />

@@ -10,6 +10,7 @@ import { downloadBlob } from "@/lib/ics";
 import { importCsv } from "@/lib/importCsv";
 import type { Result } from "@/lib/ports/result";
 import { localDay } from "@/lib/domain/dates";
+import PageHeader from "@/components/PageHeader";
 
 const button = "rounded-2xl border border-neutral-300 px-4 py-3 text-left text-sm disabled:opacity-40 dark:border-neutral-700";
 
@@ -51,8 +52,8 @@ export default function DataPage() {
   const stamp = localDay();
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-8">
-      <h1 className="font-serif text-3xl tracking-tight">Import and export</h1>
+    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-0">
+      <PageHeader title="Import and export" />
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
       {message && <p role="status" className="text-sm">{message}</p>}
 
