@@ -6,6 +6,7 @@ import { airedTotal, type SeasonCount } from "@/lib/domain/tv";
 import type { ProgressRepository, ShowRef } from "@/lib/ports/progress";
 import { showKey } from "@/lib/ports/progress";
 import { getSupabase } from "./client";
+import { localDay } from "@/lib/domain/dates";
 
 const DAY_MS = 86_400_000;
 /** Shows looked up from TMDB in one call; the rest are picked up the next time. */
@@ -28,7 +29,7 @@ function stale(row: Saved): boolean {
   if (!row.aired_by_season) return true;
   if (!row.running) return false;
   const age = Date.now() - Date.parse(row.checked_at);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
   if (row.next_air_date) return row.next_air_date <= today && age > DAY_MS;
   return age > 7 * DAY_MS;
 }

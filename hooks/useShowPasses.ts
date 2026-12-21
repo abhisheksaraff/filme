@@ -11,8 +11,9 @@ import type { ViewingSummary } from "@/lib/ports/log";
 import type { Completion, StackEdit } from "@/lib/ports/passes";
 import { buildPasses, type ShowPasses } from "@/lib/showPasses";
 import { services } from "@/lib/services";
+import { localDay } from "@/lib/domain/dates";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDay();
 
 export interface ShowPassState {
   passes: ShowPasses | null;

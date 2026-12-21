@@ -5,6 +5,7 @@ import { fail, ok, type Result } from "@/lib/ports/result";
 import { callFunction } from "../supabase/functions";
 import { readStored, writeStored } from "@/lib/persistentCache";
 import { tmdbImageUrl } from "./images";
+import { localDay } from "@/lib/domain/dates";
 
 interface Named {
   name: string;
@@ -155,7 +156,7 @@ const rawCatalog: Catalog = {
       creditRows(tmdbId),
     ]);
     if (!info.ok) return fail(info.error);
-    const now = new Date().toISOString().slice(0, 10);
+    const now = localDay();
     // Their known work: released, not just an appearance as themselves, and the most-voted-on first.
     const works = (credits.ok ? credits.value : [])
       .filter((row) => {

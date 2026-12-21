@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 import Icon, { type IconName } from "@/components/Icon";
 import { downloadData, downloadImages, uploadData, uploadImages } from "@/lib/backup";
 import { downloadBlob } from "@/lib/ics";
+import { localDay } from "@/lib/domain/dates";
 
 type Job = "download-data" | "upload-data" | "download-images" | "upload-images";
 
@@ -53,7 +54,7 @@ export default function DataSync() {
   const [problem, setProblem] = useState<string | null>(null);
   const dataInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
-  const stamp = () => new Date().toISOString().slice(0, 10);
+  const stamp = () => localDay();
 
   async function run(name: Job, task: () => Promise<string | null>) {
     setJob(name);

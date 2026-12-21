@@ -9,8 +9,9 @@ import { isNewSince, progressOf, type Cover, type EpisodeKey } from "@/lib/domai
 import type { ShowData } from "@/lib/logShow";
 import type { ShowPasses } from "@/lib/showPasses";
 import RewatchLine from "@/components/RewatchLine";
+import { localDay } from "@/lib/domain/dates";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDay();
 
 interface Props {
   mediaId: string;

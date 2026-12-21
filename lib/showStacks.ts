@@ -6,6 +6,7 @@ import type { ViewingSummary } from "@/lib/ports/log";
 import type { StackEdit } from "@/lib/ports/passes";
 import { services } from "@/lib/services";
 import { buildPasses } from "@/lib/showPasses";
+import { localDay } from "@/lib/domain/dates";
 
 export interface LoadedStacks {
   mediaId: string;
@@ -22,7 +23,7 @@ export async function loadStacks(mediaId: string): Promise<LoadedStacks | null> 
   if (!detail.ok || detail.value.tmdbId === null) return null;
   const [data, resets, edits] = await Promise.all([loadSeasons(detail.value.tmdbId), services.passes.resets(mediaId), services.passes.edits(mediaId)]);
   if (!data.ok) return null;
-  const built = buildPasses(detail.value.viewings, data.value, resets.ok ? resets.value : [], new Date().toISOString().slice(0, 10));
+  const built = buildPasses(detail.value.viewings, data.value, resets.ok ? resets.value : [], localDay());
   if (built.stacks.length === 0) return null;
   return {
     mediaId,

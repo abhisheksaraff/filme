@@ -12,6 +12,8 @@ export interface EntryMemory {
   backdrop: CoverChoice;
   images: string[];
   photos: { blob: Blob; url: string }[];
+  /** The title in your log this entry was started from, when it is not on TMDB, with the name and type it had then. */
+  own?: { mediaId: string; title: string; category: string } | null;
 }
 
 let saved: EntryMemory | null = null;

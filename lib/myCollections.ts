@@ -1,11 +1,13 @@
 // lib/myCollections.ts
-// Reading a collection from a link or an IMDb export file, the weekly refresh of linked collections, and saving one with its pictures.
+// Reading a collection from a link, the weekly refresh of linked collections, saving one with its pictures, and keeping what
+// its titles are like (genres, cast, directors) so it can be searched.
 import type { CoverChoice } from "@/components/PosterChooser";
 import { mergeRead, parseCollectionLink, type CollectionLink, type ReadTitle } from "@/lib/domain/myCollections";
 import type { ListedTitle } from "@/lib/ports/catalog";
-import type { MyCollection, MyCollectionDraft, MyCollectionSource } from "@/lib/ports/myCollections";
+import type { ItemDetails, MyCollection, MyCollectionDraft, MyCollectionItem, MyCollectionSource } from "@/lib/ports/myCollections";
 import { fail, ok, type Result } from "@/lib/ports/result";
 import { services } from "@/lib/services";
+import { searchMemory } from "@/lib/searchMemory";
 
 /** What every failed read of a link or file says, whatever the reason. */
 export const UNABLE = "Unable to read link";
@@ -109,6 +111,10 @@ export async function readCollectionLink(text: string): Promise<Result<ReadColle
 export async function saveMyCollection(draft: MyCollectionDraft, poster: CoverChoice, backdrop: CoverChoice): Promise<Result<number>> {
   const saved = await services.myCollections.save(draft);
   if (!saved.ok) return saved;
+  // Searches kept on the Search page may now be out of date.
+  searchMemory.forgetResults();
+  // What its titles are like is found out in the background, for searching.
+  void services.myCollections.get(saved.value).then((c) => (c.ok ? fillCollectionDetails(c.value) : undefined));
   const scope = `collection:${saved.value}`;
   for (const [choice, kind] of [[poster, "poster"], [backdrop, "backdrop"]] as const) {
     if (choice?.kind === "tmdb") await services.images.useTmdbPicture(scope, kind, choice.path);
@@ -124,6 +130,7 @@ export async function saveMyCollection(draft: MyCollectionDraft, poster: CoverCh
 export async function deleteMyCollection(id: number): Promise<Result<void>> {
   const uploads = await services.images.list({ scope: `collection:${id}` }, ["poster", "backdrop"]);
   if (uploads.ok) for (const image of uploads.value) await services.images.remove(image.id);
+  searchMemory.forgetResults();
   return services.myCollections.remove(id);
 }
 
@@ -153,9 +160,52 @@ export async function weeklyCollectionRefresh(): Promise<void> {
     const { syncCollection } = await import("@/lib/completions");
     for (const c of due) {
       const res = await refreshMyCollection(c);
-      if (res.ok) await syncCollection(c.id);
+      if (res.ok) {
+        await syncCollection(c.id);
+        const fresh = await services.myCollections.get(c.id);
+        if (fresh.ok) await fillCollectionDetails(fresh.value);
+      }
     }
   } catch {
     // Quiet by design.
   }
+}
+
+/** The most cast names kept per title: the main cast is what people search for. */
+const CAST_KEPT = 15;
+
+/**
+ * Finds out what each title of a collection is like (genres, main cast, directors or creators) for the ones not yet known,
+ * and keeps it with the collection, so it can be searched by them. TMDB titles are looked up once each; custom titles use
+ * what your log already knows. Quiet: a title that cannot be looked up is tried again next time.
+ */
+export async function fillCollectionDetails(c: MyCollection): Promise<void> {
+  try {
+    const missing = c.items.filter((i) => !i.removed && !i.detailsAt);
+    if (missing.length === 0) return;
+    const out: { kind: MyCollectionItem["kind"]; tmdbId: number | null; mediaId: string | null; details: ItemDetails }[] = [];
+    const custom = missing.filter((i) => i.kind === "Custom" && i.mediaId);
+    if (custom.length > 0) {
+      const logged = await services.myCollections.loggedDetails(custom.map((i) => i.mediaId as string));
+      if (logged.ok) for (const i of custom) out.push({ kind: i.kind, tmdbId: null, mediaId: i.mediaId, details: logged.value.get(i.mediaId as string) ?? { genres: [], cast: [], crew: [] } });
+    }
+    for (const i of missing) {
+      if (i.kind === "Custom" || i.tmdbId === null) continue;
+      const res = await services.catalog.details({ kind: i.kind, tmdbId: i.tmdbId });
+      if (!res.ok) continue;
+      const d = res.value;
+      const crew = [...new Set([...d.directors, ...d.credits.filter((p) => p.role === "director" || p.role === "creator").map((p) => p.name)])];
+      out.push({ kind: i.kind, tmdbId: i.tmdbId, mediaId: null, details: { genres: d.genres, cast: d.cast.slice(0, CAST_KEPT), crew } });
+    }
+    if (out.length > 0) await services.myCollections.saveDetails(c.id, out);
+  } catch {
+    // Quiet by design.
+  }
+}
+
+/** Fills in the details of every collection of yours that still has titles without them; run quietly when the app opens. */
+export async function fillAllCollectionDetails(): Promise<void> {
+  const all = await services.myCollections.list();
+  if (!all.ok) return;
+  for (const c of all.value) await fillCollectionDetails(c);
 }

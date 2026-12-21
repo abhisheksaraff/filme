@@ -9,6 +9,7 @@ import { exportLetterboxd, exportTrakt } from "@/lib/backup";
 import { downloadBlob } from "@/lib/ics";
 import { importCsv } from "@/lib/importCsv";
 import type { Result } from "@/lib/ports/result";
+import { localDay } from "@/lib/domain/dates";
 
 const button = "rounded-2xl border border-neutral-300 px-4 py-3 text-left text-sm disabled:opacity-40 dark:border-neutral-700";
 
@@ -47,7 +48,7 @@ export default function DataPage() {
   }
 
   if (!ready) return null;
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = localDay();
 
   return (
     <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-8">

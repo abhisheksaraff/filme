@@ -69,6 +69,8 @@ export interface CollectionPart {
   mediaId?: string | null;
   /** Where the collection's link puts it, for a collection of yours read from a link. */
   linkRank?: number | null;
+  /** For a collection of yours: its genres, cast, and directors or creators, so its titles can be searched by them. */
+  about?: string[];
 }
 
 /** A title as a TMDB list, a keyword or an IMDb lookup gives it. */

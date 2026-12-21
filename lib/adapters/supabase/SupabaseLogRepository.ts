@@ -21,8 +21,10 @@ const EXTENSION: Record<string, string> = { "image/webp": "webp", "image/jpeg": 
 /** Finds a title by its catalogue id, or saves it. Shared with the want-to-watch list. */
 export async function findOrCreateMedia(
   db: SupabaseClient,
-  entry: Pick<LogEntry, "category" | "title" | "media">,
+  entry: Pick<LogEntry, "category" | "title" | "media" | "mediaId">,
 ): Promise<Result<string>> {
+  // Another viewing of a title already in your log (a concert, a custom title) goes on that title.
+  if (entry.mediaId) return ok(entry.mediaId);
   const media = entry.media;
   if (media) {
     const found = await db

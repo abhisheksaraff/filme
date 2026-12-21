@@ -69,6 +69,8 @@ function ScanView() {
 
   const [draft, setDraft] = useState<EntryDraft>(kept?.draft ?? EMPTY_DRAFT);
   const [match, setMatch] = useState<CatalogDetails | null>(kept?.match ?? null);
+  // The title in your log this entry was started from, when it is not on TMDB, with the name and type it had then.
+  const [own, setOwn] = useState<{ mediaId: string; title: string; category: string } | null>(kept?.own ?? null);
   const [hits, setHits] = useState<CatalogHit[]>([]);
   /** Clear all on the Collection tab: asking first, and a counter that restarts the form. */
   const [clearCollection, setClearCollection] = useState(false);
@@ -90,8 +92,8 @@ function ScanView() {
 
   // Written on every change so coming back finds the form as it was left.
   useEffect(() => {
-    rememberEntry({ draft, match, poster, backdrop, images, photos });
-  }, [draft, match, poster, backdrop, images, photos]);
+    rememberEntry({ draft, match, poster, backdrop, images, photos, own });
+  }, [draft, match, poster, backdrop, images, photos, own]);
 
   // Bumped by Clear all so the form's own boxes (venue suggestions and so on) start over too.
   const [formKey, setFormKey] = useState(0);
@@ -100,6 +102,7 @@ function ScanView() {
     forgetEntry();
     setDraft(EMPTY_DRAFT);
     setMatch(null);
+    setOwn(null);
     setHits([]);
     setPoster(null);
     setBackdrop(null);
@@ -241,6 +244,7 @@ function ScanView() {
         episode: prefill.episode != null ? String(prefill.episode) : current.episode,
       }));
       setMatch(null);
+      setOwn(prefill.mediaId ? { mediaId: prefill.mediaId, title: prefill.title, category: prefill.category } : null);
       if (prefill.tmdbId === null || (prefill.category !== "Movie" && prefill.category !== "TV Show")) return;
       setBusy("Finding on TMDB…");
       const details = await services.catalog.details({ tmdbId: prefill.tmdbId, kind: prefill.category });
@@ -253,11 +257,15 @@ function ScanView() {
   async function onSave(e: FormEvent) {
     e.preventDefault();
     setProblem(null);
-    const entry = entryFromDraft(draft, match ? mediaFromCatalog(match) : null);
-    if (!entry.ok) {
-      setProblem(entry.error);
+    const made = entryFromDraft(draft, match ? mediaFromCatalog(match) : null);
+    if (!made.ok) {
+      setProblem(made.error);
       return;
     }
+    // Started from a title in your log that is not on TMDB, and still the same name and type with no TMDB match: the viewing goes
+    // on that title. A renamed entry, or one linked to TMDB, is a different title and is saved as one.
+    const same = own && !match && draft.title.trim() === own.title.trim() && draft.category === own.category;
+    const entry = same ? { ok: true as const, value: { ...made.value, mediaId: own.mediaId } } : made;
 
     try {
       setBusy("Preparing images…");

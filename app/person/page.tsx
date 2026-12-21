@@ -2,6 +2,7 @@
 // A cast or crew member: what you have seen them in, and what else they have done.
 "use client";
 
+import { searchMemory } from "@/lib/searchMemory";
 import { keepIfSame } from "@/lib/same";
 import ProblemPopup from "@/components/ProblemPopup";
 import Link from "next/link";
@@ -190,7 +191,7 @@ function PersonView() {
               <div className="flex items-baseline justify-between gap-3">
                 <h2 className="font-serif text-xl">More from {person.name}</h2>
                 {catalogId !== null && (
-                  <Link href={`/search/?personId=${catalogId}&name=${encodeURIComponent(person.name)}`} onClick={() => sessionStorage.removeItem("filme_seeall")} className="shrink-0 text-sm text-neutral-500">
+                  <Link href={`/search/?personId=${catalogId}&name=${encodeURIComponent(person.name)}`} onClick={() => { sessionStorage.removeItem("filme_seeall"); searchMemory.fresh(); }} className="shrink-0 text-sm text-neutral-500">
                     See all
                   </Link>
                 )}

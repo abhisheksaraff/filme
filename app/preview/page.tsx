@@ -18,6 +18,7 @@ import InfoCards from "@/components/InfoCards";
 import TmdbPicturesViewer from "@/components/TmdbPicturesViewer";
 import { handoffFor } from "@/lib/handoff";
 import { startEntryFrom } from "@/lib/logPrefill";
+import { logMovieNow } from "@/lib/logMovie";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import { useShowData } from "@/hooks/useShowData";
 import { logShowNow } from "@/lib/logShow";
@@ -28,6 +29,7 @@ import type { TitleLinks } from "@/lib/ports/ratings";
 import type { TitleStatus } from "@/lib/ports/wanted";
 import { services } from "@/lib/services";
 import HideButton from "@/components/HideButton";
+import { localDay } from "@/lib/domain/dates";
 
 const ROLES: [string, string][] = [["actor", "Cast"], ["director", "Director"], ["creator", "Creator"], ["producer", "Producer"], ["writer", "Writer"]];
 
@@ -103,7 +105,7 @@ function PreviewView() {
       return void router.push("/scan/");
     }
     setBusy(true);
-    const res = await logShowNow(details, season, null, undated ? null : new Date().toISOString().slice(0, 10));
+    const res = await logShowNow(details, season, null, undated ? null : localDay());
     setBusy(false);
     setMenu(false);
     if (!res.ok) return setProblem(res.error);
@@ -113,9 +115,19 @@ function PreviewView() {
 
   function logViewing() {
     if (!details) return;
-    if (details.category === "TV Show") return setMenu(true);
-    startEntryFrom({ category: details.category, title: details.title, tmdbId: details.tmdbId });
-    router.push("/scan/");
+    setMenu(true);
+  }
+
+  /** From the + on a movie: one viewing today or with no date (adding it to your log), or the form for the date and details. */
+  async function logOne(date: string | null) {
+    if (!details) return;
+    setBusy(true);
+    const res = await logMovieNow(details.tmdbId, date);
+    setBusy(false);
+    setMenu(false);
+    if (!res.ok) return setProblem(res.error);
+    toast("Logged");
+    router.replace(`/title/?id=${res.value}`);
   }
 
   if (!ready) return null;
@@ -204,7 +216,17 @@ function PreviewView() {
       )}
 
       {/* From the show page only the whole series can be logged; seasons and episodes are logged from their own pages. */}
-      {menu && details && (
+      {menu && details && details.category !== "TV Show" && (
+        <WhenPopup
+          what={details.title}
+          busy={busy}
+          onToday={() => void logOne(localDay())}
+          onForm={() => { setMenu(false); startEntryFrom({ category: details.category, title: details.title, tmdbId: details.tmdbId }); router.push("/scan/"); }}
+          onUndated={() => void logOne(null)}
+          onClose={() => setMenu(false)}
+        />
+      )}
+      {menu && details && details.category === "TV Show" && (
         <WhenPopup
           what="the whole series"
           busy={busy}

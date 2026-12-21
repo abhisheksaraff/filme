@@ -8,6 +8,7 @@ import type { StackNode } from "@/lib/domain/passes";
 import type { CompletionDraft } from "@/lib/ports/passes";
 import { services } from "@/lib/services";
 import { buildPasses } from "@/lib/showPasses";
+import { localDay } from "@/lib/domain/dates";
 
 const draftOf = (node: StackNode): CompletionDraft => ({ season: node.season, passKey: node.passKey, lastViewingId: node.last.viewingId, completedOn: node.last.date });
 
@@ -17,7 +18,7 @@ async function syncShow(mediaId: string): Promise<void> {
   if (!detail.ok || detail.value.tmdbId === null) return;
   const [data, resets] = await Promise.all([loadSeasons(detail.value.tmdbId), services.passes.resets(mediaId)]);
   if (!data.ok) return;
-  const built = buildPasses(detail.value.viewings, data.value, resets.ok ? resets.value : [], new Date().toISOString().slice(0, 10));
+  const built = buildPasses(detail.value.viewings, data.value, resets.ok ? resets.value : [], localDay());
   await services.passes.syncCompletions(mediaId, null, built.stacks.map(draftOf));
 }
 
@@ -74,7 +75,7 @@ const CHECKED_KEY = "filme_collections_checked_2";
  */
 export async function dailyCompletionCheck(): Promise<void> {
   try {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay();
     if (localStorage.getItem(CHECKED_KEY) === today) return;
     const unchecked = await services.passes.uncheckedMovies(25);
     if (unchecked.ok) {

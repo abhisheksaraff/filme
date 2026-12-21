@@ -4,12 +4,13 @@
 import { isCovered, isFollowing, isNewSince } from "@/lib/domain/tv";
 import type { TrackedShow } from "@/lib/ports/follows";
 import { services } from "@/lib/services";
+import { localDay } from "@/lib/domain/dates";
 
 const CHECKED_KEY = "filme_shows_checked";
 /** Shows looked up per run, so a long watch history cannot use up the day's TMDB calls. */
 const MAX_SHOWS = 30;
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDay();
 
 let running: Promise<void> | null = null;
 

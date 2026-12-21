@@ -12,6 +12,8 @@ export interface Prefill {
   /** For a show: the season and episode to log; both null means the whole series. */
   season?: number | null;
   episode?: number | null;
+  /** The title in your log, for one not on TMDB (a concert, a custom title), so the viewing goes on it instead of a copy. */
+  mediaId?: string | null;
 }
 
 /** Remembers the title and clears any half-finished ticket scan, ready for the entry page. */
@@ -36,6 +38,7 @@ export function takePrefill(): Prefill | null {
       tmdbId: typeof value.tmdbId === "number" ? value.tmdbId : null,
       season: typeof value.season === "number" ? value.season : null,
       episode: typeof value.episode === "number" ? value.episode : null,
+      mediaId: typeof value.mediaId === "string" ? value.mediaId : null,
     };
   } catch {
     return null;

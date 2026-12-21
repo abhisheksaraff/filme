@@ -25,6 +25,7 @@ import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import { mediaCategorySchema } from "@/lib/domain/media";
 import { syncCredits } from "@/lib/credits";
 import { startEntryFrom } from "@/lib/logPrefill";
+import { logMovieNow, logOwnNow } from "@/lib/logMovie";
 import { logShowNow } from "@/lib/logShow";
 import WhenPopup from "@/components/WhenPopup";
 import ShowSection from "@/components/ShowSection";
@@ -39,6 +40,7 @@ const NO_VIEWINGS: ViewingSummary[] = [];
 import { services } from "@/lib/services";
 import HideButton from "@/components/HideButton";
 import { mediaCategorySchema as hideCategory } from "@/lib/domain/media";
+import { localDay } from "@/lib/domain/dates";
 
 const ROLE_LABEL: Record<string, string> = { actor: "Cast", director: "Director", producer: "Producer", writer: "Writer", creator: "Creator", performer: "Performers", opener: "Openers" };
 
@@ -116,7 +118,9 @@ function TitleView() {
     if (!detail) return;
     const category = mediaCategorySchema.safeParse(detail.category);
     if (!category.success) return;
-    startEntryFrom({ category: category.data, title: detail.title, tmdbId: detail.tmdbId, season, episode });
+    // A title not on TMDB (a concert, a custom title) is passed by its id, so the new viewing goes on it, not on a copy.
+    const onTmdb = detail.tmdbId !== null && (detail.category === "Movie" || detail.category === "TV Show");
+    startEntryFrom({ category: category.data, title: detail.title, tmdbId: detail.tmdbId, season, episode, mediaId: onTmdb ? null : detail.mediaId });
     router.push("/scan/");
   }
 
@@ -127,11 +131,27 @@ function TitleView() {
     setBusy(true);
     setProblem(null);
     const full = await services.catalog.details({ tmdbId: detail.tmdbId, kind: "TV Show" });
-    const res = full.ok ? await logShowNow(full.value, season, null, undated ? null : new Date().toISOString().slice(0, 10)) : full;
+    const res = full.ok ? await logShowNow(full.value, season, null, undated ? null : localDay()) : full;
     setBusy(false);
     setMenu(false);
     if (!res.ok) return setProblem(res.error);
     toast(season === null ? "Logged the whole series" : `Logged Season ${season}`);
+    setReload((n) => n + 1);
+  }
+
+  /** From the + on anything but a show: one viewing today, with no date, or the form for the date and details. */
+  async function logOne(date: string | null) {
+    if (!detail) return;
+    const category = mediaCategorySchema.safeParse(detail.category);
+    if (!category.success) return;
+    setBusy(true);
+    setProblem(null);
+    const onTmdb = detail.tmdbId !== null && detail.category === "Movie";
+    const res = onTmdb ? await logMovieNow(detail.tmdbId as number, date) : await logOwnNow({ mediaId: detail.mediaId, category: category.data, title: detail.title }, date);
+    setBusy(false);
+    setMenu(false);
+    if (!res.ok) return setProblem(res.error);
+    toast("Logged");
     setReload((n) => n + 1);
   }
 
@@ -195,7 +215,7 @@ function TitleView() {
               watch={isLive ? null : { tmdbId: detail.tmdbId, kind: isShow ? "TV Show" : "Movie", title: detail.title, year: detail.releaseDate?.slice(0, 4) ?? null }}
               busy={busy}
               onToggleWanted={toggleWanted}
-              onLog={isShow ? () => setMenu(true) : () => logAnother()}
+              onLog={() => setMenu(true)}
             />
 
             {isShow && detail.tmdbId !== null && <ShowSection mediaId={detail.mediaId} data={showData} covers={covers} passes={sp.passes} inContinue={sp.inContinue} onReset={sp.reset} />}
@@ -248,7 +268,17 @@ function TitleView() {
       </div>
 
       {/* From the show page only the whole series can be logged; seasons and episodes are logged from their own pages. */}
-      {menu && detail && (
+      {menu && detail && !isShow && (
+        <WhenPopup
+          what={detail.title}
+          busy={busy}
+          onToday={() => void logOne(localDay())}
+          onForm={() => { setMenu(false); logAnother(); }}
+          onUndated={() => void logOne(null)}
+          onClose={() => setMenu(false)}
+        />
+      )}
+      {menu && detail && isShow && (
         <WhenPopup
           what="the whole series"
           busy={busy}

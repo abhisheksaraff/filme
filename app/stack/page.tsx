@@ -21,6 +21,7 @@ import { loadCollection } from "@/lib/collections";
 import type { Completion, Subject } from "@/lib/ports/passes";
 import { services } from "@/lib/services";
 import { buildPasses, findStack } from "@/lib/showPasses";
+import { localDay } from "@/lib/domain/dates";
 
 type Ask = "save" | "cancel" | "reset" | "delete" | null;
 
@@ -84,7 +85,7 @@ function StackEditView() {
       const [data, resets, edits] = await Promise.all([loadSeasons(detail.value.tmdbId), services.passes.resets(mediaId), services.passes.edits(mediaId)]);
       if (cancelled) return;
       if (!data.ok) return setProblem(data.error);
-      const built = buildPasses(detail.value.viewings, data.value, resets.ok ? resets.value : [], new Date().toISOString().slice(0, 10));
+      const built = buildPasses(detail.value.viewings, data.value, resets.ok ? resets.value : [], localDay());
       const found = findStack(built.stacks, season, passKey);
       if (!found) return setProblem("This card is no longer there.");
       const base = await services.log.getViewing(found.last.viewingId);

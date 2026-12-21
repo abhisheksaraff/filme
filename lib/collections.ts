@@ -10,8 +10,9 @@ import type { StackEdit } from "@/lib/ports/passes";
 import { fail, ok, type Result } from "@/lib/ports/result";
 import { services } from "@/lib/services";
 import { buildPasses } from "@/lib/showPasses";
+import { localDay } from "@/lib/domain/dates";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDay();
 
 /** True for a collection of your own, which goes by a negative id. */
 export const isMine = (collectionId: number): boolean => collectionId < 0;
@@ -73,7 +74,7 @@ async function loadMine(collectionId: number): Promise<Result<CollectionData>> {
   ]);
   if (!mine.ok) return fail(mine.error);
   const items = mine.value.items.filter((i) => !i.removed);
-  const parts: CollectionPart[] = items.map((i, n) => ({ tmdbId: i.tmdbId ?? 0, title: i.title, releaseDate: i.releaseDate, posterPath: i.posterPath, kind: i.kind, key: n + 1, mediaId: i.mediaId, linkRank: i.linkRank }));
+  const parts: CollectionPart[] = items.map((i, n) => ({ tmdbId: i.tmdbId ?? 0, title: i.title, releaseDate: i.releaseDate, posterPath: i.posterPath, kind: i.kind, key: n + 1, mediaId: i.mediaId, linkRank: i.linkRank, about: [...(i.genres ?? []), ...(i.cast ?? []), ...(i.crew ?? [])] }));
   const pictures = chosen.ok ? chosen.value : {};
   const detail: CollectionDetail = {
     id: collectionId,

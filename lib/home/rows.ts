@@ -18,6 +18,7 @@ import { showKey } from "@/lib/ports/progress";
 import { isOut, loadCollection, partHref, partId, partSeenKey, partsNoun } from "@/lib/collections";
 import type { CollectionDetail } from "@/lib/ports/catalog";
 import { normalize } from "@/lib/domain/search";
+import { localDay } from "@/lib/domain/dates";
 
 export interface RowItem {
   key: string;
@@ -264,7 +265,7 @@ async function continueRow(): Promise<Result<RowResult>> {
   const items: RowItem[] = [];
   /** Shows with an episode that aired after the last one you watched, with the day it aired. They lead the row until you watch more. */
   const fresh = new Map<string, string>();
-  const recentCut = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
+  const recentCut = localDay(new Date(Date.now() - 14 * 86_400_000));
   for (const show of candidates) {
     const latest = show.latest;
     const place = placeIn(latest, counts.get(showKey(show.title, null, normalize)) ?? []);

@@ -32,8 +32,9 @@ import WatchedCard from "@/components/WatchedCard";
 import { useShowData } from "@/hooks/useShowData";
 import { useShowPasses } from "@/hooks/useShowPasses";
 import { seenState, type StackNode } from "@/lib/domain/passes";
+import { localDay } from "@/lib/domain/dates";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDay();
 const NO_VIEWINGS: ViewingSummary[] = [];
 
 function SeasonView() {

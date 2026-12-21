@@ -17,6 +17,10 @@ function toItem(r: Record<string, unknown>): MyCollectionItem {
     posterPath: (r.poster_path as string | null) ?? null,
     linkRank: (r.link_rank as number | null) ?? null,
     removed: !!r.removed,
+    genres: (r.genres as string[] | null) ?? [],
+    cast: (r.cast_names as string[] | null) ?? [],
+    crew: (r.crew_names as string[] | null) ?? [],
+    detailsAt: (r.details_at as string | null) ?? null,
   };
 }
 
@@ -99,12 +103,49 @@ export const supabaseMyCollectionRepository: MyCollectionRepository = {
       position,
       link_rank: item.linkRank,
       removed: item.removed,
+      // What was found out about each title stays with it when the list is written again.
+      genres: item.genres ?? [],
+      cast_names: item.cast ?? [],
+      crew_names: item.crew ?? [],
+      details_at: item.detailsAt ?? null,
     }));
     for (let i = 0; i < rows.length; i += 500) {
       const res = await db.from("my_collection_items").insert(rows.slice(i, i + 500));
       if (res.error) return fail("Could not save the collection's titles.");
     }
     return ok(-id);
+  },
+
+  async saveDetails(collectionId, details) {
+    const db = getSupabase();
+    const now = new Date().toISOString();
+    for (const d of details) {
+      let q = db.from("my_collection_items").update({ genres: d.details.genres, cast_names: d.details.cast, crew_names: d.details.crew, details_at: now }).eq("collection_id", rowId(collectionId)).eq("kind", d.kind);
+      q = d.kind === "Custom" ? q.eq("media_id", d.mediaId as string) : q.eq("tmdb_id", d.tmdbId as number);
+      const res = await q;
+      if (res.error) return fail("Could not save the collection's details.");
+    }
+    return ok(undefined);
+  },
+
+  async loggedDetails(mediaIds) {
+    const out = new Map<string, { genres: string[]; cast: string[]; crew: string[] }>();
+    if (mediaIds.length === 0) return ok(out);
+    const db = getSupabase();
+    const [people, genres] = await Promise.all([
+      db.from("media_people").select("media_id, role, billing_order, people(name)").in("media_id", mediaIds),
+      db.from("media_genres").select("media_id, genres(name)").in("media_id", mediaIds),
+    ]);
+    if (people.error || genres.error) return fail("Could not load your titles' details.");
+    const get = (id: string) => out.get(id) ?? (out.set(id, { genres: [], cast: [], crew: [] }), out.get(id)!);
+    for (const r of (people.data ?? []) as unknown as { media_id: string; role: string; billing_order: number | null; people: { name: string } | null }[]) {
+      if (!r.people) continue;
+      const d = get(r.media_id);
+      if (r.role === "actor" || r.role === "performer" || r.role === "opener") d.cast.push(r.people.name);
+      else if (r.role === "director" || r.role === "creator") d.crew.push(r.people.name);
+    }
+    for (const r of (genres.data ?? []) as unknown as { media_id: string; genres: { name: string } | null }[]) if (r.genres) get(r.media_id).genres.push(r.genres.name);
+    return ok(out);
   },
 
   async reorder(ids) {

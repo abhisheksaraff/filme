@@ -29,7 +29,9 @@ import { scoreKey } from "@/lib/ports/ratings";
 import type { StatRow } from "@/lib/domain/stats";
 import { warmTitle } from "@/lib/handoff";
 import { loadStatRows, previewHref, seenKey } from "@/lib/home/rows";
-import { usePageState } from "@/lib/pageMemory";
+import { searchMemory, useSearchState } from "@/lib/searchMemory";
+import { SearchArrow } from "@/components/ui/SearchBox";
+import type { MyCollection } from "@/lib/ports/myCollections";
 import { loadCollection } from "@/lib/collections";
 import { seenState, type SeenState } from "@/lib/domain/passes";
 import type { WantedCollection } from "@/lib/ports/wanted";
@@ -163,17 +165,17 @@ function ResultRow({ item }: { item: Item }) {
 
 function SearchView() {
   const ready = useRequireSession();
-  const [query, setQuery] = usePageState("search.query", "");
-  const [filter, setFilter] = usePageState<LogFilter>("search.filter", EMPTY_FILTER);
-  const [order, setOrder] = usePageState<Order>("search.order", "default");
-  const [filtersOpen, setFiltersOpen] = usePageState("search.filtersOpen", false);
+  const [query, setQuery] = useSearchState("search.query", "");
+  const [filter, setFilter] = useSearchState<LogFilter>("search.filter", EMPTY_FILTER);
+  const [order, setOrder] = useSearchState<Order>("search.order", "default");
+  const [filtersOpen, setFiltersOpen] = useSearchState("search.filtersOpen", false);
   // With Ask AI on, the same box takes a question instead of searching as you type.
-  const [askOn, setAskOn] = usePageState("search.askOn", false);
-  const [question, setQuestion] = usePageState("search.question", "");
+  const [askOn, setAskOn] = useSearchState("search.askOn", false);
+  const [question, setQuestion] = useSearchState("search.question", "");
   // Any title words the AI pulled out of the question; they stand in for typed text while asking.
-  const [askText, setAskText] = usePageState("search.askText", "");
+  const [askText, setAskText] = useSearchState("search.askText", "");
   // What the AI understood beyond the log filters; each part shows as a chip that can be removed.
-  const [plan, setPlan] = usePageState<AskPlan>("search.plan", EMPTY_PLAN);
+  const [plan, setPlan] = useSearchState<AskPlan>("search.plan", EMPTY_PLAN);
   const [asking, setAsking] = useState(false);
   const [askProblem, setAskProblem] = useState<string | null>(null);
   const [found, setFound] = useState<Found | null>(null);
@@ -185,7 +187,11 @@ function SearchView() {
   const [collectionData, setCollectionData] = useState<Map<number, { name: string; posterPath: string | null; state: SeenState }>>(new Map());
   const [rows, setRows] = useState<StatRow[]>([]);
   // Searching inside one list only: what you have watched, or your Watchlist. Opened by the search button on those pages.
-  const [scope, setScope] = usePageState<"watched" | "watchlist" | "both" | null>("search.scope", null);
+  const [scope, setScope] = useSearchState<"watched" | "watchlist" | "both" | null>("search.scope", null);
+  // Searching only the collections you made, deep: their names, descriptions, and the titles, people and genres inside them.
+  const [mine, setMine] = useSearchState("search.mine", false);
+  const [myList, setMyList] = useState<MyCollection[] | null>(null);
+  const [myStarted, setMyStarted] = useState<Set<number>>(new Set());
   // IMDb scores (the catalogue's when there is none) for the titles listed, looked up in the background.
   const [scores, setScores] = useState<Map<string, number>>(new Map());
   const requested = useRef(new Set<string>());
@@ -219,8 +225,14 @@ function SearchView() {
       setQuery("");
       setAskOn(false);
       setOrder("default");
+      // Opened from another page's search, so it starts over.
+      setMine(false);
+      setScope(null);
+      setPlan(EMPTY_PLAN);
+      setAskText("");
+      searchMemory.keepScroll(0);
     });
-    // The setters come from usePageState and are stable.
+    // The setters come from useSearchState and are stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idParam, nameParam]);
   // A format or extra tapped on a viewing opens the search with only that set. `at` makes each tap count once.
@@ -247,17 +259,25 @@ function SearchView() {
       setQuery("");
       setAskOn(false);
       setOrder("default");
+      setMine(false);
+      setScope(null);
+      setPlan(EMPTY_PLAN);
+      setAskText("");
+      searchMemory.keepScroll(0);
     });
-    // The setters come from usePageState and are stable.
+    // The setters come from useSearchState and are stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formatParam, extraParam, tapStamp]);
   const scopeParam = params.get("in");
   useEffect(() => {
-    if ((scopeParam !== "watched" && scopeParam !== "watchlist") || !tapStamp) return;
+    if ((scopeParam !== "watched" && scopeParam !== "watchlist" && scopeParam !== "collections") || !tapStamp) return;
     if (sessionStorage.getItem("filme_scope") === tapStamp) return;
     sessionStorage.setItem("filme_scope", tapStamp);
     Promise.resolve().then(() => {
-      setScope(scopeParam);
+      // Profile → Collections opens Search on the collections you made.
+      setScope(scopeParam === "collections" ? null : scopeParam);
+      setMine(scopeParam === "collections");
+      searchMemory.keepScroll(0);
       setFilter(EMPTY_FILTER);
       setPlan(EMPTY_PLAN);
       setQuery("");
@@ -265,7 +285,7 @@ function SearchView() {
       setAskOn(false);
       setOrder("default");
     });
-    // The setters come from usePageState and are stable.
+    // The setters come from useSearchState and are stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopeParam, tapStamp]);
   const personTmdb = idParam && filter.person === nameParam ? idParam : null;
@@ -274,7 +294,7 @@ function SearchView() {
   // The typed tags and the AI's answer are the same plan, so both work whether or not Ask AI is switched on.
   const planOn = hasPlan(plan);
   // Nothing is shown until something is typed or a filter is set, so opening Filters alone lists nothing.
-  const active = q.length >= 2 || hasFilter(filter) || planOn || scope !== null;
+  const active = q.length >= 2 || hasFilter(filter) || planOn || scope !== null || mine;
   // Inside a list, the parts of a plan that your own log can answer (people, genres, languages) are checked against the log
   // itself. Anything else (countries, themes, titles) is looked up on TMDB and the list keeps what appears there too.
   // The pills combine. Not watched yet and the cinema pills need TMDB, so with them on the search reaches past your Watched and Watchlist;
@@ -334,7 +354,13 @@ function SearchView() {
 
   // Titles and people from TMDB, and people already in your log.
   useEffect(() => {
-    if (!ready || !active || (scopeEff !== null && !needsLookup)) return;
+    if (!ready || !active || mine || (scopeEff !== null && !needsLookup)) return;
+    // The same search again shows what it found before, with no new requests.
+    const kept = searchMemory.results<Found>(searchKey);
+    if (kept) {
+      Promise.resolve().then(() => setFound(kept));
+      return;
+    }
     let cancelled = false;
     const timer = setTimeout(async () => {
       const personName = filter.person?.trim() || (q.length >= 2 ? q : "");
@@ -387,7 +413,9 @@ function SearchView() {
           isSeen: (h) => seen.has(seenKey(h.kind, h.tmdbId)),
         });
         if (cancelled) return;
-        setFound({ key: searchKey, hits: out.hits, groups: out.groups, collections: out.collections, people: [], plan: { people: out.people, missing: out.missing, notice: out.notice }, problem: null });
+        const result: Found = { key: searchKey, hits: out.hits, groups: out.groups, collections: out.collections, people: [], plan: { people: out.people, missing: out.missing, notice: out.notice }, problem: null };
+        setFound(result);
+        searchMemory.keepResults(searchKey, result);
         return;
       }
       // Film series (collections) that match the typed words, listed with the titles; TMDB cannot narrow them by genre, year, rating or person.
@@ -423,14 +451,17 @@ function SearchView() {
       }));
       if (cancelled) return;
       const failed = results.find((r) => !r.ok);
-      setFound({
+      const result: Found = {
         key: searchKey,
         // Movies and shows are mixed, best match of each first, rather than all movies and then all shows.
         hits: interleave(results.map((r) => (r.ok ? r.value : []))),
         collections: collectionRes?.ok || ownCollections.length > 0 ? [...ownCollections, ...(collectionRes?.ok ? collectionRes.value.slice(0, 6) : [])] : undefined,
         people: people.slice(0, 12),
         problem: failed && !failed.ok ? failed.error : null,
-      });
+      };
+      setFound(result);
+      // A search that failed is not kept, so it is simply tried again.
+      if (!result.problem) searchMemory.keepResults(searchKey, result);
     }, DEBOUNCE_MS);
     return () => {
       cancelled = true;
@@ -438,7 +469,7 @@ function SearchView() {
     };
     // `kinds` and the filter fields it reads are all folded into searchKey.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, active, searchKey]);
+  }, [ready, active, searchKey, mine]);
 
   /** Switching Ask AI on or off carries what was typed over, so nothing has to be typed twice. Nothing runs until Return. */
   function toggleAsk() {
@@ -452,7 +483,10 @@ function SearchView() {
     if (text.length < 3) return;
     setAsking(true);
     setAskProblem(null);
-    const res = await services.ai.askLog(text);
+    // The same question again uses the answer it got before, so it never costs AI credits twice.
+    const kept = searchMemory.answer<{ filter: LogFilter; plan: AskPlan }>(text);
+    const res = kept ? { ok: true as const, value: kept } : await services.ai.askLog(text);
+    if (!kept && res.ok) searchMemory.keepAnswer(text, res.value);
     if (res.ok) {
       // The question becomes ordinary filters and a plan; they show as chips, and Filters stays closed unless you open it.
       const { filter: f, plan: p } = res.value;
@@ -473,7 +507,71 @@ function SearchView() {
     setAsking(false);
   }
 
+  // The collections you made, with which ones you have started, loaded when My collections is switched on.
+  useEffect(() => {
+    if (!ready || !mine) return;
+    let cancelled = false;
+    void Promise.all([services.myCollections.list(), services.myCollections.started()]).then(([all, started]) => {
+      if (cancelled) return;
+      setMyList(all.ok ? all.value : []);
+      if (started.ok) setMyStarted(new Set(started.value.map((c) => c.collectionId)));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, mine]);
+
+  // My collections: every typed word must appear somewhere in the collection (its name, description, or a title, person or
+  // genre inside it); a person, genre or release years, set by hand or by the AI, must fit at least one title in it.
+  const mineItems = useMemo((): Item[] => {
+    if (!mine || !myList) return [];
+    const words = normalize(q).split(" ").filter(Boolean);
+    const people = [...(filter.person ? [filter.person] : []), ...plan.people.map((p) => p.name)].map(normalize);
+    const genres = [...(filter.genre ? [filter.genre] : []), ...plan.genres].map(normalize);
+    const titleWords = plan.titles.map(normalize);
+    const saved = new Set(savedCollections.map((c) => c.collectionId));
+    const fits = (c: MyCollection) => {
+      const items = c.items.filter((i) => !i.removed);
+      const named = (i: (typeof items)[number]) => [...(i.cast ?? []), ...(i.crew ?? [])].map(normalize);
+      const blob = normalize([c.name, c.overview ?? "", ...items.flatMap((i) => [i.title, ...(i.genres ?? []), ...(i.cast ?? []), ...(i.crew ?? [])])].join(" "));
+      if (!words.every((w) => blob.includes(w))) return false;
+      if (!titleWords.every((t) => blob.includes(t))) return false;
+      if (!people.every((p) => items.some((i) => named(i).some((n) => n.includes(p) || fuzzyMatches(p, n))))) return false;
+      if (!genres.every((g) => items.some((i) => (i.genres ?? []).some((x) => normalize(x).includes(g))))) return false;
+      if (filter.releaseFrom !== null || filter.releaseTo !== null) {
+        const inRange = items.some((i) => {
+          const y = Number(i.releaseDate?.slice(0, 4));
+          return y > 0 && (filter.releaseFrom === null || y >= filter.releaseFrom) && (filter.releaseTo === null || y <= filter.releaseTo);
+        });
+        if (!inRange) return false;
+      }
+      const started = myStarted.has(c.id);
+      if (inW && !started) return false;
+      if (plan.seen === "not-seen" && started) return false;
+      if (inL && !saved.has(c.id)) return false;
+      return true;
+    };
+    const list = myList.filter(fits).map((c): Item => ({
+      key: `collection:${c.id}`,
+      href: `/collection/?id=${c.id}`,
+      poster: tmdbImageUrl(c.items.find((i) => !i.removed && i.posterPath)?.posterPath ?? null, "w185"),
+      title: c.name,
+      year: null,
+      kind: "Collection",
+      watched: myStarted.has(c.id),
+      wanted: saved.has(c.id),
+      rating: null,
+      score: null,
+      scoreItem: null,
+      group: 0,
+    }));
+    if (order === "az") list.sort((a, b) => a.title.localeCompare(b.title));
+    if (order === "za") list.sort((a, b) => b.title.localeCompare(a.title));
+    return list;
+  }, [mine, myList, myStarted, q, filter, plan, inW, inL, savedCollections, order]);
+
   const built = useMemo((): { list: Item[]; fallback: boolean } => {
+    if (mine) return { list: mineItems, fallback: false };
     if (!active) return { list: [], fallback: false };
     const wantedKeys = new Set(wanted.flatMap((w) => (w.tmdbId === null ? [] : [seenKey(w.category === "TV Show" ? "TV Show" : "Movie", w.tmdbId)])));
     const wantedNames = new Set(wanted.map((w) => `${w.category}:${normalize(w.title)}`));
@@ -642,8 +740,30 @@ function SearchView() {
     const shown = pills.length === 0 ? scored : exact.length > 0 ? exact : scored.filter((x) => x.n > 0);
     const list2 = shown.map((x, index) => ({ ...x, index })).sort((a, b) => b.n - a.n || a.item.group - b.item.group || within(a.item, b.item) || rankOf(a.item) - rankOf(b.item) || a.index - b.index).map((x) => x.item);
     return { list: list2, fallback };
-  }, [active, rows, filter, q, wanted, seen, found, searchKey, order, logOnly, planOn, askOn, progressOf, scope, scopeEff, inW, inL, tmdbSide, planLookup, plan, scores, collectionData, startedCollections, savedCollections, startedIds]);
+  }, [mine, mineItems, active, rows, filter, q, wanted, seen, found, searchKey, order, logOnly, planOn, askOn, progressOf, scope, scopeEff, inW, inL, tmdbSide, planLookup, plan, scores, collectionData, startedCollections, savedCollections, startedIds]);
   const items = built.list;
+
+  // Where you had scrolled to comes back whenever Search opens with what it held, not only with Back. The list is rebuilt from
+  // what was kept first, so the page keeps trying until it is tall enough to scroll there.
+  useEffect(() => {
+    if (!ready) return;
+    const target = searchMemory.scroll();
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const restore = () => {
+      if (target <= 0) return;
+      const tall = document.documentElement.scrollHeight >= target + window.innerHeight;
+      if (tall || tries >= 30) window.scrollTo(0, target);
+      if (!tall && tries++ < 30) timer = setTimeout(restore, 100);
+    };
+    restore();
+    const onScroll = () => searchMemory.keepScroll(window.scrollY);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [ready]);
 
   // IMDb scores for what is listed: saved ones come back at once, and a few missing ones are looked up in the background.
   useEffect(() => {
@@ -667,8 +787,8 @@ function SearchView() {
 
   if (!ready) return null;
 
-  const current = found?.key === searchKey ? found : null;
-  const loading = active && (kinds.length > 0 || (scopeEff !== null && needsLookup)) && !current;
+  const current = !mine && found?.key === searchKey ? found : null;
+  const loading = mine ? myList === null : active && (kinds.length > 0 || (scopeEff !== null && needsLookup)) && !current;
   // Every part of the filter shows as a chip with an x, so a date or a venue can be taken out without clearing the rest.
   const filterChips: { key: string; label: string; remove: () => void }[] = [
     ...(filter.category ? [{ key: "category", label: filter.category, remove: () => set({ category: null }) }] : []),
@@ -751,7 +871,8 @@ function SearchView() {
 
       {/* The same bar in both modes: Ask AI only changes what Return does. Ask AI and Filters are round buttons beside it, black while on. */}
       <div className="flex items-center gap-2 wide:justify-center">
-        <form onSubmit={(e) => { e.preventDefault(); if (askOn) void ask(); else inputRef.current?.blur(); }} className="relative min-w-0 flex-1 wide:max-w-xl">
+        {/* Return and the arrow do the same: search (or send the question to the AI) and put the keyboard away. */}
+        <form id="search-form" onSubmit={(e) => { e.preventDefault(); if (askOn) void ask(); inputRef.current?.blur(); }} className="relative min-w-0 flex-1 wide:max-w-xl">
           <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[color-mix(in_srgb,var(--foreground)_50%,transparent)]"><Icon name="search" size={24} /></span>
           <input
             ref={inputRef}
@@ -768,6 +889,7 @@ function SearchView() {
           />
           {(askOn ? question : query) !== "" && <ClearX label="search" onClear={() => { if (askOn) setQuestion(""); else setQuery(""); inputRef.current?.focus(); }} />}
         </form>
+        <SearchArrow form="search-form" filled={(askOn ? question : query).trim() !== ""} />
         <RoundButton icon="sparkle" label="Ask AI" pressed={askOn} onClick={toggleAsk} />
         <RoundButton icon="filter" label={filtersOpen ? "Hide filters" : "Filters"} pressed={filtersOpen} onClick={() => setFiltersOpen((o) => !o)} />
       </div>
@@ -778,8 +900,8 @@ function SearchView() {
         <div className="flex flex-col gap-3 rounded-3xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.05),0_8px_24px_-8px_rgba(0,0,0,0.2),0_2px_6px_rgba(0,0,0,0.06)] dark:bg-neutral-900 dark:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.7)]">
           {/* The row is always there, so the pill appearing never pushes the options down. */}
           <div className="-mb-1 flex h-5 justify-end">
-            {(hasFilter(filter) || planOn || scope !== null) && (
-              <button type="button" onClick={() => { setScope(null); setFilter(EMPTY_FILTER); setPlan(EMPTY_PLAN); setOrder("default"); setAskText(""); }} className="h-5 rounded-full bg-neutral-100 px-2.5 text-[11px] leading-5 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">Clear</button>
+            {(hasFilter(filter) || planOn || scope !== null || mine) && (
+              <button type="button" onClick={() => { setScope(null); setMine(false); setFilter(EMPTY_FILTER); setPlan(EMPTY_PLAN); setOrder("default"); setAskText(""); }} className="h-5 rounded-full bg-neutral-100 px-2.5 text-[11px] leading-5 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">Clear</button>
             )}
           </div>
           <div className="grid grid-cols-2 gap-2 text-sm">
@@ -790,6 +912,7 @@ function SearchView() {
               <button type="button" aria-pressed={filter.rewatchesOnly} onClick={() => set({ rewatchesOnly: !filter.rewatchesOnly })} className={pill(filter.rewatchesOnly)}>Rewatches only{filter.rewatchesOnly && <Icon name="close" size={12} />}</button>
               <button type="button" aria-pressed={hasNow} onClick={() => toggleTheatres("now")} className={pill(hasNow)}>In cinemas now{hasNow && <Icon name="close" size={12} />}</button>
               <button type="button" aria-pressed={hasSoon} onClick={() => toggleTheatres("soon")} className={pill(hasSoon)}>Coming soon{hasSoon && <Icon name="close" size={12} />}</button>
+              <button type="button" aria-pressed={mine} onClick={() => setMine(!mine)} className={pill(mine)}>My collections{mine && <Icon name="close" size={12} />}</button>
             </div>
             <PickSelect
               label="Type"
@@ -884,8 +1007,14 @@ function SearchView() {
         </div>
       )}
 
-      {((outsideOthers && (scope !== null || filterChips.length > 0)) || outsideChips.length > 0 || (current?.plan?.missing.length ?? 0) > 0) && (
+      {((outsideOthers && (scope !== null || mine || filterChips.length > 0)) || outsideChips.length > 0 || (current?.plan?.missing.length ?? 0) > 0) && (
         <ul className="flex flex-wrap gap-2 text-xs">
+          {mine && outsideOthers && (
+            <li className="flex items-center gap-1 rounded-full bg-neutral-950 py-1 pl-3 pr-1 text-white dark:bg-white dark:text-neutral-950">
+              <span>My collections</span>
+              <button type="button" aria-label="Remove My collections" onClick={() => setMine(false)} className="flex h-5 w-5 items-center justify-center rounded-full bg-white/20 dark:bg-black/15"><Icon name="close" size={11} /></button>
+            </li>
+          )}
           {/* Searching inside one list; the x goes back to searching everything. */}
           {([["watched", inWatched, "In Watched"], ["watchlist", inWatchlist, "In Watchlist"]] as const).filter(([, on]) => on && outsideOthers).map(([which, , label]) => (
             <li key={which} className="flex items-center gap-1 rounded-full bg-neutral-950 py-1 pl-3 pr-1 text-white dark:bg-white dark:text-neutral-950">

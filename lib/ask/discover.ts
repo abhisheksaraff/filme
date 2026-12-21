@@ -5,6 +5,7 @@ import type { LogFilter } from "@/lib/domain/askLog";
 import type { AskPlan } from "@/lib/domain/askPlan";
 import type { BrowseSpec, Catalog, CatalogHit, CatalogKind } from "@/lib/ports/catalog";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
+import { localDay } from "@/lib/domain/dates";
 
 const PAGES = 3;
 /** The most TMDB lists asked for at once for one kind of title, however many countries, languages and genres were typed. */
@@ -88,7 +89,7 @@ export async function discover(input: DiscoverInput): Promise<DiscoverOutcome> {
   // Named series: each is found as a collection, then listed as itself or as its films that are out.
   const asCollections: DiscoverOutcome["collections"] = [];
   const collectionFilms: CatalogHit[] = [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
   await Promise.all(plan.collections.map(async (name) => {
     const found = await catalog.searchCollections(name);
     const top = found.ok ? found.value[0] : undefined;

@@ -9,8 +9,9 @@ import { progressOf, type Cover } from "@/lib/domain/tv";
 import { seenState } from "@/lib/domain/passes";
 import type { ShowPasses } from "@/lib/showPasses";
 import type { ShowData } from "@/lib/logShow";
+import { localDay } from "@/lib/domain/dates";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDay();
 
 /** How much of a season is watched, in words: "22 episodes", "7 of 22 watched", "All 22 watched", or "Not aired yet". */
 function progressText(watched: number, aired: number): string {

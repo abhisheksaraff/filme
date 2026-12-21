@@ -7,8 +7,9 @@ import type { CatalogDetails, EpisodeDetail, SeasonDetail, ShowStatus } from "@/
 import { fail, ok, type Result } from "@/lib/ports/result";
 import { services } from "@/lib/services";
 import { toast } from "@/lib/toast";
+import { localDay } from "@/lib/domain/dates";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDay();
 
 /** What a viewing covers, for statistics. */
 export interface Coverage {

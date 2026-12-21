@@ -28,6 +28,7 @@ import type { ViewingSummary } from "@/lib/ports/log";
 import { services } from "@/lib/services";
 import WatchedCard from "@/components/WatchedCard";
 import { cardOf } from "@/components/StackCard";
+import { localDay } from "@/lib/domain/dates";
 
 /** The show as this page needs it: from your log, or from the catalogue when it has no viewings yet. */
 interface ShowInfo {
@@ -118,7 +119,7 @@ function EpisodeView() {
     toast(wanted ? "Removed from watchlist" : "Added to watchlist");
   }
 
-  async function logNow(date: string | null = new Date().toISOString().slice(0, 10)) {
+  async function logNow(date: string | null = localDay()) {
     if (!detail?.tmdbId) return;
     setBusy(true);
     const full = await services.catalog.details({ tmdbId: detail.tmdbId, kind: "TV Show" });

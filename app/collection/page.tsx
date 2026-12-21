@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import ProblemPopup from "@/components/ProblemPopup";
 import SortButton from "@/components/SortButton";
+import RoundButton from "@/components/RoundButton";
 import SearchBox, { matchesSearch } from "@/components/ui/SearchBox";
 import RewatchLine from "@/components/RewatchLine";
 import StackCard, { cardOf } from "@/components/StackCard";
@@ -31,8 +32,9 @@ import WhenPopup from "@/components/WhenPopup";
 import { toast } from "@/components/Toast";
 import { logCollectionNow } from "@/lib/logCollection";
 import { formatMoney, formatRuntime, loadCollectionInfo, type CollectionInfo, type CollectionPerson } from "@/lib/collectionInfo";
+import { localDay } from "@/lib/domain/dates";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => localDay();
 
 /** How the titles are shown, for looking only: the saved order comes back when the page opens again. */
 type PartSort = "saved" | "release-old" | "release-new" | "first-watched" | "last-watched" | "link";
@@ -134,6 +136,7 @@ function CollectionView() {
 
   const [partSort, setPartSort] = useState<PartSort>("saved");
   const [titleQuery, setTitleQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const byId = useMemo(() => new Map((data?.viewings ?? []).map((v) => [v.id, v] as const)), [data]);
 
   async function reset(): Promise<string | null> {
@@ -194,14 +197,18 @@ function CollectionView() {
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-serif text-lg">{isMine(data.detail.id) ? "Titles" : "Films"} · {data.detail.parts.length}</h2>
                 {data.detail.parts.length > 1 && (
+                  <span className="flex items-center gap-2">
+                  {/* Opens a box that searches the titles here by name, actors, directors and genres; closing it shows them all again. */}
+                  <RoundButton icon={searchOpen ? "close" : "search"} label={searchOpen ? "Close search" : "Search these titles"} pressed={searchOpen} onClick={() => { setSearchOpen(!searchOpen); setTitleQuery(""); }} />
                   <SortButton value={partSort} label="Sort titles" onChange={setPartSort}
                     options={PART_SORTS.filter((s) => s.id !== "link" || data.detail.parts.some((p) => p.linkRank != null))} />
+                  </span>
                 )}
               </div>
-              {data.detail.parts.length > 1 && <SearchBox value={titleQuery} onChange={setTitleQuery} placeholder="Search titles" />}
-              {titleQuery.trim() && !data.detail.parts.some((p) => matchesSearch(titleQuery, [p.title])) && <p className="px-1 text-sm text-neutral-500">No matches</p>}
+              {searchOpen && <SearchBox value={titleQuery} onChange={setTitleQuery} placeholder="Search titles, actors, directors or genres" />}
+              {searchOpen && titleQuery.trim() && !data.detail.parts.some((p) => matchesSearch(titleQuery, [p.title, ...(p.about ?? [])])) && <p className="px-1 text-sm text-neutral-500">No matches</p>}
               <ul className="-mx-5 flex gap-3 overflow-x-auto px-5">
-                {sortParts(data, partSort).filter((p) => matchesSearch(titleQuery, [p.title])).map((p) => {
+                {sortParts(data, partSort).filter((p) => matchesSearch(titleQuery, [p.title, ...(p.about ?? [])])).map((p) => {
                   const mediaId = data.partMedia.get(partId(p));
                   const seen = data.seenParts.has(partId(p));
                   const poster = tmdbImageUrl(p.posterPath, "w185");

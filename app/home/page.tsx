@@ -13,6 +13,7 @@ import HomeShortcuts from "@/components/HomeShortcuts";
 import HomeRowSection from "@/components/HomeRowSection";
 import Icon from "@/components/Icon";
 import { searchFocus } from "@/lib/searchFocus";
+import { searchMemory } from "@/lib/searchMemory";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import { baseRowId, expandRows, resolveHomeRows } from "@/lib/domain/home";
 import { clearHomeCache } from "@/lib/home/rows";
@@ -132,7 +133,7 @@ export default function HomePage() {
 
         {/* Full width on an upright phone; centred with room either side on a sideways phone, tablet and laptop. */}
         <div className="col-span-2 row-start-3 mx-auto flex w-full items-center md:max-w-xl landscape:max-w-xl wide:col-span-1 wide:col-start-2 wide:row-start-1">
-          <Link href="/search/" onClick={() => searchFocus.prime()} className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-neutral-100 px-4 text-base text-[color-mix(in_srgb,var(--foreground)_50%,transparent)] dark:bg-neutral-800">
+          <Link href="/search/" onClick={() => { searchMemory.fresh(); searchFocus.prime(); }} className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-neutral-100 px-4 text-base text-[color-mix(in_srgb,var(--foreground)_50%,transparent)] dark:bg-neutral-800">
             <span className="shrink-0"><Icon name="search" size={24} /></span>
             <span className="truncate text-sm">Search movies, shows, concerts…</span>
           </Link>

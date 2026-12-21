@@ -1,5 +1,6 @@
 // lib/domain/tv.ts
 // How a TV viewing covers episodes: scope labels, what counts as watched, progress and grouping for the calendar.
+import { localDay } from "./dates";
 
 /** One logged viewing, reduced to what decides which episodes it covers. */
 export interface Cover {
@@ -145,7 +146,7 @@ export function scopeRank(season: number | null, episode: number | null): number
 export function watchedWithinYear(covers: readonly Cover[], now: Date): boolean {
   const cutoff = new Date(now);
   cutoff.setFullYear(cutoff.getFullYear() - 1);
-  const limit = cutoff.toISOString().slice(0, 10);
+  const limit = localDay(cutoff);
   return covers.some((c) => !!c.date && c.date >= limit.slice(0, c.date.length));
 }
 

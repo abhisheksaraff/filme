@@ -53,5 +53,7 @@ export const logEntrySchema = z.object({
   minutes: z.number().int().min(0).nullable().optional(),
   /** Null for titles TMDB does not have; they are saved as custom items. */
   media: entryMediaSchema.nullable(),
+  /** The title in your log this viewing is of, when it is already there and not on TMDB (a concert, a custom title). */
+  mediaId: z.string().uuid().nullable().optional(),
 });
 export type LogEntry = z.infer<typeof logEntrySchema>;

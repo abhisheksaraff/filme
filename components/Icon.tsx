@@ -7,7 +7,7 @@ export type IconName =
   | "note" | "trash" | "edit" | "filter" | "shuffle" | "refresh" | "database" | "watch" | "sliders" | "image" | "bell" | "archive"
   | "calendarPlus" | "check" | "back" | "search" | "user" | "undo" | "open" | "sparkle" | "globe" | "chart"
   | "map" | "film" | "mic" | "masks" | "tv" | "stubUpload" | "clock" | "sortNew" | "sortOld" | "sortHigh" | "sortLow" | "minus" | "palette" | "key" | "folder" | "logout" | "left" | "right" | "layers" | "fan" | "posterFrame" | "coverFrame" | "none" | "eye" | "sound" | "mute"
-  | "dancer" | "comedy" | "stadium" | "tent" | "car" | "people" | "plane" | "pin" | "chevronDown" | "grip" | "link" | "trophy" | "eyeOff";
+  | "dancer" | "comedy" | "stadium" | "tent" | "car" | "people" | "plane" | "pin" | "chevronDown" | "grip" | "link" | "trophy" | "eyeOff" | "arrowRight";
 
 interface Props {
   name: IconName;
@@ -90,6 +90,7 @@ export default function Icon({ name, size = 20, filled = false }: Props) {
     back: <path d="M15 5l-7 7 7 7" />,
     left: <path d="M15 5l-7 7 7 7" />,
     right: <path d="M9 5l7 7-7 7" />,
+    arrowRight: <path d="M5 12h14M13 6l6 6-6 6" />,
     search: (
       <>
         <circle cx="11" cy="11" r="6" />

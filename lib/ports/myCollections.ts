@@ -19,6 +19,18 @@ export interface MyCollectionItem {
   linkRank: number | null;
   /** Taken out by you; kept so a refresh does not bring it back. */
   removed: boolean;
+  /** For searching: its genres, main cast, and directors or creators, once filled in (detailsAt set). */
+  genres?: string[];
+  cast?: string[];
+  crew?: string[];
+  detailsAt?: string | null;
+}
+
+/** What a title is like, for searching a collection. */
+export interface ItemDetails {
+  genres: string[];
+  cast: string[];
+  crew: string[];
 }
 
 export interface MyCollection {
@@ -57,6 +69,10 @@ export interface MyCollectionRepository {
   remove(id: number): Promise<Result<void>>;
   /** Custom titles in your log whose name contains the text. */
   searchCustom(query: string, limit: number): Promise<Result<CustomHit[]>>;
+  /** Keeps what a collection's titles are like, matched by kind and id; the rest of each row stays as it is. */
+  saveDetails(collectionId: number, details: { kind: MyItemKind; tmdbId: number | null; mediaId: string | null; details: ItemDetails }[]): Promise<Result<void>>;
+  /** What your log already knows about custom titles: their genres, cast, and directors or creators. */
+  loggedDetails(mediaIds: string[]): Promise<Result<Map<string, ItemDetails>>>;
   /** The collections with at least one title watched. */
   started(): Promise<Result<{ collectionId: number; name: string }[]>>;
 }

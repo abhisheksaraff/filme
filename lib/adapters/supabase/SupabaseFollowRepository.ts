@@ -4,6 +4,7 @@ import type { Cover } from "@/lib/domain/tv";
 import type { FollowRepository, TrackedShow } from "@/lib/ports/follows";
 import { fail, ok } from "@/lib/ports/result";
 import { getSupabase } from "./client";
+import { localDay } from "@/lib/domain/dates";
 
 interface MediaRow {
   id?: string;
@@ -39,7 +40,7 @@ export const supabaseFollowRepository: FollowRepository = {
     ]);
     if (sessions.error || follows.error) return fail("Could not load your shows.");
 
-    const cutoff = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10);
+    const cutoff = localDay(new Date(Date.now() - 365 * 86_400_000));
     const byId = new Map<string, TrackedShow>();
     const get = (mediaId: string, media: MediaRow | null): TrackedShow | null => {
       const found = byId.get(mediaId);

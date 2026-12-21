@@ -2,6 +2,7 @@
 // Your picture, storage use, and everything that is not logging or browsing.
 "use client";
 
+import { searchMemory } from "@/lib/searchMemory";
 import PageHeader from "@/components/PageHeader";
 import ProblemPopup from "@/components/ProblemPopup";
 import Link from "next/link";
@@ -111,6 +112,8 @@ export default function ProfilePage() {
   }
 
   async function onSignOut() {
+    // Nothing of yours stays in Search for whoever uses the device next.
+    searchMemory.clear();
     await services.auth.signOut();
     router.replace("/login/");
   }

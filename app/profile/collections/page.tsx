@@ -8,7 +8,7 @@ import DragList from "@/components/DragList";
 import PageHeader from "@/components/PageHeader";
 import ProblemPopup from "@/components/ProblemPopup";
 import RoundButton from "@/components/RoundButton";
-import SearchBox, { matchesSearch } from "@/components/ui/SearchBox";
+import ScopeSearchButton from "@/components/ScopeSearchButton";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import { loadCollection } from "@/lib/collections";
@@ -29,7 +29,6 @@ export default function MyCollectionsPage() {
   const [list, setList] = useState<MyCollection[] | null>(null);
   const [progress, setProgress] = useState<Map<number, Progress>>(new Map());
   const [problem, setProblem] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (!ready) return;
@@ -53,9 +52,7 @@ export default function MyCollectionsPage() {
     };
   }, [ready]);
 
-  const searching = query.trim() !== "";
-  // Name, description, or the name of any title in it.
-  const shown = (list ?? []).filter((c) => matchesSearch(query, [c.name, c.overview, ...c.items.filter((i) => !i.removed).map((i) => i.title)]));
+  const shown = list ?? [];
 
   async function reorder(next: MyCollection[]) {
     setList(next);
@@ -93,18 +90,13 @@ export default function MyCollectionsPage() {
   return (
     <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-5 px-6 pb-4 pt-6 wide:pt-0">
       <PageHeader title="Collections">
+        {/* Opens Search on the collections you made, where they can be searched by anything in them. */}
+        <ScopeSearchButton scope="collections" />
         <RoundButton icon="plus" label="New collection" tone="dark" href="/scan/?collection=new" />
       </PageHeader>
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
       {!list && !problem && <div className="skeleton h-40 rounded-2xl" />}
-      {list && list.length > 0 && <SearchBox value={query} onChange={setQuery} placeholder="Search collections" />}
-      {searching && shown.length === 0 && <p className="px-1 text-sm text-neutral-500">No matches</p>}
-      {/* Dragging only makes sense in the whole list, so the six dots hide while searching. */}
-      {searching ? (
-        <ul className="flex flex-col gap-2">{shown.map((c) => <li key={c.id}>{row(c, null)}</li>)}</ul>
-      ) : (
-        <DragList items={shown} keyOf={(c) => String(c.id)} onReorder={(next) => void reorder(next)} render={(c, handle) => row(c, handle)} />
-      )}
+      <DragList items={shown} keyOf={(c) => String(c.id)} onReorder={(next) => void reorder(next)} render={(c, handle) => row(c, handle)} />
     </main>
   );
 }

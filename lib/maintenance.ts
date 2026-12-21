@@ -5,7 +5,7 @@ import { buildStory, periodFor, previousPeriod } from "@/lib/domain/stories";
 import { moveLegacyImages } from "@/lib/imageMove";
 import { checkNewEpisodes } from "@/lib/shows";
 import { dailyCompletionCheck } from "@/lib/completions";
-import { weeklyCollectionRefresh } from "@/lib/myCollections";
+import { fillAllCollectionDetails, weeklyCollectionRefresh } from "@/lib/myCollections";
 import { loadStatRows } from "@/lib/home/rows";
 import { services } from "@/lib/services";
 
@@ -41,6 +41,7 @@ export function runMaintenance(): void {
     await services.log.purgeExpired();
     await checkNewEpisodes();
     await weeklyCollectionRefresh();
+    await fillAllCollectionDetails();
     await dailyCompletionCheck();
     await ensureBanners();
     await backfillCredits();
