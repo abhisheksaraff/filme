@@ -21,6 +21,7 @@ import { previewHref } from "@/lib/home/rows";
 import { withShow } from "@/lib/domain/tv";
 import { services } from "@/lib/services";
 import { formatScore } from "@/lib/domain/score";
+import { spokenDay } from "@/lib/domain/dates";
 
 export default function WantPage() {
   const ready = useRequireSession();
@@ -106,7 +107,7 @@ export default function WantPage() {
             {opening.map((hit) => (
               <li key={hit.tmdbId} className="flex justify-between gap-2">
                 <Link href={previewHref("Movie", hit.tmdbId)} className="font-medium">{hit.title}</Link>
-                <span className="text-neutral-500">{hit.releaseDate?.slice(0, 10)}</span>
+                <span className="text-neutral-500">{hit.releaseDate ? spokenDay(hit.releaseDate.slice(0, 10)) : null}</span>
               </li>
             ))}
           </ul>

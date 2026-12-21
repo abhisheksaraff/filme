@@ -9,7 +9,7 @@ import { isNewSince, progressOf, type Cover, type EpisodeKey } from "@/lib/domai
 import type { ShowData } from "@/lib/logShow";
 import type { ShowPasses } from "@/lib/showPasses";
 import RewatchLine from "@/components/RewatchLine";
-import { localDay } from "@/lib/domain/dates";
+import { localDay, spokenDay } from "@/lib/domain/dates";
 
 const today = () => localDay();
 
@@ -53,14 +53,14 @@ export default function ShowSection({ mediaId, data, covers, passes = null, inCo
               {isNewSince(progress.next.airDate, covers) && <span className="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-medium text-white">New</span>}
             </span>
             <span className="font-serif text-base leading-tight">S{progress.next.season} E{progress.next.episode}{nextEp?.name ? ` · ${nextEp.name}` : ""}</span>
-            {progress.next.airDate && <span className="text-neutral-500">Aired {progress.next.airDate}</span>}
+            {progress.next.airDate && <span className="text-neutral-500">Aired {spokenDay(progress.next.airDate)}</span>}
           </span>
         </Link>
       )}
 
       {!progress.next && upcoming && (
         <p className="rounded-3xl bg-neutral-100 p-3 text-sm dark:bg-neutral-900">
-          You are up to date. Next: S{upcoming.season} E{upcoming.episode}{upcoming.name ? ` · ${upcoming.name}` : ""}{upcoming.airDate ? `, airs ${upcoming.airDate}` : ""}.
+          You are up to date. Next: S{upcoming.season} E{upcoming.episode}{upcoming.name ? ` · ${upcoming.name}` : ""}{upcoming.airDate ? `, airs ${spokenDay(upcoming.airDate)}` : ""}.
         </p>
       )}
 

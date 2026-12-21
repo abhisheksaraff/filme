@@ -17,6 +17,7 @@ import { useRequireSession } from "@/hooks/useRequireSession";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import type { VenueDetail, VenuePoint } from "@/lib/ports/browse";
 import { services } from "@/lib/services";
+import { spokenDay } from "@/lib/domain/dates";
 
 /** Text tabs; one only shows when something of that kind was seen at the venue. */
 const TABS: { id: string; label: string }[] = [
@@ -171,7 +172,7 @@ function MapView() {
                   </span>
                   <span className="line-clamp-2 text-xs font-medium leading-tight">{v.title}</span>
                   {(v.watchedOn || v.publicScore !== null) && (
-                    <span className="text-[10px] text-neutral-500/80">{[v.watchedOn, v.publicScore !== null ? `★ ${formatScore(v.publicScore)}` : null].filter(Boolean).join(" · ")}</span>
+                    <span className="text-[10px] text-neutral-500/80">{[v.watchedOn ? spokenDay(v.watchedOn) : null, v.publicScore !== null ? `★ ${formatScore(v.publicScore)}` : null].filter(Boolean).join(" · ")}</span>
                   )}
                 </Link>
               </li>

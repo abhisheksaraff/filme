@@ -1,16 +1,10 @@
 // lib/domain/lastWatched.ts
 // The small grey "Last watched …" line under a description.
+import { spokenDay } from "./dates";
 import { scopeLabel } from "./tv";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** "Oct 15, 2024", or "Oct 2024" or "2024" when only that much was logged. */
-export function formatWatchedDate(date: string): string {
-  const [y, m, d] = date.split("-");
-  if (!m) return y;
-  const month = MONTHS[Number(m) - 1] ?? m;
-  return d ? `${month} ${Number(d)}, ${y}` : `${month} ${y}`;
-}
+/** "Oct 15th, 2024", or "Oct 2024" or "2024" when only that much was logged. */
+export const formatWatchedDate = (date: string): string => spokenDay(date);
 
 export interface LastViewing {
   watchedOn: string | null;

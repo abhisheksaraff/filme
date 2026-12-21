@@ -199,7 +199,8 @@ function TitleView() {
         {detail && (
           <>
             <InfoCards cards={[
-              { label: "Details", value: [detail.releaseDate?.slice(0, 4), detail.runtime ? `${detail.runtime} min` : null, detail.category].filter(Boolean).join(" · ") },
+              // The year is in the line under the name.
+              { label: "Details", value: [detail.runtime ? `${detail.runtime} min` : null, detail.category].filter(Boolean).join(" · ") },
               { label: "Genres", value: credits?.genres.join(", ") },
               // A show counts the times you finished the whole series, not every episode you logged.
               { label: "Watched", value: timesText(isShow ? (sp.passes?.show.passes.length ?? 0) : detail.viewings.length) },

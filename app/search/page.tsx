@@ -44,6 +44,7 @@ import DateField from "@/components/ui/DateField";
 import ClearX from "@/components/ui/ClearX";
 import PickSelect from "@/components/ui/PickSelect";
 import { FORMAT_ADDONS, PRIMARY_FORMATS } from "@/lib/domain/formats";
+import { spokenDay } from "@/lib/domain/dates";
 
 const DEBOUNCE_MS = 350;
 /** Merges lists by taking one from each in turn. */
@@ -800,8 +801,8 @@ function SearchView() {
     ...(filter.minRating !== null ? [{ key: "min", label: `★ ${formatScore(filter.minRating)}+`, remove: () => set({ minRating: null }) }] : []),
     ...(filter.maxRating !== null ? [{ key: "max", label: `★ up to ${formatScore(filter.maxRating)}`, remove: () => set({ maxRating: null }) }] : []),
     ...(filter.releaseFrom !== null || filter.releaseTo !== null ? [{ key: "released", label: filter.releaseFrom === filter.releaseTo ? `${filter.releaseFrom}` : `${filter.releaseFrom ?? "…"}–${filter.releaseTo ?? "…"}`, remove: () => set({ releaseFrom: null, releaseTo: null }) }] : []),
-    ...(filter.dateFrom ? [{ key: "from", label: `from ${filter.dateFrom}`, remove: () => set({ dateFrom: null }) }] : []),
-    ...(filter.dateTo ? [{ key: "to", label: `to ${filter.dateTo}`, remove: () => set({ dateTo: null }) }] : []),
+    ...(filter.dateFrom ? [{ key: "from", label: `from ${spokenDay(filter.dateFrom)}`, remove: () => set({ dateFrom: null }) }] : []),
+    ...(filter.dateTo ? [{ key: "to", label: `to ${spokenDay(filter.dateTo)}`, remove: () => set({ dateTo: null }) }] : []),
     ...(filter.rewatchesOnly ? [{ key: "rewatch", label: "rewatches", remove: () => set({ rewatchesOnly: false }) }] : []),
   ];
   const drop = (patch: Partial<AskPlan>) => setPlan({ ...plan, ...patch });

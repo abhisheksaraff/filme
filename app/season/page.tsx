@@ -32,7 +32,7 @@ import WatchedCard from "@/components/WatchedCard";
 import { useShowData } from "@/hooks/useShowData";
 import { useShowPasses } from "@/hooks/useShowPasses";
 import { seenState, type StackNode } from "@/lib/domain/passes";
-import { localDay, airedLine } from "@/lib/domain/dates";
+import { localDay, airedLine, spokenDay } from "@/lib/domain/dates";
 
 const today = () => localDay();
 const NO_VIEWINGS: ViewingSummary[] = [];
@@ -204,7 +204,7 @@ function SeasonView() {
         subtitle={detail ? (
           <>
             {/* The show's name opens the show; the season's own title does not. */}
-            <Link href={id ? `/title/?id=${id}` : `/preview/?kind=tv&id=${tmdbParam}`} className="font-medium text-[var(--foreground)]">{detail.title}</Link>
+            <Link href={id ? `/title/?id=${id}` : `/preview/?kind=tv&id=${tmdbParam}`} className="font-medium text-neutral-600 dark:text-neutral-300">{detail.title}</Link>
             {/* When it ran; the year and episode count are in the Details card below. */}
             {[season ? airedLine(season.episodes.map((ep) => ep.airDate)) : null].filter(Boolean).map((part) => ` · ${part}`).join("")}
           </>
@@ -218,7 +218,8 @@ function SeasonView() {
         {detail && season && (
           <>
             <InfoCards cards={[
-              { label: "Details", value: [season.airDate?.slice(0, 4), `${season.episodes.length} episodes`].filter(Boolean).join(" · ") },
+              // The year is in the line under the name.
+              { label: "Details", value: `${season.episodes.length} episodes` },
               { label: "Genres", value: genres.join(", ") },
               { label: "Watched", value: timesText(mine?.passes.length ?? 0) },
             ]} />
@@ -270,7 +271,7 @@ function SeasonView() {
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col text-sm">
                       <span className="truncate font-medium">{e.episode}. {e.name ?? `Episode ${e.episode}`}</span>
-                      <span className="text-neutral-500">{unaired ? `Airs ${e.airDate}` : [e.runtime ? `${e.runtime} min` : null, e.airDate].filter(Boolean).join(" · ")}</span>
+                      <span className="text-neutral-500">{unaired ? `Airs ${e.airDate ? spokenDay(e.airDate) : ""}` : [e.runtime ? `${e.runtime} min` : null, e.airDate ? spokenDay(e.airDate) : null].filter(Boolean).join(" · ")}</span>
                     </span>
                   </>
                 );

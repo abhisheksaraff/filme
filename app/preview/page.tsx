@@ -154,7 +154,8 @@ function PreviewView() {
         {details && (
           <div className="rise flex flex-col gap-5">
             <InfoCards cards={[
-              { label: "Details", value: [details.releaseYear, details.runtime ? `${details.runtime} min` : null, details.category].filter(Boolean).join(" · ") },
+              // The year is in the line under the name.
+              { label: "Details", value: [details.runtime ? `${details.runtime} min` : null, details.category].filter(Boolean).join(" · ") },
               { label: "Genres", value: details.genres.join(", ") },
             ]} />
 

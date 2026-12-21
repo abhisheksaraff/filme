@@ -278,7 +278,12 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
             // No venue: a map of the CN Tower with a "none" pin. It goes nowhere; a tap rolls the card out like the rest of it.
             <SmallMap point={CN_TOWER} icon="none" label={`Unfold ${entry.title}`} onTap={toggle} />
           )}
-          {at && <Link href={`/map/?venue=${entry.venueId}`} className={`relative z-10 mb-1 line-clamp-2 px-2 text-sm font-normal leading-tight text-neutral-500 ${trophy ? "gold-text" : ""}`}>{entry.venue}</Link>}
+          {/* Always two lines of room for the venue's name (2 × 1.25em), filled or not, so every card's title starts at the same place. */}
+          {at ? (
+            <Link href={`/map/?venue=${entry.venueId}`} className={`relative z-10 mb-1 line-clamp-2 h-[2.5em] px-2 text-sm font-normal leading-tight text-neutral-500 ${trophy ? "gold-text" : ""}`}>{entry.venue}</Link>
+          ) : (
+            <span aria-hidden className="mb-1 block h-[2.5em] text-sm leading-tight" />
+          )}
         </div>
         <div className="flex w-1/2 flex-col gap-1">
           {showTitle ? <Link href={posterHref ?? titleHref} aria-label={`Open ${entry.title}`} className="relative z-10 block">{posterEl}</Link> : posterEl}

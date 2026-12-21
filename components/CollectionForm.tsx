@@ -26,6 +26,7 @@ import { clearHomeCache } from "@/lib/home/rows";
 import { deleteMyCollection, readCollectionLink, saveMyCollection, UNABLE, type ReadCollection } from "@/lib/myCollections";
 import type { MyCollectionItem, MyCollectionSource } from "@/lib/ports/myCollections";
 import { services } from "@/lib/services";
+import { localDay, spokenDay } from "@/lib/domain/dates";
 
 const SEARCH_DELAY_MS = 450;
 const CHIP = "rounded-full px-4 py-2 text-sm";
@@ -286,7 +287,7 @@ export default function CollectionForm({ collectionId, onLeave, onDone, onCancel
         {linkProblem && <p className="px-1 text-sm text-red-600 dark:text-red-400">{linkProblem}</p>}
         {link && (
           <div className="flex items-center justify-between gap-2 pl-5 pr-1">
-            <span className="text-[11px] text-neutral-400 dark:text-neutral-500">{refreshedAt ? `Last updated ${new Date(refreshedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}` : "Not read yet"}</span>
+            <span className="text-[11px] text-neutral-400 dark:text-neutral-500">{refreshedAt ? `Last updated ${spokenDay(localDay(new Date(refreshedAt)))}` : "Not read yet"}</span>
             <RoundButton icon="refresh" label="Check the link for new titles now" size="sm" disabled={busy !== null} onClick={() => void importLink(link)} />
           </div>
         )}

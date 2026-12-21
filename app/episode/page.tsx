@@ -161,9 +161,9 @@ function EpisodeView() {
         title={episode?.name ?? `Episode ${e}`}
         subtitle={detail ? (
           <>
-            <Link href={id ? `/title/?id=${id}` : `/preview/?kind=tv&id=${tmdbParam}`} className="font-medium text-[var(--foreground)]">{detail.title}</Link>
+            <Link href={id ? `/title/?id=${id}` : `/preview/?kind=tv&id=${tmdbParam}`} className="font-medium text-neutral-600 dark:text-neutral-300">{detail.title}</Link>
             {" · "}
-            <Link href={`/season/?${showQuery}&n=${s}`} className="font-medium text-[var(--foreground)]">Season {s}</Link>
+            <Link href={`/season/?${showQuery}&n=${s}`} className="font-medium text-neutral-600 dark:text-neutral-300">Season {s}</Link>
             {` Episode ${e}`}
             {/* When it first aired; its length is in the Details card below. */}
             {[dateLine(episode?.airDate, "First aired", "Airs")].filter(Boolean).map((part) => ` · ${part}`).join("")}

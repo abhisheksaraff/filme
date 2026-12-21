@@ -32,7 +32,7 @@ import WhenPopup from "@/components/WhenPopup";
 import { toast } from "@/components/Toast";
 import { logCollectionNow } from "@/lib/logCollection";
 import { formatMoney, formatRuntime, loadCollectionInfo, type CollectionInfo, type CollectionPerson } from "@/lib/collectionInfo";
-import { localDay } from "@/lib/domain/dates";
+import { localDay, spokenDay } from "@/lib/domain/dates";
 
 const today = () => localDay();
 
@@ -226,7 +226,7 @@ function CollectionView() {
                           {seen && <StatusBadge kind="watched" maxSize={28} className="absolute right-[4%] top-[3%]" />}
                         </span>
                         <span className="font-serif text-sm leading-tight">{p.title}</span>
-                        <span className="text-xs text-neutral-500">{isOut(p) ? [p.releaseDate?.slice(0, 4), p.kind === "TV Show" ? "TV Show" : null].filter(Boolean).join(" · ") : p.releaseDate ? `Out ${p.releaseDate}` : "Not out yet"}</span>
+                        <span className="text-xs text-neutral-500">{isOut(p) ? [p.releaseDate?.slice(0, 4), p.kind === "TV Show" ? "TV Show" : null].filter(Boolean).join(" · ") : p.releaseDate ? `Out ${spokenDay(p.releaseDate)}` : "Not out yet"}</span>
                       </Link>
                     </li>
                   );

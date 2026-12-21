@@ -6,6 +6,7 @@
 import type { ReactNode } from "react";
 import { seatLabel } from "@/components/entryDraft";
 import type { SeatDetail } from "@/lib/domain/sessions";
+import { spokenDay } from "@/lib/domain/dates";
 
 /** Seats shown while a card is folded. */
 export const FOLDED_SEATS = 3;
@@ -64,7 +65,7 @@ export default function ViewingDetails({ view, auditorium, seats, totalTickets, 
           {trailing}
         </span>
       )}
-      {(watchedOn || watchedAt) && <span className="pt-0.5 text-[10px] text-neutral-500">{[watchedOn, watchedAt].filter(Boolean).join(" · ")}</span>}
+      {(watchedOn || watchedAt) && <span className="pt-0.5 text-[10px] text-neutral-500">{[watchedOn ? spokenDay(watchedOn) : null, watchedAt].filter(Boolean).join(" · ")}</span>}
     </div>
   );
 }

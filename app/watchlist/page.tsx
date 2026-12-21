@@ -25,6 +25,7 @@ import { findStack } from "@/lib/showPasses";
 import type { StackNode } from "@/lib/domain/passes";
 import type { Completion, StackEdit } from "@/lib/ports/passes";
 import type { CollectionViewing } from "@/lib/ports/log";
+import { localDay, spokenDay } from "@/lib/domain/dates";
 
 /** A stored completion card with what its first paint needs. */
 interface WatchedStack {
@@ -191,7 +192,7 @@ export default function WatchlistPage() {
               <ul className="flex flex-col gap-2">
                 {deleted.map((entry) => (
                   <li key={entry.id} className="flex items-center justify-between gap-2 text-sm">
-                    <span>{entry.title} · deleted {entry.deletedAt.slice(0, 10)}</span>
+                    <span>{entry.title} · deleted {spokenDay(localDay(new Date(entry.deletedAt)))}</span>
                     <span className="flex gap-2">
                       <RoundButton icon="undo" label="Restore" size="sm" onClick={() => setAsking({ id: entry.id, title: entry.title, action: "restore" })} />
                       <RoundButton icon="trash" label="Delete now" size="sm" tone="danger" onClick={() => setAsking({ id: entry.id, title: entry.title, action: "remove" })} />
