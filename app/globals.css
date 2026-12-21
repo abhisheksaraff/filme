@@ -246,16 +246,29 @@ select {
   text-overflow: ellipsis;
 }
 
-/* Rows in lists and menus are rounded; PressFeedback turns them (and every button) dark grey for a moment when pressed. */
+/* Rows in lists and menus are rounded; PressFeedback gives them (and everything else you can tap) a pressed shade. */
 .press {
   border-radius: 1rem;
 }
-.is-pressed {
-  background-color: #3f3f46 !important;
-  color: #fff !important;
-}
+/* Plain text and icons fade while pressed; pictures dim softly. Filled buttons and rows get a shade set by PressFeedback. */
 .is-pressed-soft {
   opacity: 0.5;
+}
+.is-pressed-dim {
+  filter: brightness(0.85);
+}
+
+/* The hand pointer on everything you can press, the plain arrow on anything switched off. In the base layer, so a page's
+   own cursor (the grab hand on drag handles, the arrow on tap-to-close backgrounds) still wins. */
+@layer base {
+  button, [role="button"], [role="radio"], [role="tab"], [role="switch"], [role="option"], summary, select,
+  label:has(input[type="checkbox"]), label:has(input[type="radio"]),
+  input[type="checkbox"], input[type="radio"], input[type="file"], input[type="range"] {
+    cursor: pointer;
+  }
+  button:disabled, select:disabled, input:disabled, [aria-disabled="true"], label:has(input:disabled) {
+    cursor: default;
+  }
 }
 
 /* The thin line between pop-up options: soft grey in the middle, fading to nothing at both ends. */
