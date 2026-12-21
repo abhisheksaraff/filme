@@ -58,7 +58,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       {showBack && (
         <>
           {/* Sits inside the same centred column as the pages, so it is in one place on phone and desktop. */}
-          <div className="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-30">
+          {/* On a phone from the Home Screen it sits 12px lower, clear of the blur under the clock, on every page alike. */}
+          <div className="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-30 homeapp:top-[calc(max(0.75rem,env(safe-area-inset-top))+12px)]">
             <div className="mx-auto w-full max-w-md md:max-w-3xl lg:max-w-5xl px-4">
               <RoundButton
                 icon="back"
@@ -73,7 +74,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               />
             </div>
           </div>
-          {!overCover && <div aria-hidden className="h-16 shrink-0" />}
+          {/* Room for the back button; 12px more on a phone from the Home Screen. It is part of the page, so it scrolls away. */}
+          {!overCover && <div aria-hidden className="h-16 shrink-0 homeapp:h-[calc(4rem+12px)]" />}
         </>
       )}
       {children}

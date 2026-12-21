@@ -112,7 +112,7 @@ export default function HomePage() {
   if (!ready) return null;
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl wide:max-w-[min(94vw,88rem)] flex-col gap-5 px-5 pb-4 pt-6 wide:pt-4">
+    <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl wide:max-w-[min(94vw,88rem)] flex-col gap-5 px-5 pb-4 pt-6 wide:pt-4 homeapp:pt-[calc(1.5rem+12px)]">
       {/* Upright phone: logo and picture on one line, then the search. Big landscape screen: logo, search and picture all on one line. */}
       <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-5 wide:mx-auto wide:w-full wide:max-w-[62rem] wide:px-12 wide:grid-cols-[1fr_minmax(0,36rem)_1fr]">
         {/* Tapping the logo refreshes Home; a grey wash shows the tap, and a lighter one the pointer. */}

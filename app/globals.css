@@ -4,6 +4,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 /* A big landscape screen (tablet or computer): wide and tall enough that a phone, upright or sideways, never matches. */
 @custom-variant wide (@media (min-width: 900px) and (min-height: 600px) and (orientation: landscape));
+/* A phone running the app from its Home Screen, where iOS blurs whatever scrolls under the clock: pages start a little lower there. */
+@custom-variant homeapp (@media (display-mode: standalone) and (max-width: 767px));
 
 :root {
   --background: #ffffff;

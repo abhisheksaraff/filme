@@ -101,13 +101,14 @@ export default function HomeRowSection({ rowId, nonce, load, index, onNear, bloc
 
   return (
     <section ref={box} className="flex flex-col gap-2">
-      <h2 className="flex h-7 items-center gap-2 font-serif text-xl">
+      {/* One line high for most names; a long one takes two lines (then "…") and pushes the posters down instead of over them. */}
+      <h2 className="flex min-h-7 items-center gap-2 font-serif text-xl leading-tight">
         {shown?.icon && <ThemeIcon slug={shown.icon} size={22} />}
         {shown ? (
           // The name opens the row's page of everything; a grey wash shows the tap, and a lighter one the pointer.
-          <Link href={shown.seeAll ?? `/rows/?id=${encodeURIComponent(rowId)}`} className="-mx-2 flex items-center gap-1 rounded-lg px-2 py-0.5 transition-colors hover:bg-neutral-100 active:bg-neutral-200 dark:hover:bg-neutral-800 dark:active:bg-neutral-700">
-            <span>{shown.title}</span>
-            <Icon name="right" size={20} />
+          <Link href={shown.seeAll ?? `/rows/?id=${encodeURIComponent(rowId)}`} className="-mx-2 flex min-w-0 items-center gap-1 rounded-lg px-2 py-0.5 transition-colors hover:bg-neutral-100 active:bg-neutral-200 dark:hover:bg-neutral-800 dark:active:bg-neutral-700">
+            <span className="line-clamp-2">{shown.title}</span>
+            <span className="shrink-0"><Icon name="right" size={20} /></span>
           </Link>
         ) : label}
       </h2>
