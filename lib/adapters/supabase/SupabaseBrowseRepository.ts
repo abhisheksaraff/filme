@@ -5,6 +5,7 @@ import { fail, ok, type Result } from "@/lib/ports/result";
 import { getSupabase } from "./client";
 import { effectiveVenueType, normalizeVenueType } from "@/lib/domain/venueTypes";
 import { lastHomeVenue, literal } from "./venues";
+import { addressKey, sameAddress } from "@/lib/domain/venues";
 
 const one = <T>(value: unknown): T | null => ((Array.isArray(value) ? value[0] : value) as T | undefined) ?? null;
 
@@ -261,6 +262,22 @@ export const supabaseBrowseRepository: BrowseRepository = {
     const { data, error } = await db.from("venues").select("id, name, address, type").limit(200);
     if (error) return fail("Could not load your venues.");
     return rankVenues(db, data as VenueRow[]);
+  },
+
+  async venueAt(address) {
+    const key = addressKey(address);
+    if (!key) return ok(null);
+    // Narrowed by the street number first, then compared properly here.
+    const number = key.split(" ").find((w) => /^\d/.test(w));
+    let q = getSupabase().from("venues").select("id, name, address, type").not("address", "is", null).limit(500);
+    if (number) q = q.ilike("address", `%${literal(number)}%`);
+    const { data, error } = await q;
+    if (error) return fail("Could not look up your places.");
+    const here = ((data ?? []) as VenueRow[]).filter((v) => sameAddress(v.address, address));
+    if (here.length === 0) return ok(null);
+    // Several of yours at one address (two friends in one building): the one used most recently.
+    const ranked = await rankVenues(getSupabase(), here);
+    return ranked.ok ? ok(ranked.value[0] ?? null) : ranked;
   },
 
   async lastHome() {

@@ -39,6 +39,7 @@ import type { CatalogDetails, CatalogHit } from "@/lib/ports/catalog";
 import { savePeople, syncCredits } from "@/lib/credits";
 import { services } from "@/lib/services";
 import { forgetEntry, recallEntry, rememberEntry } from "@/lib/entryMemory";
+import { normalizeVenueType } from "@/lib/domain/venueTypes";
 
 const SEARCH_DELAY_MS = 500;
 /** The page's title follows the type chosen. */
@@ -206,7 +207,19 @@ function ScanView() {
         return;
       }
       // The ticket's details replace the form's; people added by hand, the rating and the notes are kept.
-      setDraft((current) => ({ ...draftFromExtraction(result.value), people: rescan ? withoutMatchPeople(current.people) : current.people, rating: current.rating, notes: current.notes }));
+      const read = draftFromExtraction(result.value);
+      setDraft((current) => ({ ...read, people: rescan ? withoutMatchPeople(current.people) : current.people, rating: current.rating, notes: current.notes }));
+      // A ticket for a place you have saved under your own label (the theatre at your friend's address) uses your label.
+      if (read.address.trim()) {
+        const own = await services.browse.venueAt(read.address);
+        if (round !== scanRound.current) return;
+        if (own.ok && own.value) {
+          const mine = own.value;
+          setDraft((current) => (current.address === read.address
+            ? { ...current, location: mine.name, address: mine.address ?? current.address, venueType: normalizeVenueType(mine.lastType ?? mine.type) }
+            : current));
+        }
+      }
       if (rescan) {
         setMatch(null);
         setTmdbPictures(null);
