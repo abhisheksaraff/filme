@@ -72,20 +72,53 @@ function rememberMusic(term: string): void {
   }
 }
 
-/** What the AI is told about a story: its own headlines, the festival and the season. */
-export function storyThemeInput(slides: Slide[], mood: Mood, label: string): Omit<StoryThemeInput, "recentMusic"> {
+/** The most common values first, each once. */
+function mostCommon(values: (string | null | undefined)[], max: number): string[] {
+  const counts = new Map<string, number>();
+  for (const v of values) if (v && v.trim()) counts.set(v.trim(), (counts.get(v.trim()) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([v]) => v).slice(0, max);
+}
+
+/** What the AI is told about a story, from the viewings in it: the titles, their genres, decades and languages, the places and formats, the festival and the season. */
+export function storyThemeInput(rows: StatRow[], slides: Slide[], mood: Mood, label: string): Omit<StoryThemeInput, "recentMusic"> {
+  const ids = new Set(slides.flatMap((s) => s.sessionIds ?? []));
+  const these = rows.filter((row) => ids.has(row.id));
   return {
     label,
-    titles: slides.filter((s) => s.heading !== "Checks").map((s) => `${s.heading}: ${s.big}`).slice(0, 25),
-    places: [],
+    titles: mostCommon(these.map((row) => row.title), 25),
+    genres: mostCommon(these.flatMap((row) => row.genres), 8),
+    decades: mostCommon(these.map((row) => (row.releaseYear ? `${Math.floor(row.releaseYear / 10) * 10}s` : null)), 8),
+    languages: mostCommon(these.map((row) => row.language), 6),
+    places: mostCommon(these.map((row) => row.venue), 8),
+    formats: mostCommon(these.flatMap((row) => [row.format, ...row.addons]), 6),
     festival: mood.holiday?.name ?? null,
     season: mood.season,
   };
 }
 
+/** Tried last for music, when nothing more fitting is found: broad searches that almost always find something. */
+const FALLBACK_MUSIC = ["calm instrumental", "soft piano"];
+
+/** A music search of at most four words; the AI is asked for that, and anything longer is cut. */
+const shortMusic = (term: string) => term.trim().split(/\s+/).slice(0, 4).join(" ");
+
+/** The AI's words and the season's taken in turn, so the few searches always include some of each. */
+function interleave(a: string[], b: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (a[i]) out.push(a[i]);
+    if (b[i]) out.push(b[i]);
+  }
+  return [...new Set(out)];
+}
+
+/** A search the library can match: an over-long phrase is cut to its first two words. */
+const shortSearch = (term: string) => term.trim().split(/\s+/).slice(0, 2).join(" ");
+
 /** The story's theme: the saved one when there is one, otherwise asked of the AI (and saved). */
 export async function loadStoryTheme(storyKey: string, input: Omit<StoryThemeInput, "recentMusic">): Promise<Result<StoryTheme>> {
-  const kept = readStored<StoryTheme>(`story-theme:${storyKey}`, THEME_KEEP_MS);
+  // "story-theme2": replies saved before the AI was asked for short words are not used again.
+  const kept = readStored<StoryTheme>(`story-theme2:${storyKey}`, THEME_KEEP_MS);
   if (kept) {
     console.info("[story ai]", `${storyKey}: using the theme saved before (kept 90 days; refresh the story to ask again)`, kept);
     return { ok: true, value: kept };
@@ -102,7 +135,7 @@ export async function loadStoryTheme(storyKey: string, input: Omit<StoryThemeInp
     return res;
   }
   console.info("[story ai]", `${storyKey}: the AI answered`, res.value);
-  writeStored(`story-theme:${storyKey}`, res.value);
+  writeStored(`story-theme2:${storyKey}`, res.value);
   rememberMusic(res.value.music);
   return res;
 }
@@ -116,7 +149,11 @@ async function findStickers(queries: string[], festival: boolean): Promise<Media
   for (const query of queries.slice(0, MAX_SEARCHES)) {
     if (found.length >= WANT_STICKERS) break;
     const skip = rejected();
-    const pool = (await services.media.pictures(query)).slice(0, POOL).filter((c) => !skip.has(c.url) && (festival || !otherScript(c.credit.title)));
+    const results = (await services.media.pictures(query)).slice(0, POOL);
+    const unusable = results.filter((c) => skip.has(c.url)).length;
+    const script = results.filter((c) => !skip.has(c.url) && !festival && otherScript(c.credit.title)).length;
+    const pool = results.filter((c) => !skip.has(c.url) && (festival || !otherScript(c.credit.title)));
+    if (unusable + script > 0) console.info("[story pictures]", `"${query}": left out ${unusable} already found unusable and ${script} labelled in another script`);
     const candidates = shuffled(pool).slice(0, 5);
     const clean = await Promise.all(candidates.map(async (c) => ((await isCutout(c.url)) ? c : null)));
     reject(candidates.filter((_, i) => clean[i] === null).map((c) => c.url));
@@ -128,8 +165,8 @@ async function findStickers(queries: string[], festival: boolean): Promise<Media
 }
 
 async function findTracks(queries: string[]): Promise<MediaTrack[]> {
-  console.info("[story music]", "searching for:", queries.slice(0, 2));
-  for (const query of queries.slice(0, 2)) {
+  console.info("[story music]", "searching for:", queries.slice(0, 4));
+  for (const query of queries.slice(0, 4)) {
     const tracks = await services.media.music(query);
     if (tracks.length > 0) {
       console.info("[story music]", `using ${Math.min(4, tracks.length)} tracks from "${query}"`);
@@ -142,8 +179,8 @@ async function findTracks(queries: string[]): Promise<MediaTrack[]> {
 
 /** The story's sticker pictures and music: the saved ones, or searched for using the AI's picks. */
 export async function loadStoryMedia(storyKey: string, mood: Mood, theme: StoryTheme): Promise<StoryMediaFound> {
-  const kept = readStored<StoryMediaFound>(`story-media:${storyKey}`, MEDIA_KEEP_MS);
-  const musicSearches = [theme.music, ...mood.music];
+  const kept = readStored<StoryMediaFound>(`story-media2:${storyKey}`, MEDIA_KEEP_MS);
+  const musicSearches = [shortMusic(theme.music), ...mood.music, ...FALLBACK_MUSIC];
   if (kept && kept.tracks.length > 0) {
     console.info("[story music]", `${storyKey}: using what was saved before, ${kept.tracks.length} tracks`);
     return kept;
@@ -153,14 +190,14 @@ export async function loadStoryMedia(storyKey: string, mood: Mood, theme: StoryT
     console.info("[story music]", `${storyKey}: stickers saved before, no music then; looking again`);
     const tracks = await findTracks(musicSearches);
     const found = { stickers: kept.stickers, tracks };
-    if (tracks.length > 0) writeStored(`story-media:${storyKey}`, found);
+    if (tracks.length > 0) writeStored(`story-media2:${storyKey}`, found);
     return found;
   }
-  const [stickers, tracks] = await Promise.all([findStickers([...theme.pictures, ...mood.stickers], mood.holiday !== null), findTracks(musicSearches)]);
+  const [stickers, tracks] = await Promise.all([findStickers(interleave(theme.pictures.map(shortSearch), mood.stickers), mood.holiday !== null), findTracks(musicSearches)]);
   const found = { stickers, tracks };
   console.info("[story pictures]", `${storyKey}: ${stickers.length} stickers found`);
   // Nothing found is not remembered, so a slow moment does not leave the story bare for a month; missing music is looked for again next time.
-  if ((stickers.length > 0 || tracks.length > 0)) writeStored(`story-media:${storyKey}`, found);
+  if ((stickers.length > 0 || tracks.length > 0)) writeStored(`story-media2:${storyKey}`, found);
   return found;
 }
 
@@ -196,7 +233,7 @@ export async function prepareStories(rows: StatRow[], stories: { kind: StoryKind
       const slides = buildStory(rows, kind, period);
       if (slides.length === 0) continue;
       const mood = moodFor(kind, period, readCachedMoving());
-      const theme = await loadStoryTheme(storyKey, storyThemeInput(slides, mood, storyTitle(kind, period)));
+      const theme = await loadStoryTheme(storyKey, storyThemeInput(rows, slides, mood, storyTitle(kind, period)));
       if (!theme.ok) {
         prepared.delete(storyKey);
         continue;
@@ -205,7 +242,7 @@ export async function prepareStories(rows: StatRow[], stories: { kind: StoryKind
       await warmPictures(media.stickers.map((s) => s.url));
       // The track that could be saved goes first, so opening the story plays from the phone's own copy.
       const tracks = await saveFirstTrack(media.tracks);
-      if (tracks.length > 0 && tracks[0].url !== media.tracks[0]?.url) writeStored(`story-media:${storyKey}`, { ...media, tracks });
+      if (tracks.length > 0 && tracks[0].url !== media.tracks[0]?.url) writeStored(`story-media2:${storyKey}`, { ...media, tracks });
     } catch {
       prepared.delete(storyKey);
     }

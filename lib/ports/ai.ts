@@ -19,6 +19,11 @@ export interface StoryThemeInput {
   places: string[];
   festival: string | null;
   season: string;
+  /** From the viewings in the story: the most common genres, the decades the titles came out, their original languages, and formats such as IMAX. */
+  genres: string[];
+  decades: string[];
+  languages: string[];
+  formats: string[];
   /** Music searches used for the last few stories, so the next one is different. */
   recentMusic: string[];
 }

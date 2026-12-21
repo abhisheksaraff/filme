@@ -47,10 +47,9 @@ serve(async (req) => {
   if (!id || !secret) return { notSetUp: true };
   await enforceLimit(userId, "media", DAILY_LIMIT);
 
-  const params = new URLSearchParams({ q, page_size: "12", mature: "false" });
+  const params = new URLSearchParams({ q, page_size: "20", mature: "false" });
   if (kind === "images") {
     params.set("extension", "png");
-    params.set("size", "small,medium");
   } else params.set("category", "music");
 
   const res = await fetch(`${BASE}/${kind}/?${params}`, {

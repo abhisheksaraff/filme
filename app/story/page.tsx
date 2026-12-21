@@ -27,6 +27,7 @@ import { loadStatRows } from "@/lib/home/rows";
 import { clearStored } from "@/lib/persistentCache";
 import { homeSnapshot } from "@/lib/home/session";
 import { services } from "@/lib/services";
+import type { StatRow } from "@/lib/domain/stats";
 
 /** How long a slide stays before the next one. */
 const SLIDE_MS = 6000;
@@ -48,7 +49,11 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, x: number, y: number,
     } else line = test;
   }
   ctx.fillText(line, x, top);
+  return top;
 }
+
+/** Long answers (a long film title) step down a size, so they stay within three lines. */
+const bigSize = (text: string) => (text.length > 28 ? "text-3xl" : "text-4xl");
 
 function StoryView() {
   const ready = useRequireSession();
@@ -59,6 +64,8 @@ function StoryView() {
   const valid = isKind(kind) && validPeriod(kind, period);
 
   const [slides, setSlides] = useState<Slide[] | null>(null);
+  // Your viewings, for telling the AI what the story is about.
+  const [rows, setRows] = useState<StatRow[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
@@ -81,8 +88,8 @@ function StoryView() {
   // What the AI is told: the story's own headlines, once they are known. The searches wait for its answer.
   const themeInput = useMemo(
     () =>
-      slides && mood ? storyThemeInput(slides, mood, isKind(kind) ? storyTitle(kind, period) : "") : null,
-    [slides, mood, kind, period],
+      slides && mood ? storyThemeInput(rows, slides, mood, isKind(kind) ? storyTitle(kind, period) : "") : null,
+    [rows, slides, mood, kind, period],
   );
   const themeState = useStoryTheme(storyKey, themeInput);
   const media = useStoryMedia(storyKey, mood, themeState.theme);
@@ -99,6 +106,7 @@ function StoryView() {
     loadStatRows().then((res) => {
       if (cancelled) return;
       if (!res.ok) return setProblem(res.error);
+      setRows(res.value);
       if (isKind(kind)) setSlides(buildStory(res.value, kind, period));
     });
     return () => {
@@ -229,9 +237,10 @@ function StoryView() {
         // Left out of the picture.
       }
     }
+    // The same order as on screen: the label, the picture, the answer, its detail, then the fact.
     ctx.fillStyle = "#ffffff99";
     ctx.textAlign = "center";
-    ctx.font = "44px sans-serif";
+    ctx.font = "600 36px sans-serif";
     ctx.fillText(slide.heading.toUpperCase(), 540, 260);
     let textTop = 900;
     if (poster) {
@@ -249,12 +258,18 @@ function StoryView() {
       }
     }
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 84px serif";
-    wrap(ctx, slide.big, 540, textTop, 900, 100);
+    ctx.font = `bold ${slide.big.length > 28 ? 72 : 84}px serif`;
+    let below = wrap(ctx, slide.big, 540, textTop, 900, slide.big.length > 28 ? 86 : 100) + 90;
     if (slide.caption) {
-      ctx.fillStyle = "#ffffffb3";
-      ctx.font = "44px sans-serif";
-      ctx.fillText(slide.caption, 540, textTop + 260);
+      ctx.fillStyle = "#ffffffe6";
+      ctx.font = "500 48px sans-serif";
+      ctx.fillText(slide.caption, 540, below);
+      below += 100;
+    }
+    if (slide.fact) {
+      ctx.fillStyle = "#ffffff99";
+      ctx.font = "38px sans-serif";
+      wrap(ctx, slide.fact, 540, below + 20, 860, 52);
     }
     ctx.fillStyle = "#ffffff66";
     ctx.font = "36px sans-serif";
@@ -395,17 +410,21 @@ function StoryView() {
 
         {slide && (
           <>
-            <p className="text-sm uppercase tracking-widest text-white/60">{slide.heading}</p>
+            {/* What the slide is about: small, spaced out and soft, so the answer below leads. */}
+            <p className="text-xs font-medium uppercase tracking-[0.2em] text-white/60">{slide.heading}</p>
             {slide.design ? (
               <StoryDesign design={slide.design} animate={animate} memories={memories} />
             ) : poster && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={poster} alt="" className="w-40 rounded-xl shadow-lg" />
             )}
-            <p className="font-serif text-4xl leading-tight tracking-tight">{slide.big}</p>
-            {slide.caption && <p className="text-white/70">{slide.caption}</p>}
-            {/* A plain fact from your own log, not an AI caption. */}
-            {slide.fact && <p className="text-base text-white/80">{slide.fact}</p>}
+            {/* The answer and its detail read as one: big serif, then a bright line straight under it. */}
+            <div className="flex flex-col items-center gap-1.5">
+              <p className={`line-clamp-3 font-serif leading-tight tracking-tight text-white ${bigSize(slide.big)}`}>{slide.big}</p>
+              {slide.caption && <p className="text-lg font-medium text-white/90">{slide.caption}</p>}
+            </div>
+            {/* A plain fact from your own log: smaller and softer, a little apart, like a footnote. */}
+            {slide.fact && <p className="mt-2 max-w-xs text-sm text-white/60">{slide.fact}</p>}
             {last && credits.length > 0 && (
               <ul className="absolute inset-x-6 bottom-6 flex flex-col gap-0.5 text-[11px] leading-snug text-white/50">
                 {credits.slice(0, 5).map((c) => <li key={c} className="truncate">{c}</li>)}

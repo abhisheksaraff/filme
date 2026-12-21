@@ -154,7 +154,7 @@ function validateStory(data: unknown): unknown {
   const list = (v: unknown, max: number, len: number) =>
     (Array.isArray(v) ? v : []).map((x) => plain(x, len)).filter(Boolean).slice(0, max);
   const lines = list(raw.lines, 3, 70);
-  const pictures = list(raw.pictures, 8, 40);
+  const pictures = list(raw.pictures, 8, 30);
   const music = plain(raw.music, 50);
   if (lines.length === 0 || pictures.length === 0 || !music) throw new ModelError("story reply was incomplete");
   return { lines, pictures, music };
@@ -266,13 +266,17 @@ serve(async (req) => {
   } else if (task === "story") {
     const titles = stringList(body.titles, "titles", 25);
     const places = stringList(body.places, "places", 12);
+    const genres = stringList(body.genres, "genres", 8);
+    const decades = stringList(body.decades, "decades", 8);
+    const languages = stringList(body.languages, "languages", 6);
+    const formats = stringList(body.formats, "formats", 6);
     const recentMusic = stringList(body.recentMusic, "recentMusic", 3);
     const label = typeof body.label === "string" ? body.label.slice(0, 60) : "";
     const festival = typeof body.festival === "string" ? body.festival.slice(0, 60) : "none";
     const season = typeof body.season === "string" ? body.season.slice(0, 20) : "";
     request = {
       system: STORY_SYSTEM,
-      user: `Current date: ${today}\nStory: ${label}\nTitles: ${titles.join("; ") || "none"}\nPlaces: ${places.join("; ") || "none"}\nFestival: ${festival}\nSeason: ${season}\nRecent music (do not repeat): ${recentMusic.join("; ") || "none"}`,
+      user: `Current date: ${today}\nStory: ${label}\nTitles watched: ${titles.join("; ") || "none"}\nGenres: ${genres.join("; ") || "none"}\nDecades released: ${decades.join("; ") || "none"}\nOriginal languages: ${languages.join("; ") || "none"}\nPlaces watched: ${places.join("; ") || "none"}\nFormats: ${formats.join("; ") || "none"}\nFestival: ${festival}\nSeason: ${season}\nRecent music (do not repeat): ${recentMusic.join("; ") || "none"}`,
       geminiSchema: STORY_SCHEMA,
       jsonShape: STORY_SHAPE,
     };

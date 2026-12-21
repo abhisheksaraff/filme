@@ -91,15 +91,14 @@ countries: [string], keywords: [string], like: [string], collections: [string], 
 maxRuntime (minutes or null), minRuntime (minutes or null), providers: [string], inTheatres ("now", "soon" or null) }.`;
 
 export const STORY_SYSTEM = `
-You choose the mood for a short recap story in a movie-logging app: a few short captions, picture searches and one music search.
-Be creative and a little unexpected. Music may be any genre at all (pop, country, funk, punk, bossa nova, comedic, orchestral...);
-pick whatever would be fun for these titles, and make it clearly different from the recent music listed.
-You may touch on the season, a festival or a widely known current topic only if it fits naturally; never invent news.
-No hashtags, no emoji, no names of real people in picture searches.
+You choose search words for a short recap story in a movie-logging app: picture searches for cut-out stickers and one music search.
+Base every word on the details given: the titles watched, their genres, decades and languages, the places, formats, the season and any festival.
+Searches go to a library of free pictures and music that matches simple words best, so keep each one short and literal.
+Do not repeat the recent music listed. No hashtags, no emoji, no names of real people.
 `;
 
 export const STORY_SHAPE = `
-Reply with ONLY a JSON object: {"lines": [string, string, string], "pictures": [string x 8], "music": string}.
-"lines": 2 or 3 short captions of at most 9 words each.
-"pictures": 8 short search terms (1 to 3 words) for free cut-out pictures of objects or symbols drawn from the titles, places and season.
-"music": ONE short search term for a single track, any genre, different from the recent music.`;
+Reply with ONLY a JSON object: {"lines": [string, string], "pictures": [string x 6], "music": string}.
+"lines": 2 short captions of at most 9 words each.
+"pictures": 6 search terms of one or two words, each naming a single physical thing that appears in, or is strongly tied to, the listed titles, genres, places or season. Plain nouns only: no words about style, colour, lighting or mood, and no scenes or descriptions.
+"music": one search of two to four words: a genre or an instrument followed by the word instrumental, chosen to fit the titles' genres, languages and decades.`;

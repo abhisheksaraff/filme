@@ -52,7 +52,8 @@ let viaServer: boolean | null = null;
 async function search(path: "images" | "audio", query: string, extra: string): Promise<Row[]> {
   const key = `ov:${path}:${query}:${extra}`;
   const kept = readStored<Row[]>(key, KEEP_MS);
-  if (kept) {
+  // A search that found nothing is never reused: it is asked again, since the library or the limit may have changed.
+  if (kept && kept.length > 0) {
     logMusic(path, `search "${query}": cached, ${kept.length} results`);
     return kept;
   }
@@ -74,14 +75,14 @@ async function search(path: "images" | "audio", query: string, extra: string): P
       viaServer = true;
       const rows = (res.value.results ?? []).filter((r) => typeof r.url === "string" && r.url.startsWith("https://"));
       logMusic(path, `search "${query}": ${rows.length} results (via the server)`, rows.map((r) => ({ source: (r as Row & { source?: string }).source, seconds: Math.round((r.duration ?? 0) / 1000), url: r.url })));
-      writeStored(key, rows);
+      if (rows.length > 0) writeStored(key, rows);
       return rows;
     } else {
       logMusic(path, `search "${query}": the server search failed (${res.error}); trying from this device`);
     }
   }
   try {
-    const res = await fetch(`${BASE}/${path}/?q=${encodeURIComponent(query)}&page_size=12&mature=false&${extra}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const res = await fetch(`${BASE}/${path}/?q=${encodeURIComponent(query)}&page_size=20&mature=false&${extra}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) {
       logMusic(path, `search "${query}": Openverse answered ${res.status}${res.status === 429 ? " (too many searches; pausing for an hour)" : ""}`);
       if (res.status === 429) backOff();
@@ -90,7 +91,7 @@ async function search(path: "images" | "audio", query: string, extra: string): P
     const body = (await res.json()) as { results?: Row[] };
     const rows = (body.results ?? []).filter((r) => typeof r.url === "string" && r.url.startsWith("https://"));
     logMusic(path, `search "${query}": ${res.status}, ${rows.length} results`, rows.map((r) => ({ source: (r as Row & { source?: string }).source, seconds: Math.round((r.duration ?? 0) / 1000), url: r.url })));
-    writeStored(key, rows);
+    if (rows.length > 0) writeStored(key, rows);
     return rows;
   } catch (err) {
     logMusic(path, `search "${query}": failed`, err);
@@ -100,7 +101,7 @@ async function search(path: "images" | "audio", query: string, extra: string): P
 
 export const openverseSearch: MediaSearch = {
   async pictures(query): Promise<MediaPicture[]> {
-    const rows = await search("images", query, "extension=png&size=small,medium");
+    const rows = await search("images", query, "extension=png");
     return rows.map((r) => ({ url: r.url, credit: creditOf(r) }));
   },
 
