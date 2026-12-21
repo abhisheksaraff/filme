@@ -9,9 +9,9 @@ const BASE = "https://api.openverse.org/v1";
 const TIMEOUT_MS = 8_000;
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** Story music is being looked into: every step of finding it is written to the browser's console under "[story music]". */
+/** Every search for a story's music and stickers is written to the browser's console, under "[story music]" or "[story pictures]". */
 const logMusic = (path: string, ...parts: unknown[]) => {
-  if (path === "audio") console.info("[story music]", ...parts);
+  console.info(path === "audio" ? "[story music]" : "[story pictures]", ...parts);
 };
 
 interface Row {

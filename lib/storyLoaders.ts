@@ -87,15 +87,21 @@ export function storyThemeInput(slides: Slide[], mood: Mood, label: string): Omi
 export async function loadStoryTheme(storyKey: string, input: Omit<StoryThemeInput, "recentMusic">): Promise<Result<StoryTheme>> {
   const kept = readStored<StoryTheme>(`story-theme:${storyKey}`, THEME_KEEP_MS);
   if (kept) {
+    console.info("[story ai]", `${storyKey}: using the theme saved before (kept 90 days; refresh the story to ask again)`, kept);
     return { ok: true, value: kept };
   }
+  const asked = { ...input, recentMusic: recentMusic() };
+  // What the AI is sent and what it answers, for looking into a story's stickers and music.
+  console.info("[story ai]", `${storyKey}: asking the AI`, asked);
   const res = await Promise.race([
-    services.ai.storyTheme({ ...input, recentMusic: recentMusic() }),
+    services.ai.storyTheme(asked),
     new Promise<Result<never>>((resolve) => setTimeout(() => resolve(fail("The AI took too long to answer.")), GIVE_UP_MS)),
   ]);
   if (!res.ok) {
+    console.info("[story ai]", `${storyKey}: the AI did not answer: ${res.error}`);
     return res;
   }
+  console.info("[story ai]", `${storyKey}: the AI answered`, res.value);
   writeStored(`story-theme:${storyKey}`, res.value);
   rememberMusic(res.value.music);
   return res;
@@ -115,6 +121,7 @@ async function findStickers(queries: string[], festival: boolean): Promise<Media
     const clean = await Promise.all(candidates.map(async (c) => ((await isCutout(c.url)) ? c : null)));
     reject(candidates.filter((_, i) => clean[i] === null).map((c) => c.url));
     const good = clean.filter((c): c is MediaPicture => c !== null);
+    console.info("[story pictures]", `"${query}": ${pool.length} to choose from, ${candidates.length} checked, ${good.length} are cut-outs, keeping ${Math.min(2, good.length)}`, good.slice(0, 2).map((g) => g.url));
     found.push(...good.slice(0, 2));
   }
   return found;
@@ -151,6 +158,7 @@ export async function loadStoryMedia(storyKey: string, mood: Mood, theme: StoryT
   }
   const [stickers, tracks] = await Promise.all([findStickers([...theme.pictures, ...mood.stickers], mood.holiday !== null), findTracks(musicSearches)]);
   const found = { stickers, tracks };
+  console.info("[story pictures]", `${storyKey}: ${stickers.length} stickers found`);
   // Nothing found is not remembered, so a slow moment does not leave the story bare for a month; missing music is looked for again next time.
   if ((stickers.length > 0 || tracks.length > 0)) writeStored(`story-media:${storyKey}`, found);
   return found;
