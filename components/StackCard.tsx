@@ -139,7 +139,7 @@ export default function StackCard({ node, viewings, edits, show, completions = [
     <li className="md:col-span-full lg:col-span-full">
       <div className={`relative rounded-[2rem] p-3 pt-4 shadow-[0_2px_4px_rgba(0,0,0,0.08),0_16px_36px_-10px_rgba(0,0,0,0.4)] ${box}`}>
         <div className="flex items-start justify-between gap-3 px-2 pb-3">
-          <Link href={labelHref} className="line-clamp-2 min-w-0 pt-1 font-serif text-xl font-medium leading-tight no-underline">{label}</Link>
+          <Link href={labelHref} className="line-clamp-2 min-w-0 pt-1 font-serif text-xl font-medium leading-snug no-underline">{label}</Link>
           <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black text-white before:absolute before:-inset-2 before:content-['']">
             <Icon name="close" size={18} />
           </button>

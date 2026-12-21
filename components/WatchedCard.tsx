@@ -256,7 +256,7 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
         // Room is kept on the right for the buttons, so the name never sits under them and a tap here is only ever the name.
         <div className="mb-1 pl-3 pr-28 pt-2">
           {trophy && <span className="gold-line mb-0.5 block text-xs font-medium">{trophy}</span>}
-          <Link href={labelHref} className="relative z-10 line-clamp-2 w-fit max-w-full font-serif text-xl font-medium leading-tight no-underline">{label}</Link>
+          <Link href={labelHref} className="relative z-10 line-clamp-2 w-fit max-w-full font-serif text-xl font-medium leading-snug no-underline">{label}</Link>
         </div>
       ) : (
         <span className={`mb-1 block px-3 pt-2 text-xs uppercase tracking-wide text-neutral-500 `}>{label}</span>
@@ -278,7 +278,7 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
             // No venue: a map of the CN Tower with a "none" pin. It goes nowhere; a tap rolls the card out like the rest of it.
             <SmallMap point={CN_TOWER} icon="none" label={`Unfold ${entry.title}`} onTap={toggle} />
           )}
-          {at && <Link href={`/map/?venue=${entry.venueId}`} className={`relative z-10 line-clamp-2 px-2 pb-1 text-sm font-normal leading-tight text-neutral-500 ${trophy ? "gold-text" : ""}`}>{entry.venue}</Link>}
+          {at && <Link href={`/map/?venue=${entry.venueId}`} className={`relative z-10 mb-1 line-clamp-2 px-2 text-sm font-normal leading-tight text-neutral-500 ${trophy ? "gold-text" : ""}`}>{entry.venue}</Link>}
         </div>
         <div className="flex w-1/2 flex-col gap-1">
           {showTitle ? <Link href={posterHref ?? titleHref} aria-label={`Open ${entry.title}`} className="relative z-10 block">{posterEl}</Link> : posterEl}
@@ -288,7 +288,7 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
         {showTitle && !hideTitle && (
           <div className="flex items-start justify-between gap-3">
             {/* About as long as "Spider-Man: Brand New Day" fits on a line; longer names go to a second line, then "…". */}
-            <Link href={titleHref} className="relative z-10 line-clamp-2 min-w-0 max-w-[15.5rem] font-serif text-xl font-medium leading-tight">{entry.title}</Link>
+            <Link href={titleHref} className="relative z-10 line-clamp-2 min-w-0 max-w-[15.5rem] font-serif text-xl font-medium leading-snug">{entry.title}</Link>
             {imdb && imdb.rating !== null && (
               <a href={`https://www.imdb.com/title/${imdb.imdbId}/`} target="_blank" rel="noopener noreferrer" aria-label={`IMDb rating ${formatScore(imdb.rating)}`} className="relative z-10 shrink-0 pt-1 text-xs text-neutral-400">★ {formatScore(imdb.rating)}</a>
             )}
