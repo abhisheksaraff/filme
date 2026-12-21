@@ -12,26 +12,19 @@ export function localDay(at: Date = new Date()): string {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st. */
-function ordinal(day: number): string {
-  const teen = day % 100 >= 11 && day % 100 <= 13;
-  const end = teen ? "th" : day % 10 === 1 ? "st" : day % 10 === 2 ? "nd" : day % 10 === 3 ? "rd" : "th";
-  return `${day}${end}`;
-}
-
-/** "Oct 6th, 2017"; a date known only to the month is "Oct 2017", only to the year "2017". `withYear` false leaves the year off a full date. */
+/** "Oct 6, 2017"; a date known only to the month is "Oct 2017", only to the year "2017". `withYear` false leaves the year off a full date. */
 export function spokenDay(date: string, withYear = true): string {
   const [y, m, d] = date.split("-").map(Number);
   if (!m) return String(y);
   if (!d) return `${MONTHS[m - 1]} ${y}`;
-  return withYear ? `${MONTHS[m - 1]} ${ordinal(d)}, ${y}` : `${MONTHS[m - 1]} ${ordinal(d)}`;
+  return withYear ? `${MONTHS[m - 1]} ${d}, ${y}` : `${MONTHS[m - 1]} ${d}`;
 }
 
 /** Whether a date (full, month or year) is still to come. */
 const ahead = (date: string) => date > localDay().slice(0, date.length);
 
 /**
- * The line under a title's name: "Released Oct 6th, 2017", or "Releases …" while it is still to come. With no words given
+ * The line under a title's name: "Released Oct 6, 2017", or "Releases …" while it is still to come. With no words given
  * the date stands alone (a concert). Null when there is no date.
  */
 export function dateLine(date: string | null | undefined, past: string, future: string): string | null {
@@ -41,8 +34,8 @@ export function dateLine(date: string | null | undefined, past: string, future: 
 }
 
 /**
- * A season's run, from its episodes' air dates: "Aired Aug 11th – Sep 29th, 2013" (each year shown when it spans two),
- * "Aired Aug 11th, 2013" for one day, "Airing since …" while episodes are still to come, "Premieres …" before it starts.
+ * A season's run, from its episodes' air dates: "Aired Aug 11 – Sep 29, 2013" (each year shown when it spans two),
+ * "Aired Aug 11, 2013" for one day, "Airing since …" while episodes are still to come, "Premieres …" before it starts.
  */
 export function airedLine(airDates: readonly (string | null)[]): string | null {
   const known = airDates.filter((d): d is string => !!d && d.length === 10).sort();

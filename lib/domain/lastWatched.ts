@@ -3,7 +3,7 @@
 import { spokenDay } from "./dates";
 import { scopeLabel } from "./tv";
 
-/** "Oct 15th, 2024", or "Oct 2024" or "2024" when only that much was logged. */
+/** "Oct 15, 2024", or "Oct 2024" or "2024" when only that much was logged. */
 export const formatWatchedDate = (date: string): string => spokenDay(date);
 
 export interface LastViewing {

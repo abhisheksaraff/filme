@@ -30,7 +30,7 @@ const STEP = 12;
 const CARD = 100 - STEP * (DECK - 1);
 const CATEGORIES = ["Movie", "TV Show", "Concert", "Live Event"];
 const pad = (n: number) => String(n).padStart(2, "0");
-/** "Wednesday, Oct 16th": the year is already on the page, with the month. */
+/** "Wednesday, Oct 16": the year is already on the page, with the month. */
 const dayLabel = (date: string) => `${new Date(`${date}T00:00:00`).toLocaleDateString("en-US", { weekday: "long" })}, ${spokenDay(date, false)}`;
 
 /** Months kept in the strip on each side of the middle one; the strip is re-centred when you near an end. */
