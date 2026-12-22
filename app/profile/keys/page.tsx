@@ -62,9 +62,11 @@ interface SectionProps {
   testing: string[];
   run: Run;
   onTest: (ids: string[]) => void;
+  /** Inside the AI group, which is already grey, so this one is white. */
+  nested?: boolean;
 }
 
-function ProviderSection({ provider, config, busy, testing, run, onTest }: SectionProps) {
+function ProviderSection({ provider, config, busy, testing, run, onTest, nested = false }: SectionProps) {
   const [open, setOpen] = useState(false);
   // What came of the last save, shown under its own button.
   const [saveNote, setSaveNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -120,10 +122,10 @@ function ProviderSection({ provider, config, busy, testing, run, onTest }: Secti
   };
 
   return (
-    <section className="flex flex-col gap-4 rounded-2xl bg-neutral-100 p-4 dark:bg-neutral-900">
+    <section className={`flex flex-col gap-4 rounded-2xl p-4 ${nested ? "bg-white dark:bg-neutral-950" : "bg-neutral-100 dark:bg-neutral-900"}`}>
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-2 text-left">
         <span className={`inline-flex transition-transform ${open ? "rotate-90" : ""}`}><Icon name="right" size={18} /></span>
-        <h2 className="font-serif text-xl">{PROVIDER_LABELS[provider]}</h2>
+        {nested ? <h3 className="font-serif text-lg">{PROVIDER_LABELS[provider]}</h3> : <h2 className="font-serif text-xl">{PROVIDER_LABELS[provider]}</h2>}
         <span className="text-sm text-neutral-500">{keys.length === 1 ? "1 key" : `${keys.length} keys`}</span>
         {/* Shown only while closed; opened, each key carries its own mark. */}
         {!open && <span className="ml-auto"><Mark ok={summary} label={summary === false ? "A key is not working" : "Keys are working"} /></span>}
@@ -194,7 +196,7 @@ function ProviderSection({ provider, config, busy, testing, run, onTest }: Secti
               disabled={busy || keys.length < 2}
               onReorder={reorder}
               render={(k, handle) => (
-                <div className="flex flex-col gap-1 rounded-3xl bg-white p-3 dark:bg-neutral-800">
+                <div className={`flex flex-col gap-1 rounded-3xl p-3 ${nested ? "bg-neutral-100 dark:bg-neutral-900" : "bg-white dark:bg-neutral-800"}`}>
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-2 text-sm">
                       {testing.includes(k.id) ? <span aria-label="Testing" className="h-4 w-4 animate-spin rounded-full border-2 border-neutral-300 border-t-neutral-600" /> : <Mark ok={k.lastOk} label={k.lastMessage} />}
@@ -223,6 +225,7 @@ export default function KeysPage() {
   const [config, setConfig] = useState<KeyConfig>({ keys: [], models: [], providerOrder: ["gemini", "openai", "claude"] });
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState<string[]>([]);
+  const [aiOpen, setAiOpen] = useState(false);
   const [movingOrder, setMovingOrder] = useState<AiKeyProvider[] | null>(null);
 
   const load = useCallback(async () => {
@@ -268,34 +271,54 @@ export default function KeysPage() {
     });
   };
   const shownOrder = movingOrder ?? order;
+  const aiKeys = config.keys.filter((k) => isAiProvider(k.provider));
+  const aiSummary = summaryOf(aiKeys);
 
   return (
     <main className="mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-6 px-6 pb-10 pt-0">
       <PageHeader title="API keys" />
       <p className="text-sm text-neutral-600 dark:text-neutral-400">
-        Keys are stored encrypted on the server and never shown again. A scan tries providers in the order
-        below; for each provider it tries every model, and for each model every key. A tick means a key worked the last
-        time it was used or tested; a cross means it was refused. No mark means it has not been tried yet.
+        Keys are stored encrypted on the server and never shown again. A tick means a key worked the last time it was used
+        or tested; a cross means it was refused. No mark means it has not been tried yet.
       </p>
 
-      <section className="flex flex-col gap-2">
-        <h2 className="font-serif text-xl">Provider order</h2>
-        {/* Dragged by the six dots; it saves as soon as you let go. */}
-        <DragList
-          items={shownOrder}
-          keyOf={(p) => p}
-          disabled={busy}
-          onReorder={reorderProviders}
-          render={(p, handle, i) => (
-            <div className="flex items-center justify-between gap-3 rounded-3xl bg-neutral-100 py-2 pl-4 pr-2 dark:bg-neutral-900">
-              <span className="text-sm">{i + 1}. {PROVIDER_LABELS[p]}</span>
-              {handle}
+      <section className="flex flex-col gap-4 rounded-2xl bg-neutral-100 p-4 dark:bg-neutral-900">
+        <button type="button" aria-expanded={aiOpen} onClick={() => setAiOpen((o) => !o)} className="flex w-full items-center gap-2 text-left">
+          <span className={`inline-flex transition-transform ${aiOpen ? "rotate-90" : ""}`}><Icon name="right" size={18} /></span>
+          <h2 className="font-serif text-xl">AI</h2>
+          <span className="text-sm text-neutral-500">{aiKeys.length === 1 ? "1 key" : `${aiKeys.length} keys`}</span>
+          {!aiOpen && <span className="ml-auto"><Mark ok={aiSummary} label={aiSummary === false ? "A key is not working" : "Keys are working"} /></span>}
+        </button>
+
+        {aiOpen && (
+          <>
+            <div className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">Provider order</h3>
+              <p className="text-sm text-neutral-600 dark:text-neutral-400">
+                Providers are tried in this order; for each one every model is tried, and for each model every key.
+              </p>
+              {/* Dragged by the six dots; it saves as soon as you let go. */}
+              <DragList
+                items={shownOrder}
+                keyOf={(p) => p}
+                disabled={busy}
+                onReorder={reorderProviders}
+                render={(p, handle, i) => (
+                  <div className="flex items-center justify-between gap-3 rounded-3xl bg-white py-2 pl-4 pr-2 dark:bg-neutral-800">
+                    <span className="text-sm">{i + 1}. {PROVIDER_LABELS[p]}</span>
+                    {handle}
+                  </div>
+                )}
+              />
             </div>
-          )}
-        />
+            {order.map((provider) => (
+              <ProviderSection key={provider} nested provider={provider} config={config} busy={busy} testing={testing} run={run} onTest={onTest} />
+            ))}
+          </>
+        )}
       </section>
 
-      {[...order, ...KEY_PROVIDERS.filter((p) => !isAiProvider(p))].map((provider) => (
+      {KEY_PROVIDERS.filter((p) => !isAiProvider(p)).map((provider) => (
         <ProviderSection key={provider} provider={provider} config={config} busy={busy} testing={testing} run={run} onTest={onTest} />
       ))}
     </main>
