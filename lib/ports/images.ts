@@ -18,6 +18,8 @@ export type ImageKind = "ticket" | "photo" | "poster" | "backdrop";
 /** Ticket stubs, photos, custom posters and covers, and the profile picture. */
 export interface ImageRepository {
   list(owner: ImageOwner, kinds: ImageKind[]): Promise<Result<StoredImage[]>>;
+  /** The picture's own file, for drawing it into another picture; a link alone may only be shown. */
+  file(imageId: string): Promise<Result<Blob>>;
   add(owner: ImageOwner, kind: ImageKind, blob: Blob, note: string | null): Promise<Result<StoredImage>>;
   /** Makes one image the default of its kind. For a title's poster or cover it also becomes the one shown everywhere. */
   setDefault(owner: ImageOwner, imageId: string): Promise<Result<void>>;

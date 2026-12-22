@@ -2,6 +2,7 @@
 // Cut-out pictures scattered at random round the edges of a story slide, tilted and drifting, like stickers.
 "use client";
 
+import { useState } from "react";
 import { Accent } from "@/components/decor/art";
 import type { Memory } from "@/hooks/useStoryMemories";
 
@@ -89,14 +90,20 @@ export function memoriesFor(memories: Memory[], index: number): { memory: Memory
 }
 
 export default function StoryStickers({ pool, index, seed, animate, memories = [] }: { pool: Sticker[]; index: number; seed: number; animate: boolean; memories?: Memory[] }) {
+  /** Pictures that would not load, left out so no broken-picture box shows. */
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
+  const drop = (url: string) => setBroken((all) => new Set([...all, url]));
+  const pieces = memoriesFor(memories, index);
+  const wash = pieces.find((m) => m.memory.kind === "photo" && !broken.has(m.memory.url))?.memory.url;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
       {/* A photo on the slide also washes softly behind everything, blurred and tinted by the slide's colours. */}
-      {memoriesFor(memories, index).find((m) => m.memory.kind === "photo") && (
+      {wash && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={memoriesFor(memories, index).find((m) => m.memory.kind === "photo")?.memory.url} alt="" crossOrigin="anonymous" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-2xl" />
+        <img src={wash} alt="" onError={() => drop(wash)} className="absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-2xl" />
       )}
-      {memoriesFor(memories, index).map(({ memory, slot }, k) => (
+      {/* Shown as plain pictures: the image store lets a page show your files but not read them. */}
+      {pieces.map(({ memory, slot }, k) => !broken.has(memory.url) && (
         <div
           key={`m-${index}-${k}`}
           className={animate ? "sticker-drift" : ""}
@@ -105,15 +112,15 @@ export default function StoryStickers({ pool, index, seed, animate, memories = [
           {memory.kind === "photo" ? (
             <div className="bg-white p-1.5 pb-6">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={memory.url} alt="" crossOrigin="anonymous" className="aspect-[4/5] w-full object-cover" />
+              <img src={memory.url} alt="" onError={() => drop(memory.url)} className="aspect-[4/5] w-full object-cover" />
             </div>
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={memory.url} alt="" crossOrigin="anonymous" className="h-auto w-full rounded-md" />
+            <img src={memory.url} alt="" onError={() => drop(memory.url)} className="h-auto w-full rounded-md" />
           )}
         </div>
       ))}
-      {stickersFor(pool, index, seed, stickerCount(memoriesFor(memories, index).length > 0)).map(({ sticker, slot }, k) => (
+      {stickersFor(pool, index, seed, stickerCount(pieces.length > 0)).map(({ sticker, slot }, k) => !(sticker.kind === "picture" && broken.has(sticker.url)) && (
         <div
           key={`${index}-${k}`}
           className={animate ? "sticker-drift" : ""}
@@ -121,7 +128,7 @@ export default function StoryStickers({ pool, index, seed, animate, memories = [
         >
           {sticker.kind === "picture" ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={sticker.url} alt="" crossOrigin="anonymous" className="h-auto w-full" />
+            <img src={sticker.url} alt="" crossOrigin="anonymous" onError={() => drop(sticker.url)} className="h-auto w-full" />
           ) : (
             <Accent name={sticker.name} size={120} style={{ width: "100%", height: "auto" }} />
           )}

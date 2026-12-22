@@ -64,6 +64,12 @@ export const supabaseImageRepository: ImageRepository = {
     );
   },
 
+  async file(imageId) {
+    const { data, error } = await getSupabase().from("images").select("path, store").eq("id", imageId).maybeSingle();
+    if (error || !data) return fail("Could not find that image.");
+    return storeFor(data.store).get(data.path as string);
+  },
+
   async add(owner, kind, blob, note) {
     const db = getSupabase();
     const uid = await userId();

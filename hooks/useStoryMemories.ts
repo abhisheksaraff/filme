@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { services } from "@/lib/services";
 
 export interface Memory {
+  id: string;
   url: string;
   kind: "stub" | "photo";
 }
@@ -26,8 +27,8 @@ async function load(sessionId: string): Promise<Memory[]> {
   if (hit) return hit;
   const [stubs, photos] = await Promise.all([services.images.list({ sessionId }, ["ticket"]), services.images.list({ sessionId }, ["photo"])]);
   const all: Memory[] = [
-    ...(stubs.ok ? stubs.value.map((i): Memory => ({ url: i.url, kind: "stub" })) : []),
-    ...(photos.ok ? photos.value.map((i): Memory => ({ url: i.url, kind: "photo" })) : []),
+    ...(stubs.ok ? stubs.value.map((i): Memory => ({ id: i.id, url: i.url, kind: "stub" })) : []),
+    ...(photos.ok ? photos.value.map((i): Memory => ({ id: i.id, url: i.url, kind: "photo" })) : []),
   ];
   known.set(sessionId, all);
   return all;

@@ -12,6 +12,9 @@ import type { SlideDesign } from "@/lib/domain/stories";
 import type { VenuePoint } from "@/lib/ports/browse";
 import { services } from "@/lib/services";
 
+/** A picture that will not load is hidden rather than shown as a broken box. */
+const hideBroken = (e: { currentTarget: HTMLImageElement }) => { e.currentTarget.style.visibility = "hidden"; };
+
 interface Tile {
   url: string;
   kind: "poster" | "stub" | "photo";
@@ -150,7 +153,7 @@ function Busy({ tiles, animate }: { tiles: Tile[]; animate: boolean }) {
             <div key={c} className="flex flex-col gap-3" style={animate ? { animation: `${c % 2 ? "story-col-down" : "story-col-up"} ${seconds}s linear infinite` } : undefined}>
               {[...column, ...column].map((t, i) => (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img key={i} src={t.url} alt="" className={`w-full rounded-lg object-cover shadow-md ${t.kind === "poster" ? "aspect-[2/3]" : t.kind === "stub" ? "aspect-[4/3]" : "aspect-square"}`} />
+                <img key={`${t.url}-${i}`} src={t.url} alt="" onError={hideBroken} className={`w-full rounded-lg object-cover shadow-md ${t.kind === "poster" ? "aspect-[2/3]" : t.kind === "stub" ? "aspect-[4/3]" : "aspect-square"}`} />
               ))}
             </div>
           );
@@ -172,7 +175,7 @@ function Spiral({ tiles, animate }: { tiles: Tile[]; animate: boolean }) {
           const radius = 125 + k * 9;
           return (
             // eslint-disable-next-line @next/next/no-img-element
-            <img key={k} src={t.url} alt="" className="absolute rounded-md shadow-xl"
+            <img key={`${t.url}-${k}`} src={t.url} alt="" onError={hideBroken} className="absolute rounded-md shadow-xl"
               style={{ width: t.kind === "poster" ? 64 : 92, left: Math.cos(rad(angle)) * radius, top: Math.sin(rad(angle)) * radius, transform: `translate(-50%, -50%) rotate(${((k * 53) % 50) - 25}deg)` }} />
           );
         })}
@@ -318,7 +321,8 @@ export default function StoryDesign({ design, animate, memories, picked = null, 
   if (design.type === "format") return <Formats animate={animate} />;
   const posters = posterTiles(design.posters);
   const own: Tile[] = memories.map((m) => ({ url: m.url, kind: m.kind }));
-  if (design.type === "busy") return <Busy tiles={[...own, ...posters].sort((a, b) => a.url.localeCompare(b.url))} animate={animate} />;
+  // Your stubs and photos lie on top of the wall instead of being mixed into it.
+  if (design.type === "busy") return <Busy tiles={posters} animate={animate} />;
   // Stubs first, then posters, so the number is ringed by tickets.
   return <Spiral tiles={[...own.filter((m) => m.kind === "stub"), ...posters, ...own.filter((m) => m.kind === "photo")].reduce<Tile[]>((all, t, i) => (i % 2 === 0 ? [...all, t] : [t, ...all]), [])} animate={animate} />;
 }

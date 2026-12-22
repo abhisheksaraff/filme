@@ -256,10 +256,13 @@ function StoryView() {
     }
     // The slide's own stubs and photos, laid the same way as on screen; any that cannot be read are left out.
     for (const { memory, slot } of memoriesFor(memories, index)) {
+      // The file itself is fetched through the server, since the store's links can be shown but not copied into a picture.
+      const file = await services.images.file(memory.id);
+      if (!file.ok) continue;
+      const address = URL.createObjectURL(file.value);
       try {
         const img = new Image();
-        img.crossOrigin = "anonymous";
-        img.src = memory.url;
+        img.src = address;
         await img.decode();
         const w = slot.size * 1080;
         ctx.save();
@@ -282,6 +285,8 @@ function StoryView() {
         ctx.restore();
       } catch {
         // Left out of the picture.
+      } finally {
+        URL.revokeObjectURL(address);
       }
     }
     // The same order as on screen: the picture, the sentence with its key part large, then the small fact.
@@ -454,7 +459,12 @@ function StoryView() {
         if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
       }}
     >
-      <StoryStickers pool={pool} index={index} seed={seed} animate={animate} memories={slide?.design?.type === "busy" || slide?.design?.type === "tickets" ? [] : memories} />
+      {/* The wall of posters goes under everything, so your tickets and the stickers lie on top of it. */}
+      {slide?.design?.type === "busy" && (
+        <div key={index} className="absolute inset-0 isolate"><StoryDesign design={slide.design} animate={animate} memories={memories} /></div>
+      )}
+      {/* The tickets slide has its own spiral of them. */}
+      <StoryStickers pool={pool} index={index} seed={seed} animate={animate} memories={slide?.design?.type === "tickets" ? [] : memories} />
       <div className="relative z-10 flex gap-1 px-4 pt-[max(1rem,env(safe-area-inset-top))]">
         {slides?.map((_, i) => (
           <div key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-white/30">
@@ -498,10 +508,10 @@ function StoryView() {
 
         {slide && (
           <>
-            {slide.design ? (
+            {slide.design && slide.design.type !== "busy" ? (
               <StoryDesign design={slide.design} animate={animate} memories={memories} picked={picks[index] ?? null}
                 onPick={(i) => { setPicks((p) => ({ ...p, [index]: i })); setTaps((n) => n + 1); music.touch(); }} />
-            ) : poster && (
+            ) : !slide.design && poster && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={poster} alt="" className="w-40 rounded-xl shadow-lg" />
             )}
