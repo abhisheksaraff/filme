@@ -72,7 +72,7 @@ Filmè is a personal watch log built for the iPhone home screen. Scan a ticket a
 | On-device reading | Tesseract.js (OCR), PDF.js |
 | Backend | Supabase: Postgres with Row Level Security, Auth, Storage, Vault |
 | Server code | Supabase Edge Functions (Deno) |
-| Data sources | TMDB, OMDb, IMDb datasets, MusicBrainz, Openverse, Nominatim, OpenStreetMap / CARTO |
+| Data sources | TMDB, OMDb, IMDb datasets, MusicBrainz, Openverse, Nominatim, Geoapify, OpenStreetMap / CARTO |
 | AI | Gemini, OpenAI, Claude (your own keys, tried in your chosen order) |
 | File storage | Any S3-compatible bucket (Backblaze B2, Cloudflare R2, Wasabi) |
 | Hosting and CI | GitHub Pages and GitHub Actions |
@@ -100,6 +100,7 @@ pages and components  →  lib/services.ts  →  lib/ports/*     (what the app n
 | `ai` | Reads tickets, looks up moving holidays, answers plain-language questions about your log |
 | `omdb` | Looks up an IMDb rating with your saved OMDb keys |
 | `imdb-file` | Looks up IMDb ratings in IMDb's published ratings file when OMDb does not have them yet |
+| `geoapify` | Finds addresses OpenStreetMap does not have, with your saved Geoapify key |
 | `keys` | Saves and tests your API keys in Vault |
 | `files` | Uploads and serves ticket stubs and photos from your S3 bucket |
 | `link-check` | Checks whether a page on another site exists |
@@ -148,7 +149,7 @@ npm run test:rls    # checks every table's Row Level Security
 
 1. **Migrations:** apply everything in `supabase/migrations/` in order, either with `supabase db push` or by pasting each file into the SQL Editor.
 2. **Function secrets:** add the bucket settings (`B2_*`) under *Edge Functions → Secrets*.
-3. **Your API keys** (TMDB, OMDb, Gemini, OpenAI, Claude) are added inside the app under *Profile → API keys*. They are stored in Vault and never sent back to the browser.
+3. **Your API keys** (TMDB, OMDb, Geoapify, Gemini, OpenAI, Claude) are added inside the app under *Profile → API keys*. They are stored in Vault and never sent back to the browser.
 
 ---
 
@@ -206,5 +207,5 @@ public/                  icons and static files
 - This product uses the TMDB API but is not endorsed or certified by TMDB.
 - IMDb ratings come from [OMDb](https://www.omdbapi.com/) and IMDb's [non-commercial datasets](https://developer.imdb.com/non-commercial-datasets/), used for personal, non-commercial purposes.
 - Maps © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors © [CARTO](https://carto.com/attributions).
-- Artist data from [MusicBrainz](https://musicbrainz.org/). Images from [Openverse](https://openverse.org/). Places from [Nominatim](https://nominatim.org/).
+- Artist data from [MusicBrainz](https://musicbrainz.org/). Images from [Openverse](https://openverse.org/). Places from [Nominatim](https://nominatim.org/), and powered by [Geoapify](https://www.geoapify.com/).
 

@@ -61,6 +61,16 @@ export async function findOrCreateMedia(
   return ok(inserted.data.id as string);
 }
 
+/** The venue columns for the exact position that came with a picked address; none when the address was typed by hand. */
+const spotColumns = ({ spot, address }: LogEntry) =>
+  spot && address?.trim() ? { latitude: spot.latitude, longitude: spot.longitude, city: spot.city, country: spot.country } : {};
+
+/** Puts a saved venue at the position picked for its address. Best effort: the Map page looks up any venue without one. */
+async function placeVenue(db: SupabaseClient, id: string, entry: LogEntry): Promise<void> {
+  const columns = spotColumns(entry);
+  if (Object.keys(columns).length > 0) await db.from("venues").update(columns).eq("id", id);
+}
+
 /**
  * "Home" in the screen field marks a viewing at home. With an address it uses (or creates) the home
  * at that address, which then becomes the current home; without one it reuses the last home.
@@ -70,12 +80,15 @@ async function findOrCreateHome(db: SupabaseClient, entry: LogEntry): Promise<Re
   if (address) {
     const found = await db.from("venues").select("id").eq("type", "home").ilike("address", literal(address)).limit(1).maybeSingle();
     if (found.error) return fail("Could not look up your home.");
-    if (found.data) return ok(found.data.id as string);
+    if (found.data) {
+      await placeVenue(db, found.data.id as string, entry);
+      return ok(found.data.id as string);
+    }
   } else {
     const last = await lastHomeVenue(db);
     if (last) return ok(last.id);
   }
-  const inserted = await db.from("venues").insert({ name: entry.location?.trim() || "Home", type: "home", address }).select("id").single();
+  const inserted = await db.from("venues").insert({ name: entry.location?.trim() || "Home", type: "home", address, ...spotColumns(entry) }).select("id").single();
   return inserted.error ? fail("Could not save your home.") : ok(inserted.data.id as string);
 }
 
@@ -153,10 +166,13 @@ async function findOrCreateVenue(db: SupabaseClient, entry: LogEntry): Promise<R
       found = list.find((v) => v.id === id) ?? list[0];
     }
   }
-  if (found) return ok({ id: found.id, type: wanted ?? normalizeVenueType(found.type) });
+  if (found) {
+    await placeVenue(db, found.id, entry);
+    return ok({ id: found.id, type: wanted ?? normalizeVenueType(found.type) });
+  }
 
   const type = wanted ?? defaultVenueType(entry.category);
-  const inserted = await db.from("venues").insert({ name, type, address }).select("id").single();
+  const inserted = await db.from("venues").insert({ name, type, address, ...spotColumns(entry) }).select("id").single();
   if (inserted.error) return fail("Could not save the venue.");
   return ok({ id: inserted.data.id as string, type });
 }

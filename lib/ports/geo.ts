@@ -10,24 +10,22 @@ export interface GeoPoint {
 }
 
 /** A place found by name or address. */
-export interface PlaceHit {
+export interface PlaceHit extends GeoPoint {
   name: string;
   address: string;
-  latitude: number;
-  longitude: number;
-  city: string | null;
-  country: string | null;
 }
 
 /** Turns a place name or address into coordinates, and coordinates into a city. */
 export interface Geocoder {
   /** Several matches for a name or address, for suggestions while typing. */
   search(query: string): Promise<Result<PlaceHit[]>>;
+  /** The same from the backup service, for places the first one does not have. */
+  searchMore(query: string): Promise<Result<PlaceHit[]>>;
   /**
-   * The position of a place. Given several phrasings, the first that finds something wins; a place
+   * The position of a place. Each phrasing of the address is tried on both services before the name alone; a place
    * picked earlier from the suggestions is remembered, so its exact position is used without a search.
    */
-  locate(query: string | string[]): Promise<Result<GeoPoint | null>>;
+  locate(place: { addresses: string[]; name: string }): Promise<Result<GeoPoint | null>>;
   /** The city and country code at a position, for "Current location". */
   reverse(latitude: number, longitude: number): Promise<Result<{ city: string; region: string } | null>>;
 }

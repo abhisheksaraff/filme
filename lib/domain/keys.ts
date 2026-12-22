@@ -1,7 +1,7 @@
 // lib/domain/keys.ts
 // Vocabulary for the API keys screen.
 
-export const KEY_PROVIDERS = ["gemini", "openai", "claude", "tmdb", "omdb"] as const;
+export const KEY_PROVIDERS = ["gemini", "openai", "claude", "tmdb", "omdb", "geoapify"] as const;
 export type KeyProvider = (typeof KEY_PROVIDERS)[number];
 
 /** Providers that read tickets; they have a model list and a place in the fallback order. */
@@ -14,10 +14,11 @@ export const PROVIDER_LABELS: Record<KeyProvider, string> = {
   claude: "Anthropic Claude",
   tmdb: "TMDB",
   omdb: "OMDb (IMDb ratings)",
+  geoapify: "Geoapify (addresses)",
 };
 
 export function isAiProvider(provider: KeyProvider): provider is AiKeyProvider {
-  return provider !== "tmdb" && provider !== "omdb";
+  return (AI_KEY_PROVIDERS as readonly string[]).includes(provider);
 }
 
 /** A saved key as the app sees it: never the key itself, only a hint to recognise it. */

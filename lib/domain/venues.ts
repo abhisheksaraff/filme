@@ -23,11 +23,11 @@ export type Venue = z.infer<typeof venueSchema>;
  * list showed it), then the name with the address, then the name alone. Repeating the name inside
  * the address made a search that found nothing.
  */
-export function placeQueries(name: string, address: string | null): string[] {
+export function placeQueries(name: string, address: string | null): { addresses: string[]; name: string } {
   const text = (address ?? "").trim();
-  if (!text) return [name];
+  if (!text) return { addresses: [], name };
   const withName = text.toLowerCase().startsWith(name.trim().toLowerCase()) ? text : `${name}, ${text}`;
-  return [text, withName, name];
+  return { addresses: [...new Set([text, withName])], name };
 }
 
 /** Long and short forms in street addresses, so "1 Lane Street" and "1 Lane St." are read as the same. */

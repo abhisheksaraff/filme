@@ -128,6 +128,10 @@ function ProviderSection({ provider, config, busy, testing, run, onTest }: Secti
         {/* Shown only while closed; opened, each key carries its own mark. */}
         {!open && <span className="ml-auto"><Mark ok={summary} label={summary === false ? "A key is not working" : "Keys are working"} /></span>}
       </button>
+      {/* Geoapify's free plan asks for this link. */}
+      {provider === "geoapify" && (
+        <a href="https://www.geoapify.com/" target="_blank" rel="noopener" className="-mt-2 self-start pl-[1.625rem] text-xs text-neutral-500 underline underline-offset-4">Powered by Geoapify</a>
+      )}
 
       {open && (
         <>

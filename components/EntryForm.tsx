@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { FORMAT_ADDONS, PRIMARY_FORMATS, type FormatAddon, type PrimaryFormat } from "@/lib/domain/formats";
 import { MEDIA_CATEGORIES, type MediaCategory } from "@/lib/domain/media";
 import { useShowData } from "@/hooks/useShowData";
+import type { GeoPoint, PlaceHit } from "@/lib/ports/geo";
 import { services } from "@/lib/services";
 import { defaultVenueType, normalizeVenueType, venueIcon, venueTypeLabel, VENUE_TYPES, type VenueType } from "@/lib/domain/venueTypes";
 import Icon from "./Icon";
@@ -57,17 +58,50 @@ interface VenueSuggestion {
   type: string | null;
   /** The day it was last used, for own venues. */
   lastOn: string | null;
+  /** The exact position, for places from the map services. */
+  spot: GeoPoint | null;
 }
 
-/** Past venues first (matching name or address, the most recently visited first), then places from the map service. */
-async function findVenues(query: string): Promise<VenueSuggestion[]> {
+/** The list under the venue or address box. */
+interface Suggestions {
+  field: "location" | "address";
+  /** What was typed when the search ran, so "See more" looks for the same thing. */
+  text: string;
+  items: VenueSuggestion[];
+  loading: boolean;
+  /** The backup service has not been asked yet, so "See more" is offered. */
+  more: boolean;
+  /** Said at the bottom when a search came back with nothing. */
+  note: string | null;
+}
+
+const keyOf = (v: { name: string; address: string }) => `${v.name}|${v.address}`.toLowerCase();
+
+/** Places from a map service as suggestions, leaving out any already listed. */
+function fromMap(places: PlaceHit[], listed: VenueSuggestion[], prefix: string): VenueSuggestion[] {
+  const seen = new Set(listed.map(keyOf));
+  return places
+    .filter((p) => !seen.has(keyOf(p)))
+    .map((p, i) => ({
+      key: `${prefix}-${i}`, name: p.name, address: p.address, own: false, type: null, lastOn: null,
+      spot: { latitude: p.latitude, longitude: p.longitude, city: p.city, country: p.country },
+    }));
+}
+
+/** The backup service's places that are not listed yet, and what to say when there are none. */
+async function findMore(query: string, listed: VenueSuggestion[]): Promise<Pick<Suggestions, "items" | "more" | "note">> {
+  const res = await services.geo.searchMore(query);
+  const found = res.ok ? fromMap(res.value, listed, "more") : [];
+  const none = listed.length > 0 ? "No more places found." : "No places found.";
+  return { items: [...listed, ...found], more: false, note: !res.ok ? res.error : found.length === 0 ? none : null };
+}
+
+/** Past venues first (matching name or address, the most recently visited first), then places from the map service; the backup service is asked when that has none. */
+async function findVenues(query: string): Promise<Pick<Suggestions, "items" | "more" | "note">> {
   const [own, places] = await Promise.all([services.browse.searchVenues(query), services.geo.search(query)]);
-  const mine: VenueSuggestion[] = own.ok ? own.value.map((v) => ({ key: `own-${v.id}`, name: v.name, address: v.address ?? "", own: true, type: v.lastType ?? v.type, lastOn: v.lastWatchedOn })) : [];
-  const seen = new Set(mine.map((m) => `${m.name}|${m.address}`.toLowerCase()));
-  const found: VenueSuggestion[] = places.ok
-    ? places.value.map((p, i) => ({ key: `map-${i}`, name: p.name, address: p.address, own: false, type: null, lastOn: null })).filter((p) => !seen.has(`${p.name}|${p.address}`.toLowerCase()))
-    : [];
-  return [...mine, ...found];
+  const mine: VenueSuggestion[] = own.ok ? own.value.map((v) => ({ key: `own-${v.id}`, name: v.name, address: v.address ?? "", own: true, type: v.lastType ?? v.type, lastOn: v.lastWatchedOn, spot: null })) : [];
+  if (!places.ok || places.value.length === 0) return findMore(query, mine);
+  return { items: [...mine, ...fromMap(places.value, mine, "map")], more: true, note: null };
 }
 
 export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, lockTitle, hideScope, typeAction, extraType, disabled, showTmdbId = null, link = null }: Props) {
@@ -82,8 +116,10 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
   const [more, setMore] = useState(
     () => !!(draft.auditorium || draft.totalTickets || draft.notes || draft.seats.length || draft.addons.length),
   );
-  const [suggest, setSuggest] = useState<{ field: "location" | "address"; items: VenueSuggestion[] } | null>(null);
+  const [suggest, setSuggest] = useState<Suggestions | null>(null);
   const [typed, setTyped] = useState<{ field: "location" | "address"; text: string } | null>(null);
+  // Counts searches, so an answer that arrives after the list was closed or a newer search began is ignored.
+  const searchNo = useRef(0);
   const latest = useRef(draft);
   useEffect(() => {
     latest.current = draft;
@@ -92,15 +128,15 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
   // Suggestions follow the venue or address box a moment after typing stops.
   useEffect(() => {
     if (!typed) return;
-    let stale = false;
+    const no = ++searchNo.current;
+    const { field, text } = typed;
     const timer = setTimeout(async () => {
-      const items = typed.text.trim().length >= 2 ? await findVenues(typed.text) : [];
-      if (!stale) setSuggest({ field: typed.field, items });
+      if (text.trim().length < 2) return setSuggest(null);
+      setSuggest({ field, text, items: [], loading: true, more: false, note: null });
+      const found = await findVenues(text);
+      if (searchNo.current === no) setSuggest({ field, text, ...found, loading: false });
     }, 600);
-    return () => {
-      stale = true;
-      clearTimeout(timer);
-    };
+    return () => clearTimeout(timer);
   }, [typed]);
 
   // The list stays open while you move between the venue and address boxes or tap a suggestion; a tap anywhere else closes it.
@@ -108,7 +144,9 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
   useEffect(() => {
     if (!listOpen) return;
     const away = (e: PointerEvent) => {
-      if (!(e.target as Element | null)?.closest?.("[data-venue-suggest]")) setSuggest(null);
+      if ((e.target as Element | null)?.closest?.("[data-venue-suggest]")) return;
+      searchNo.current++;
+      setSuggest(null);
     };
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
@@ -116,26 +154,45 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
 
   function typeVenue(field: "location" | "address", text: string) {
     setTyped({ field, text });
-    set(field, text);
+    // An address changed by hand is no longer the one whose position was picked.
+    onChange({ ...draft, [field]: text, spot: field === "address" ? null : draft.spot });
+  }
+
+  function closeSuggestions() {
+    searchNo.current++;
+    setTyped(null);
+    setSuggest(null);
+  }
+
+  /** Adds the backup service's places under the ones already listed. */
+  async function seeMore() {
+    if (!suggest) return;
+    const no = ++searchNo.current;
+    setTyped(null);
+    setSuggest({ ...suggest, loading: true, more: false });
+    const found = await findMore(suggest.text, suggest.items);
+    if (searchNo.current === no) setSuggest({ ...suggest, ...found, loading: false });
   }
 
   /** Picking a suggestion fills the name and the address together. */
   function chooseVenue(item: VenueSuggestion) {
     const fromAddress = suggest?.field === "address";
-    setTyped(null);
-    setSuggest(null);
+    closeSuggestions();
+    // The position belongs to the address, so it only comes along when the address does.
+    const spot = item.address ? item.spot : draft.spot;
     if (fromAddress) {
       // Choosing from the address box fills only the address; the name you typed stays, and is only filled when it was empty.
       onChange({
         ...draft,
         location: draft.location.trim() ? draft.location : item.name,
         address: item.address || draft.address,
+        spot,
         venueType: draft.venueType ?? (item.own ? normalizeVenueType(item.type) : null),
       });
       return;
     }
     // Choosing from the venue box fills the name and the address together; an own venue brings back the kind of place it was last used as.
-    onChange({ ...draft, location: item.name, address: item.address || draft.address, venueType: item.own ? normalizeVenueType(item.type) : draft.venueType });
+    onChange({ ...draft, location: item.name, address: item.address || draft.address, spot, venueType: item.own ? normalizeVenueType(item.type) : draft.venueType });
   }
 
   /** "Home" with no address reuses the last home's name and address. */
@@ -146,15 +203,14 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
     if (!home.ok || !home.value) return;
     const now = latest.current;
     if (now.address.trim() || now.auditorium.trim().toLowerCase() !== "home") return;
-    onChange({ ...now, location: now.location.trim() || home.value.name, address: home.value.address ?? "" });
+    onChange({ ...now, location: now.location.trim() || home.value.name, address: home.value.address ?? "", spot: null });
   }
 
   /** Enter keeps exactly what was typed (it may be a name no map knows, like "Home") and never submits the form. */
   function keepAsTyped(e: React.KeyboardEvent) {
     if (e.key !== "Enter") return;
     e.preventDefault();
-    setTyped(null);
-    setSuggest(null);
+    closeSuggestions();
   }
 
   const [typeMenu, setTypeMenu] = useState(false);
@@ -163,8 +219,8 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
   const shownType = draft.venueType ?? autoType;
 
   const suggestionList = (fieldName: "location" | "address") =>
-    suggest?.field === fieldName && suggest.items.length > 0 ? (
-      <SuggestionList data-venue-suggest scroll>
+    suggest?.field === fieldName ? (
+      <SuggestionList data-venue-suggest scroll aria-busy={suggest.loading}>
         {suggest.items.map((item) => (
           <SuggestionItem key={item.key}>
             <button type="button" onClick={() => chooseVenue(item)} className="press flex w-full items-center gap-3 px-3 py-2 text-left text-sm">
@@ -179,6 +235,25 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
             </button>
           </SuggestionItem>
         ))}
+        {suggest.loading && Array.from({ length: 3 }, (_, i) => (
+          <SuggestionItem key={`loading-${i}`}>
+            <div aria-hidden className="flex items-center gap-3 px-3 py-2">
+              <span className="skeleton h-8 w-8 shrink-0 rounded-full" />
+              <span className="flex flex-1 flex-col gap-1.5">
+                <span className="skeleton h-4 w-1/2 rounded" />
+                <span className="skeleton h-3 w-4/5 rounded" />
+              </span>
+            </div>
+          </SuggestionItem>
+        ))}
+        {suggest.more && (
+          <SuggestionItem>
+            <button type="button" onClick={() => void seeMore()} className="press w-full px-3 py-3 text-center text-sm font-medium text-black dark:text-white">See more</button>
+          </SuggestionItem>
+        )}
+        {suggest.note && (
+          <SuggestionItem><p role="status" className={`px-3 py-3 text-center ${SUGGESTION_NOTE}`}>{suggest.note}</p></SuggestionItem>
+        )}
       </SuggestionList>
     ) : null;
 

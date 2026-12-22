@@ -38,6 +38,16 @@ export const logEntrySchema = z.object({
   address: z.string().nullable(),
   /** The kind of place, when chosen; otherwise it follows the venue, or the kind of thing logged. */
   venueType: venueTypeSchema.nullable().optional(),
+  /** Where the address is, when it was picked from the suggestions; saved with the venue so its pin is exact. */
+  spot: z
+    .object({
+      latitude: z.number().min(-90).max(90),
+      longitude: z.number().min(-180).max(180),
+      city: z.string().nullable(),
+      country: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
   auditorium: z.string().nullable(),
   date: dateSchema.nullable(),
   time: z.string().nullable(),

@@ -2,7 +2,7 @@
 // Composition root: the only file that chooses which adapter backs each port.
 import { musicBrainzArtists } from "@/lib/adapters/musicbrainz/MusicBrainzArtists";
 import { openverseSearch } from "@/lib/adapters/openverse/OpenverseSearch";
-import { nominatimGeocoder } from "@/lib/adapters/geo/NominatimGeocoder";
+import { placeGeocoder } from "@/lib/adapters/geo/PlaceGeocoder";
 import { edgeAiProvider } from "@/lib/adapters/ai/EdgeAIProvider";
 import { supabaseAuth } from "@/lib/adapters/supabase/auth";
 import { activeStore } from "@/lib/files";
@@ -130,7 +130,7 @@ export const services: {
   images: supabaseImageRepository,
   notifications: supabaseNotificationRepository,
   storyViews: supabaseStoryViewRepository,
-  geo: nominatimGeocoder,
+  geo: placeGeocoder,
   media: openverseSearch,
   catalog: edgeCatalog,
   keys: supabaseKeyVault,

@@ -143,8 +143,8 @@ function StackEditView() {
         const points = hit ? await services.browse.venuePoints() : null;
         const point = points?.ok ? points.value.find((p) => p.id === hit?.id) : undefined;
         fields.venueId = hit?.id ?? null;
-        fields.venueLatitude = point?.latitude ?? null;
-        fields.venueLongitude = point?.longitude ?? null;
+        fields.venueLatitude = next.spot?.latitude ?? point?.latitude ?? null;
+        fields.venueLongitude = next.spot?.longitude ?? point?.longitude ?? null;
       }
     }
     if (!same(next.auditorium, original.auditorium)) fields.auditorium = next.auditorium;
