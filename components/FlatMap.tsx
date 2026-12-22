@@ -314,9 +314,6 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
         <RoundButton icon="plus" label="Zoom in" onClick={() => zoomBy(1)} />
         <RoundButton icon="minus" label="Zoom out" onClick={() => zoomBy(-1)} />
       </div>}
-      <span className={`pointer-events-none absolute rounded bg-white/70 ${fullScreen ? "right-2 top-[max(0.25rem,env(safe-area-inset-top))]" : "bottom-1 left-2"} px-1 text-[10px] text-neutral-700 dark:bg-black/50 dark:text-neutral-300`}>
-        © OpenStreetMap © CARTO
-      </span>
     </div>
   );
 }
