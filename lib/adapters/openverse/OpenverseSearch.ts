@@ -21,7 +21,13 @@ interface Row {
   license: string;
   license_version?: string | null;
   duration?: number | null;
+  tags?: ({ name?: string } | string)[] | null;
+  genres?: string[] | null;
 }
+
+/** Everything said about a song: its title, tags and genres. */
+const aboutOf = (row: Row): string =>
+  [row.title ?? "", ...(row.tags ?? []).map((t) => (typeof t === "string" ? t : t.name ?? "")), ...(row.genres ?? [])].join(" ").toLowerCase().slice(0, 600);
 
 const creditOf = (row: Row): MediaCredit => ({
   title: row.title?.trim() || "Untitled",
@@ -108,7 +114,7 @@ export const openverseSearch: MediaSearch = {
   async music(query): Promise<MediaTrack[]> {
     const rows = await search("audio", query, "category=music");
     const tracks = rows
-      .map((r): MediaTrack => ({ url: r.url, seconds: Math.round((r.duration ?? 0) / 1000), credit: creditOf(r) }))
+      .map((r): MediaTrack => ({ url: r.url, seconds: Math.round((r.duration ?? 0) / 1000), credit: creditOf(r), about: aboutOf(r) }))
       // A minute to five minutes loops without feeling abrupt and does not download a whole album.
       .filter((t) => t.seconds >= 60 && t.seconds <= 300);
     console.info("[story music]", `search "${query}": ${tracks.length} of ${rows.length} are 1 to 5 minutes long`);

@@ -146,8 +146,9 @@ const STORY_SCHEMA = {
       items: { type: "OBJECT", properties: { word: { type: "STRING" }, parts: { type: "ARRAY", items: { type: "STRING" } } }, required: ["word", "parts"] },
     },
     music: { type: "ARRAY", items: { type: "STRING" } },
+    style: { type: "STRING" },
   },
-  required: ["lines", "pictures", "music"],
+  required: ["lines", "pictures", "music", "style"],
 };
 
 interface Fact {
@@ -173,7 +174,7 @@ function randomLetters(): string {
 }
 
 /** SECURITY: the reply is untrusted text that only ever becomes a sentence or a search term, so it is trimmed and capped, and searches are stripped to plain words. */
-function validateStory(data: unknown, facts: Fact[]): unknown {
+function validateStory(data: unknown, facts: Fact[], looks: string[]): unknown {
   const raw = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
   const objects = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is Record<string, unknown> => !!x && typeof x === "object");
   const words = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[^\p{L}\p{N} '&-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -181,7 +182,7 @@ function validateStory(data: unknown, facts: Fact[]): unknown {
   const lines = objects(raw.lines).flatMap((line) => {
     // deno-lint-ignore no-control-regex
     const text = typeof line.text === "string" ? line.text.replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 240) : "";
-    const stickers = (Array.isArray(line.stickers) ? line.stickers : []).map((x) => words(x, 30)).filter(Boolean).slice(0, 2);
+    const stickers = (Array.isArray(line.stickers) ? line.stickers : []).map((x) => words(x, 30)).filter(Boolean).slice(0, 3);
     return typeof line.id === "string" && ids.has(line.id) && text ? [{ id: line.id, text, stickers }] : [];
   });
   const pictures = objects(raw.pictures).flatMap((p) => {
@@ -190,7 +191,9 @@ function validateStory(data: unknown, facts: Fact[]): unknown {
   }).slice(0, 8);
   const music = (Array.isArray(raw.music) ? raw.music : []).map((m) => words(m, 40)).filter(Boolean).slice(0, 4);
   if (pictures.length === 0 || music.length === 0) throw new ModelError("story reply was incomplete");
-  return { lines, pictures, music };
+  // An unknown look is left out, and the app picks one itself.
+  const style = typeof raw.style === "string" && looks.includes(raw.style.trim()) ? raw.style.trim() : null;
+  return { lines, pictures, music, style };
 }
 
 const isoDate = (value: unknown): value is string =>
@@ -305,6 +308,9 @@ serve(async (req) => {
     const formats = stringList(body.formats, "formats", 6);
     const recentMusic = stringList(body.recentMusic, "recentMusic", 12);
     const recentPictures = stringList(body.recentPictures, "recentPictures", 24);
+    // Each look is "id: what it is"; an older app sends none.
+    const looks = stringList(body.styles ?? [], "styles", 24);
+    const recentStyles = stringList(body.recentStyles ?? [], "recentStyles", 6);
     const facts = factList(body.facts);
     const stickers = stringList(body.stickers, "stickers", 20);
     const label = typeof body.label === "string" ? body.label.slice(0, 60) : "";
@@ -312,11 +318,11 @@ serve(async (req) => {
     const season = typeof body.season === "string" ? body.season.slice(0, 20) : "";
     request = {
       system: STORY_SYSTEM,
-      user: `Current date: ${today}\nStory: ${label}\nFacts:\n${facts.map((f) => `- id: ${f.id} | KEY: ${f.key} | ${f.say}`).join("\n") || "none"}\nTitles watched: ${titles.join("; ") || "none"}\nGenres: ${genres.join("; ") || "none"}\nDecades released: ${decades.join("; ") || "none"}\nOriginal languages: ${languages.join("; ") || "none"}\nPlaces watched: ${places.join("; ") || "none"}\nFormats: ${formats.join("; ") || "none"}\nFestival: ${festival}\nSeason: ${season}\nStickers always available: ${stickers.join("; ") || "none"}\nLetters for the pictures: ${randomLetters()}\nRecent pictures (do not repeat): ${recentPictures.join("; ") || "none"}\nRecent music (do not repeat): ${recentMusic.join("; ") || "none"}`,
+      user: `Current date: ${today}\nStory: ${label}\nFacts:\n${facts.map((f) => `- id: ${f.id} | KEY: ${f.key} | ${f.say}`).join("\n") || "none"}\nTitles watched: ${titles.join("; ") || "none"}\nGenres: ${genres.join("; ") || "none"}\nDecades released: ${decades.join("; ") || "none"}\nOriginal languages: ${languages.join("; ") || "none"}\nPlaces watched: ${places.join("; ") || "none"}\nFormats: ${formats.join("; ") || "none"}\nFestival: ${festival}\nSeason: ${season}\nStickers always available: ${stickers.join("; ") || "none"}\nLetters for the pictures: ${randomLetters()}\nRecent pictures (do not repeat): ${recentPictures.join("; ") || "none"}\nRecent music (do not repeat): ${recentMusic.join("; ") || "none"}\nBackground looks:\n${looks.join("\n") || "none"}\nRecent looks: ${recentStyles.join("; ") || "none"}`,
       geminiSchema: STORY_SCHEMA,
       jsonShape: STORY_SHAPE,
     };
-    validate = (data) => validateStory(data, facts);
+    validate = (data) => validateStory(data, facts, looks.map((l) => l.split(":")[0]));
   } else if (task === "ask") {
     const question = typeof body.question === "string" ? body.question.trim() : "";
     if (!question || question.length > 300) throw new HttpError(400, "Ask a question of up to 300 characters.");

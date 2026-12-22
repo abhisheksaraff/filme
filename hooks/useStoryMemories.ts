@@ -22,6 +22,10 @@ function spread(ids: string[], max: number): string[] {
   return Array.from({ length: max }, (_, i) => ids[Math.floor((i * ids.length) / max)]);
 }
 
+/** The ones already loaded for these viewings, without waiting. */
+export const knownMemories = (sessionIds: string[] | undefined): Memory[] =>
+  spread(sessionIds ?? [], MAX_VIEWINGS).flatMap((id) => known.get(id) ?? []);
+
 async function load(sessionId: string): Promise<Memory[]> {
   const hit = known.get(sessionId);
   if (hit) return hit;
@@ -34,9 +38,9 @@ async function load(sessionId: string): Promise<Memory[]> {
   return all;
 }
 
-/** Stubs and photos for the given viewings, stubs first; empty until they have loaded. */
-export function useStoryMemories(sessionIds: string[] | undefined, label: string): Memory[] {
-  const [memories, setMemories] = useState<Memory[]>([]);
+/** Stubs and photos for the given viewings, stubs first; null until they have loaded. */
+export function useStoryMemories(sessionIds: string[] | undefined): Memory[] | null {
+  const [memories, setMemories] = useState<Memory[] | null>(null);
   const key = spread(sessionIds ?? [], MAX_VIEWINGS).join(",");
 
   useEffect(() => {
@@ -44,13 +48,12 @@ export function useStoryMemories(sessionIds: string[] | undefined, label: string
     const ids = key ? key.split(",") : [];
     Promise.all(ids.map(load)).then((lists) => {
       if (cancelled) return;
-      const all = lists.flat();
-      setMemories(all);
+      setMemories(lists.flat());
     });
     return () => {
       cancelled = true;
     };
-  }, [key, label]);
+  }, [key]);
 
   return memories;
 }

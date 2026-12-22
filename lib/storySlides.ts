@@ -47,6 +47,7 @@ async function collectionSlide(rows: StatRow[], kind: StoryKind, period: string)
     topic: "collection",
     big: done ? name : count,
     say: done ? `You finished ${name}` : `You watched ${count} from ${name}`,
+    factKey: done ? count : `${left} left`,
     fact: done ? `You watched ${count} from it${whenOf(kind, period)}.` : left > 0 ? `You have ${left} left to finish it.` : null,
     posterPath: null,
     sessionIds: top.rows.map((r) => r.id),

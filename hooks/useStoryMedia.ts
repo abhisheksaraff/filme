@@ -18,14 +18,14 @@ export interface StoryMedia {
 }
 
 /** Empty lists until everything is ready; with no theme nothing is searched. */
-export function useStoryMedia(storyKey: string | null, mood: Mood | null, theme: StoryTheme | null): StoryMedia {
+export function useStoryMedia(storyKey: string | null, mood: Mood | null, theme: StoryTheme | null, fromAi = true): StoryMedia {
   const [media, setMedia] = useState<StoryMedia>({ stickers: [], tracks: [], ready: false });
 
   useEffect(() => {
     if (!storyKey || !mood || !theme) return;
     let cancelled = false;
     (async () => {
-      const found = await loadStoryMedia(storyKey, mood, theme);
+      const found = await loadStoryMedia(storyKey, mood, theme, fromAi);
       if (cancelled) return;
       // The story waits here, so its pictures and music are ready the moment it opens.
       const tracks = nextSong(storyKey, found.tracks);
@@ -41,7 +41,7 @@ export function useStoryMedia(storyKey: string | null, mood: Mood | null, theme:
     return () => {
       cancelled = true;
     };
-  }, [storyKey, mood, theme]);
+  }, [storyKey, mood, theme, fromAi]);
 
   return media;
 }

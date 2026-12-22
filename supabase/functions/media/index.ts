@@ -12,6 +12,9 @@ const TIMEOUT_MS = 10_000;
 // Each story uses a handful of searches; this is plenty for one person and stops a runaway loop.
 const DAILY_LIMIT = 300;
 
+const tagNames = (tags: unknown): string[] =>
+  (Array.isArray(tags) ? tags : []).flatMap((t) => (typeof t?.name === "string" ? [t.name] : [])).slice(0, 30);
+
 serve(async (req) => {
   const { userId } = await requireUser(req);
   const body = await readJson(req);
@@ -71,6 +74,8 @@ serve(async (req) => {
     // Only what the app uses goes back.
     const results = (data.results ?? []).map((r) => ({
       url: r.url, title: r.title, creator: r.creator, license: r.license, license_version: r.license_version, duration: r.duration, source: r.source,
+      // What a song is tagged as, so sad ones can be passed over.
+      ...(kind === "audio" ? { tags: tagNames(r.tags), genres: r.genres } : {}),
     }));
     return { results };
   }

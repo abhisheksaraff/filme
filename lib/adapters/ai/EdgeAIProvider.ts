@@ -1,5 +1,6 @@
 // lib/adapters/ai/EdgeAIProvider.ts
 // Sends ticket text to the `ai` Edge Function, which holds the keys and picks the model.
+import { styleById } from "@/lib/domain/storyStyles";
 import { normalizePlan } from "@/lib/domain/askPlan";
 import { normalizeFilter } from "@/lib/domain/askLog";
 import type { MovingDates } from "@/lib/domain/holidays";
@@ -50,7 +51,7 @@ export const edgeAiProvider: AiProvider = {
   },
 
   async storyTheme(input) {
-    const res = await callFunction<{ data: { lines?: unknown; pictures?: unknown; music?: unknown } }>("ai", {
+    const res = await callFunction<{ data: { lines?: unknown; pictures?: unknown; music?: unknown; style?: unknown } }>("ai", {
       task: "story",
       label: input.label,
       titles: input.titles.map((t) => t.slice(0, 80)),
@@ -65,6 +66,8 @@ export const edgeAiProvider: AiProvider = {
       stickers: input.stickers,
       recentMusic: input.recentMusic.map((t) => t.slice(0, 80)),
       recentPictures: input.recentPictures.map((t) => t.slice(0, 40)),
+      styles: input.styles,
+      recentStyles: input.recentStyles,
       today: new Date().toISOString(),
     });
     if (!res.ok) return fail(res.error);
@@ -76,12 +79,13 @@ export const edgeAiProvider: AiProvider = {
     for (const line of objects(res.value.data?.lines)) {
       if (typeof line.id !== "string") continue;
       if (typeof line.text === "string") lines[line.id] = line.text.trim().slice(0, 240);
-      picks[line.id] = strings(line.stickers, 2).map((x) => x.toLowerCase());
+      picks[line.id] = strings(line.stickers, 3).map((x) => x.toLowerCase());
     }
     const pictures = objects(res.value.data?.pictures).flatMap((p) => (typeof p.word === "string" && p.word.trim() ? [{ word: p.word.trim().slice(0, 40), parts: strings(p.parts, 2) }] : [])).slice(0, 8);
     const music = strings(res.value.data?.music, 4);
     if (pictures.length === 0 || music.length === 0) return fail("The AI gave no story theme.");
-    return ok({ lines, picks, pictures, music });
+    const style = styleById(typeof res.value.data?.style === "string" ? res.value.data.style : null)?.id ?? null;
+    return ok({ lines, picks, pictures, music, style });
   },
 
   async askLog(question) {

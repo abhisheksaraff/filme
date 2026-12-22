@@ -9,11 +9,13 @@ import type { Result } from "./result";
 export interface StoryTheme {
   /** The AI's wording of each fact, by the fact's id. */
   lines: Record<string, string>;
-  /** The stickers that go with each fact, by the fact's id: none, one or two names from `pictures` or the app's own. */
+  /** The stickers that go with each fact, by the fact's id: none, two or three names from `pictures` or the app's own. */
   picks: Record<string, string[]>;
   /** A thing to look for; `parts` are the separate things to try when a pair has one combined word that finds nothing. */
   pictures: { word: string; parts: string[] }[];
   music: string[];
+  /** The id of the background look it chose; null or missing when it chose none the app has. */
+  style?: string | null;
 }
 
 /** What the AI is told about a story. */
@@ -35,6 +37,9 @@ export interface StoryThemeInput {
   /** Music styles and pictures used for the last few stories, so the next one is different. */
   recentMusic: string[];
   recentPictures: string[];
+  /** The background looks to choose from, each "id: what it is", and the ids of the last few used. */
+  styles: string[];
+  recentStyles: string[];
 }
 
 /** The AI jobs the app uses. */

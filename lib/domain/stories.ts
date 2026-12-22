@@ -28,8 +28,6 @@ export type SlideDesign =
   | { type: "collection"; name: string; posters: string[]; done: boolean }
   /** Their photo, with posters of their titles fanned behind it. */
   | { type: "person"; name: string; posters: string[] }
-  /** Three posters to tap; the right one is revealed with each one's answer under it. */
-  | { type: "quiz"; choices: { title: string; posterPath: string | null; note: string }[]; answer: number }
   /** The last card: the top three posters, big. */
   | { type: "summary"; posters: string[] };
 
@@ -47,6 +45,8 @@ export interface Slide {
   design?: SlideDesign;
   /** One more full sentence from your own log, shown small under the main one. Null when there is none. */
   fact?: string | null;
+  /** The part of that sentence set large when it has a screen of its own. */
+  factKey?: string | null;
   /** How that compares with everyone else, from real figures; the AI may word it. */
   fun?: FunFact | null;
 }
@@ -132,6 +132,7 @@ function daySlides(rows: StatRow[], period: string): Slide[] {
         say: `${plural(ago, "year")} ago today you watched ${row.title}`,
         posterPath: row.posterPath,
         sessionIds: [row.id],
+        factKey: row.venue && row.place !== "home" ? row.venue : times === 1 ? null : `${times} times`,
         fact: row.venue && row.place !== "home" ? `You saw it at ${row.venue}.` : times === 1 ? "You have not watched it since." : `You have watched it ${times} times so far.`,
       };
     });
@@ -152,6 +153,7 @@ function periodSlides(all: StatRow[], kind: "month" | "year", period: string, ho
       posterPath: null,
       sessionIds: rows.map((row) => row.id),
       fact: stats.minutes > 0 ? `You spent ${formatDuration(stats.minutes)} in total.` : null,
+      factKey: formatDuration(stats.minutes),
       fun: hours ? pickFact(funFacts(rows, stats.minutes, kind, hours)) : null,
       // The most watched titles, if any have a poster; otherwise the slide stays plain.
       design: stats.topTitles.some((t) => posterOf(t.label))
@@ -174,6 +176,7 @@ function periodSlides(all: StatRow[], kind: "month" | "year", period: string, ho
     const home = place.label.trim().toLowerCase() === "home";
     const often = place.value > 1 ? ` ${place.value} times` : "";
     slides.push({
+      factKey: latest.title,
       fact: place.value > 1 ? `You were most recently there to see ${latest.title}.` : `You were there to see ${latest.title}.`,
       heading: "Favourite place",
       topic: "place",
@@ -190,6 +193,7 @@ function periodSlides(all: StatRow[], kind: "month" | "year", period: string, ho
       big: stats.formats[0].label,
       topic: "format",
       say: `You chose ${stats.formats[0].label}${stats.formats[0].value > 1 ? ` ${stats.formats[0].value} times` : ""}`,
+      factKey: `${Math.round((stats.formats[0].value / rows.length) * 100)}%`,
       fact: `You watched ${Math.round((stats.formats[0].value / rows.length) * 100)}% of your ${nounFor(rows, 2)} this way.`,
       posterPath: null,
       sessionIds: rows.filter((row) => row.format === stats.formats[0].label).map((row) => row.id),
@@ -206,7 +210,7 @@ function periodSlides(all: StatRow[], kind: "month" | "year", period: string, ho
       for (const row of inMonth) if (row.watchedOn?.length === 10) perDay.set(row.watchedOn, (perDay.get(row.watchedOn) ?? 0) + 1);
       const [topDay, topCount] = [...perDay].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
       const busiestDay = topDay && topCount > 1 ? `Your busiest day was ${shortDay(topDay)}, with ${topCount} ${nounFor(inMonth, topCount)}.` : null;
-      slides.push({ heading: "Busiest month", topic: "busy", big: name, say: `${name} was your biggest month, with ${busiest.value} ${nounFor(inMonth, busiest.value)}`, fact: busiestDay, posterPath: null, sessionIds: inMonth.map((row) => row.id), design: { type: "busy", posters: postersOf(inMonth, 12) } });
+      slides.push({ heading: "Busiest month", topic: "busy", big: name, say: `${name} was your biggest month, with ${busiest.value} ${nounFor(inMonth, busiest.value)}`, fact: busiestDay, factKey: busiestDay ? `${topCount} ${nounFor(inMonth, topCount)}` : null, posterPath: null, sessionIds: inMonth.map((row) => row.id), design: { type: "busy", posters: postersOf(inMonth, 12) } });
     }
   }
 
@@ -219,7 +223,7 @@ function periodSlides(all: StatRow[], kind: "month" | "year", period: string, ho
     const [first, second] = [...byVenue].sort((a, b) => b[1] - a[1]);
     // "Most" only when it is more than half of them.
     const from = !first || byVenue.size < 2 || first[1] === second[1] ? null : first[1] * 2 > out.length ? `Most of your outings came from ${first[0]}.` : `You went to ${first[0]} more than anywhere else.`;
-    slides.push({ heading: "Tickets", topic: "tickets", big: plural(tickets, "ticket"), say: `You collected ${plural(tickets, "ticket")}${whenOf(kind, period)}`, fact: from, posterPath: null, sessionIds: out.map((row) => row.id), design: { type: "tickets", posters: postersOf(out, 5) } });
+    slides.push({ heading: "Tickets", topic: "tickets", big: plural(tickets, "ticket"), say: `You collected ${plural(tickets, "ticket")}${whenOf(kind, period)}`, fact: from, factKey: first?.[0] ?? null, posterPath: null, sessionIds: out.map((row) => row.id), design: { type: "tickets", posters: postersOf(out, 5) } });
   }
   return slides;
 }

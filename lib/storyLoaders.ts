@@ -3,6 +3,8 @@
 // these when opened, and Home asks ahead of time for the stories it shows, so they are usually ready by the first tap.
 import { moodFor, type Mood } from "@/lib/domain/storyMood";
 import { ART_NAMES, isArt } from "@/lib/domain/storyArt";
+import { cheerfulFirst } from "@/lib/domain/storyMusic";
+import { fallbackStyle, STORY_STYLES, styleById, type StoryStyle } from "@/lib/domain/storyStyles";
 import { storyFacts, storyTitle, type Slide, type StoryKind } from "@/lib/domain/stories";
 import { clearStored, readStored, writeStored } from "@/lib/persistentCache";
 import type { StoryTheme, StoryThemeInput } from "@/lib/ports/ai";
@@ -12,7 +14,7 @@ import type { StatRow } from "@/lib/domain/stats";
 import { clearedPicture, stickerKind } from "@/lib/stickerPicture";
 import { publicHours } from "@/lib/publicStats";
 import { loadStorySlides } from "@/lib/storySlides";
-import { saveFirstTrack } from "@/lib/storyAudio";
+import { keptTracks, saveFirstTrack } from "@/lib/storyAudio";
 import { readCachedMoving } from "@/lib/theme";
 import { services } from "@/lib/services";
 
@@ -21,8 +23,8 @@ export interface StoryMediaFound {
   tracks: MediaTrack[];
 }
 
-/** A request with no reply by then counts as failed, so a story never waits for ever. */
-const GIVE_UP_MS = 60_000;
+/** With no reply by then the story opens without the AI; a late answer is still kept for the next time. */
+const GIVE_UP_MS = 30_000;
 const THEME_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
 const MEDIA_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 /** Stories saved without stickers look for them again, but not more than once a day. */
@@ -33,6 +35,7 @@ const mediaKey = (storyKey: string) => `story-media4:${storyKey}`;
 /** What the last few stories used, so the next one is told to pick something else. */
 const RECENT_MUSIC = { key: "filme-story-music2", max: 12 };
 const RECENT_PICTURES = { key: "filme-story-pictures", max: 24 };
+const RECENT_STYLES = { key: "filme-story-styles", max: 5 };
 // Enough picture searches for plenty of stickers, well inside the app's registered Openverse limits.
 const WANT_STICKERS = 16;
 const MAX_SEARCHES = 10;
@@ -86,7 +89,7 @@ function rememberRecent(kind: { key: string; max: number }, used: string[]): voi
 }
 
 /** What the app tells the AI apart from what recent stories used, which is added when it is asked. */
-export type StoryInput = Omit<StoryThemeInput, "recentMusic" | "recentPictures">;
+export type StoryInput = Omit<StoryThemeInput, "recentMusic" | "recentPictures" | "styles" | "recentStyles">;
 
 /** The most common values first, each once. */
 function mostCommon(values: (string | null | undefined)[], max: number): string[] {
@@ -115,7 +118,7 @@ export function storyThemeInput(rows: StatRow[], slides: Slide[], mood: Mood, ki
 }
 
 /** Lively styles tried, in a random order, when the AI's own find too little. */
-const LIVELY_MUSIC = ["funk", "disco", "house", "indie pop", "latin dance", "hip hop", "synthwave", "surf rock", "ska", "electro swing", "afrobeat", "pop punk"];
+const LIVELY_MUSIC = ["funk", "disco", "dance pop", "happy pop", "latin dance", "salsa", "samba", "surf rock", "ska", "electro swing", "afrobeat", "rockabilly"];
 
 /** Small words that only make a search miss. */
 const FILLER = new Set(["a", "an", "and", "the", "of", "with", "in", "on", "for", "to", "or", "music", "song", "songs", "soundtrack", "track", "style"]);
@@ -158,23 +161,29 @@ async function askTheme(storyKey: string, input: StoryInput): Promise<Result<Sto
     console.info("[story ai]", `${storyKey}: using the theme saved before (kept 90 days; refresh the story to ask again)`, kept);
     return { ok: true, value: kept };
   }
-  const asked = { ...input, recentMusic: recent(RECENT_MUSIC), recentPictures: recent(RECENT_PICTURES) };
+  const asked = { ...input, recentMusic: recent(RECENT_MUSIC), recentPictures: recent(RECENT_PICTURES), styles: STORY_STYLES.map((s) => `${s.id}: ${s.about}`), recentStyles: recent(RECENT_STYLES) };
   // What the AI is sent and what it answers, for looking into a story's stickers and music.
   console.info("[story ai]", `${storyKey}: asking the AI`, asked);
-  const res = await Promise.race([
-    services.ai.storyTheme(asked),
-    new Promise<Result<never>>((resolve) => setTimeout(() => resolve(fail("The AI took too long to answer.")), GIVE_UP_MS)),
-  ]);
-  if (!res.ok) {
-    console.info("[story ai]", `${storyKey}: the AI did not answer: ${res.error}`);
+  const answer = services.ai.storyTheme(asked).then((res) => {
+    if (!res.ok) {
+      console.info("[story ai]", `${storyKey}: the AI did not answer: ${res.error}`);
+      return res;
+    }
+    console.info("[story ai]", `${storyKey}: the AI answered`, res.value);
+    writeStored(themeKey(storyKey), res.value);
+    rememberRecent(RECENT_MUSIC, res.value.music);
+    rememberRecent(RECENT_PICTURES, res.value.pictures.map((p) => p.word));
+    if (res.value.style) rememberRecent(RECENT_STYLES, [res.value.style]);
     return res;
-  }
-  console.info("[story ai]", `${storyKey}: the AI answered`, res.value);
-  writeStored(themeKey(storyKey), res.value);
-  rememberRecent(RECENT_MUSIC, res.value.music);
-  rememberRecent(RECENT_PICTURES, res.value.pictures.map((p) => p.word));
-  return res;
+  });
+  return Promise.race([answer, new Promise<Result<never>>((resolve) => setTimeout(() => resolve(fail("The AI took too long to answer.")), GIVE_UP_MS))]);
 }
+
+/** What a story uses when the AI cannot be reached: its own sentences, the app's own stickers and lively music. */
+export const themeWithoutAi = (): StoryTheme => ({ lines: {}, picks: {}, pictures: [], music: shuffled(LIVELY_MUSIC).slice(0, 4), style: null });
+
+/** The look of a story: the AI's choice, or one that is always the same for that story. */
+export const styleFor = (storyKey: string, theme: StoryTheme | null): StoryStyle => styleById(theme?.style) ?? fallbackStyle(storyKey);
 
 /** Up to two stickers for one search, picked at random from its top results. */
 async function stickersNamed(query: string, festival: boolean): Promise<MediaPicture[]> {
@@ -214,7 +223,8 @@ async function findTracks(styles: string[]): Promise<MediaTrack[]> {
   const queries = [...new Set([...styles, ...shuffled(LIVELY_MUSIC)].map(shortSearch).filter(Boolean))].slice(0, MAX_MUSIC_SEARCHES);
   for (const query of queries) {
     if (found.size >= WANT_TRACKS) break;
-    const track = shuffled(await services.media.music(query)).find((t) => !found.has(t.url));
+    // At random, but songs that sound cheerful from what is written about them come before the rest, and sad ones are left out.
+    const track = cheerfulFirst(shuffled(await services.media.music(query)), (t) => t.about ?? t.credit.title.toLowerCase()).find((t) => !found.has(t.url));
     if (!track) continue;
     found.set(track.url, track);
     console.info("[story music]", `"${query}": picked ${track.credit.title}`);
@@ -223,12 +233,19 @@ async function findTracks(styles: string[]): Promise<MediaTrack[]> {
   return [...found.values()];
 }
 
-/** The story's sticker pictures and music: the saved ones, or searched for using the AI's picks. */
-export function loadStoryMedia(storyKey: string, mood: Mood, theme: StoryTheme): Promise<StoryMediaFound> {
-  return once(`media:${storyKey}`, () => findMedia(storyKey, mood, theme));
+/**
+ * The story's sticker pictures and music: the saved ones, or searched for using the AI's picks. With `keep` off (the story opened
+ * without the AI) nothing is remembered, so the next opening gets the full story.
+ */
+export function loadStoryMedia(storyKey: string, mood: Mood, theme: StoryTheme, keep = true): Promise<StoryMediaFound> {
+  return once(`media:${storyKey}:${keep}`, async () => {
+    const found = await findMedia(storyKey, mood, theme, keep);
+    // No song could be found: ones other stories kept on the phone are played instead.
+    return found.tracks.length > 0 ? found : { ...found, tracks: shuffled(await keptTracks()) };
+  });
 }
 
-async function findMedia(storyKey: string, mood: Mood, theme: StoryTheme): Promise<StoryMediaFound> {
+async function findMedia(storyKey: string, mood: Mood, theme: StoryTheme, keep: boolean): Promise<StoryMediaFound> {
   const kept = readStored<StoryMediaFound & { lookedAt: number }>(mediaKey(storyKey), MEDIA_KEEP_MS);
   // What was found before stays; whichever of the two is missing is looked for again, once a day.
   if (kept && ((kept.stickers.length > 0 && kept.tracks.length > 0) || Date.now() - kept.lookedAt < RETRY_MS)) {
@@ -248,7 +265,7 @@ async function findMedia(storyKey: string, mood: Mood, theme: StoryTheme): Promi
   console.info("[story pictures]", `${storyKey}: ${stickers.length} stickers found`);
   const found = { stickers, tracks, lookedAt: Date.now() };
   // Nothing found at all is not remembered, so a slow moment does not leave the story bare.
-  if (stickers.length > 0 || tracks.length > 0) writeStored(mediaKey(storyKey), found);
+  if (keep && (stickers.length > 0 || tracks.length > 0)) writeStored(mediaKey(storyKey), found);
   return found;
 }
 

@@ -221,24 +221,87 @@ input, textarea, [contenteditable="true"] {
 }
 
 /* Story stickers drift a little, each on its own timing. Only used when animations are on. */
-@keyframes sticker-drift {
-  0%, 100% { translate: 0 0; }
-  50% { translate: 0 -10px; }
-}
-.sticker-drift {
-  animation: sticker-drift 6s ease-in-out infinite;
-}
-
 /* The story's progress bar filling over one slide's time. */
 @keyframes story-fill {
   from { width: 0; }
   to { width: 100%; }
 }
-/* Story slides: a grid scrolling in columns, and a ring or spiral turning slowly. */
-@keyframes story-col-up { to { transform: translateY(-50%); } }
-@keyframes story-col-down { from { transform: translateY(-50%); } to { transform: translateY(0); } }
-@keyframes story-spin { to { transform: rotate(360deg); } }
-.story-spin { animation: story-spin linear infinite; }
+/* A story is shown on a phone-shaped stage: 100cqw is its width everywhere inside. */
+.story-frame { container-type: size; }
+.story-stage {
+  position: absolute; left: 50%; top: 50%; width: min(100cqw, 46.21cqh); aspect-ratio: 390 / 844;
+  transform: translate(-50%, -50%); container-type: inline-size; pointer-events: none;
+}
+/* While paused or held, everything that moves stops where it is. */
+.story-still * { animation-play-state: paused !important; }
+
+/* The wall of posters and the column up the side. */
+.story-wall { left: 50%; top: -38cqw; width: 190cqw; margin-left: -95cqw; transform: rotate(-10deg); }
+.story-side { left: 65cqw; top: -30cqw; width: 40cqw; transform: rotate(5deg); }
+.story-run { display: flex; gap: 3cqw; width: max-content; margin-bottom: 3cqw; will-change: transform; }
+.story-wall .story-run:nth-child(2) { margin-bottom: 70cqw; }
+.story-side .story-run { flex-direction: column; }
+.story-run img { flex: none; width: 34cqw; height: 51cqw; object-fit: cover; border-radius: 2.4cqw; box-shadow: 0 1.5cqw 4cqw rgba(0, 0, 0, 0.32); }
+.story-run img.wide { width: 84cqw; }
+.story-side .story-run img { width: 38cqw; height: 57cqw; }
+.story-side .story-run img.round { height: 38cqw; border-radius: 50%; }
+.story-side .story-run img.wide { width: 44cqw; height: 28cqw; }
+.story-moving .story-run { animation: story-slide var(--seconds) linear infinite var(--way); }
+.story-moving .story-side .story-run { animation-name: story-climb; }
+@keyframes story-slide { to { transform: translateX(calc(-50% - 1.5cqw)); } }
+@keyframes story-climb { to { transform: translateY(calc(-50% - 1.5cqw)); } }
+
+/* Pictures arrive first, one after another. */
+.story-arrive .pic-pop { animation: pic-pop 0.65s cubic-bezier(0.2, 1.35, 0.4, 1) both; animation-delay: calc(var(--k, 0) * 60ms + 80ms); }
+.story-arrive .pic-fade { animation: pic-fade 0.6s ease-out both; }
+@keyframes pic-pop { from { opacity: 0; transform: scale(0.55); } }
+@keyframes pic-fade { from { opacity: 0; } }
+
+/* Then the words, word by word, all within about three quarters of a second. Each look has its own small move. */
+.word { display: inline-block; }
+[class*="words-"] .word {
+  animation: var(--move, pic-fade) var(--long, 0.45s) var(--ease, cubic-bezier(0.2, 0.8, 0.3, 1)) both;
+  animation-delay: calc(var(--k) * 30ms + var(--wait));
+}
+[class*="words-"] .words-small { animation: pic-fade 0.45s ease-out both; animation-delay: calc(var(--wait) + 200ms); }
+.words-sweep { --move: none; }
+.words-sweep .words-line {
+  -webkit-mask: linear-gradient(105deg, #000 40%, transparent 60%) 100% 0 / 300% 100%; mask: linear-gradient(105deg, #000 40%, transparent 60%) 100% 0 / 300% 100%;
+  animation: words-sweep 0.65s ease-out both; animation-delay: var(--wait);
+}
+@keyframes words-sweep { to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+.words-curtain { --move: words-curtain; }
+.words-curtain .word { transform-origin: 50% 100%; }
+@keyframes words-curtain { from { opacity: 0; transform: scaleY(1.35); } }
+.words-silk { --move: words-silk; --long: 0.55s; }
+@keyframes words-silk { from { opacity: 0; transform: translateX(0.3em) skewX(-10deg); } }
+.words-bubble { --move: words-bubble; --ease: cubic-bezier(0.3, 1.4, 0.5, 1); }
+@keyframes words-bubble { from { opacity: 0; transform: translateY(0.45em); } }
+.words-melt { --move: words-melt; }
+.words-melt .word { transform-origin: 50% 0; }
+@keyframes words-melt { from { opacity: 0; transform: scale(1.06, 0.7); } }
+.words-toss { --move: words-toss; --ease: cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes words-toss { from { opacity: 0; transform: rotate(calc(var(--r) * 9deg)) scale(0.82); } }
+.words-turn { --move: words-turn; }
+@keyframes words-turn { from { opacity: 0; transform: perspective(6em) rotateY(70deg); } }
+.words-swing { --move: words-swing; --long: 0.6s; --ease: ease-out; }
+.words-swing .word { transform-origin: 50% -0.8em; }
+@keyframes words-swing { from { opacity: 0; transform: rotate(-7deg); } 55% { opacity: 1; transform: rotate(2.5deg); } }
+.words-roll { --move: words-roll; }
+@keyframes words-roll { from { opacity: 0; transform: translateX(-0.45em) rotate(-7deg); } }
+.words-rise { --move: words-rise; }
+@keyframes words-rise { from { clip-path: inset(0 0 105% 0); transform: translateY(0.7em); } to { clip-path: inset(-10% -10% -25% -10%); transform: none; } }
+.words-neon { --move: words-neon; }
+@keyframes words-neon { from { opacity: 0; text-shadow: 0 0 1em #fff; } 60% { opacity: 1; text-shadow: 0 0 0.7em rgba(255, 255, 255, 0.7); } }
+.words-title { --move: words-title; --long: 0.55s; }
+@keyframes words-title { from { opacity: 0; letter-spacing: 0.06em; } }
+.words-blink { --move: words-blink; --ease: steps(3); }
+@keyframes words-blink { from { opacity: 0; transform: translateY(0.3em); } }
+.words-settle { --move: words-settle; }
+@keyframes words-settle { from { opacity: 0; transform: translateY(-0.25em) rotate(calc(var(--r) * 3deg)); } }
+.words-fade { --move: pic-fade; --long: 0.55s; }
+.words-drift { --move: words-drift; --long: 0.55s; }
+@keyframes words-drift { from { opacity: 0; transform: scale(0.86); } }
 
 /* Dropdowns read at hint size, so their choices ("Any type", "Choose a format") fit their pill instead of being cut off. */
 select {

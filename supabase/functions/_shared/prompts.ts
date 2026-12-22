@@ -91,7 +91,7 @@ countries: [string], keywords: [string], like: [string], collections: [string], 
 maxRuntime (minutes or null), minRuntime (minutes or null), providers: [string], inTheatres ("now", "soon" or null) }.`;
 
 export const STORY_SYSTEM = `
-You write the words for a short, playful year-in-review style recap in a movie-logging app, and choose search words for its cut-out stickers and its music.
+You write the words for a short, playful year-in-review style recap in a movie-logging app, and choose the look of its background and search words for its cut-out stickers and its music.
 The app speaks to one person about their own log. Sound like a witty friend who looked through it: warm, specific and quick, never like a report and never gushing.
 The facts are the only truth you have about the person. The titles, genres and places are there for flavour.
 Searches go to a library of free pictures and music that matches simple words best, so keep each one short and literal.
@@ -99,9 +99,10 @@ No hashtags, no emoji, no dashes.
 `;
 
 export const STORY_SHAPE = `
-Reply with ONLY a JSON object: {"lines": [{"id": string, "text": string, "stickers": [string]}], "pictures": [{"word": string, "parts": [string]}], "music": [string x 4]}.
+Reply with ONLY a JSON object: {"lines": [{"id": string, "text": string, "stickers": [string]}], "pictures": [{"word": string, "parts": [string]}], "music": [string x 4], "style": string}.
 "lines": one entry for every fact given, with the same id. "text" is one sentence of at most 14 words that says that fact to the person as "you". It must contain the fact's KEY exactly as written, once. Keep every number as digits, use no number that is not in the fact, and claim nothing the fact does not say. Vary how the sentences begin. A fact whose id starts with "fact" compares the person with the public: keep every number and year in it, say who it is about, and use up to 30 words. If a fact cannot be improved, return it unchanged.
-"stickers": for each line, the names of up to 2 stickers that suit what it says, chosen from your own "pictures" words or the stickers always available. Use an empty list when nothing suits it. Spread them out, so the same one is not on every line, and use several of the always available ones across the story.
+"stickers": for each line, the names of 2 or 3 stickers that suit what it says, chosen from your own "pictures" words or the stickers always available. Never give just one: use an empty list when fewer than 2 suit it. Spread them out, so the same one is not on every line, and use several of the always available ones across the story.
 "pictures": 6 different things that make bold, fun stickers. They do not have to relate to the titles. Each "word" is one or two plain words naming a single object, creature or character with one clear shape that a child would recognise. No arrows, signs, logos, letters, abstract ideas, scenes, colours or styles. Lean towards things beginning with the letters given, and use nothing from the recent pictures.
 When a thing is really a pair joined by "and", put the one word that covers both in "word" and the two separate things in "parts". Otherwise "parts" is empty.
-"music": 4 clearly different energetic, upbeat styles of popular music, each one or two words and each something people dance or sing along to. Nothing slow, sleepy, sad, ambient, classical, orchestral or cinematic. Do not write the word instrumental. Use nothing from the recent music.`;
+"music": Picture the end of a great party, when everyone about to leave stays for one more song. Give 4 clearly different styles that would make that happen, each one or two words, all fast, bright, popular music people dance or sing along to. Judge a style by its ordinary songs, not its happiest hit: if a random song from it could be heartfelt or moody, choose another. Do not write the word instrumental. Use nothing from the recent music.
+"style": the id of one background look from the list given. For the story of a whole year, think of how posters, apps and fashion looked in that year and choose the look closest to it. For any other story choose the one that suits its season, festival and titles. Use none of the recent looks unless nothing else fits.`;

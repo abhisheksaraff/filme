@@ -12,7 +12,7 @@ export interface Mood {
   season: string;
   /** The festival's own phrases to search for cut-out pictures, best first; empty with no festival. */
   stickers: string[];
-  /** The festival's own phrases to search for music, best first; empty with no festival. */
+  /** The festival's own cheerful phrases to search for music, best first; empty with no festival. */
   music: string[];
 }
 
@@ -20,19 +20,19 @@ const SEASON_HUE = { winter: 215, spring: 140, summer: 32, autumn: 18 } as const
 
 /** What to look for on each festival's days; the first words describe the picture, the rest are fallbacks. */
 const FESTIVAL: Record<string, { stickers: string[]; music: string[] }> = {
-  "new-year": { stickers: ["fireworks", "champagne", "party popper"], music: ["new year celebration instrumental", "upbeat party instrumental"] },
-  valentines: { stickers: ["red rose", "heart", "love letter"], music: ["romantic piano instrumental", "soft love acoustic instrumental"] },
-  "lunar-new-year": { stickers: ["red lantern", "dragon", "red envelope"], music: ["chinese new year instrumental", "guzheng instrumental"] },
-  "st-patricks": { stickers: ["shamrock", "pot of gold", "leprechaun hat"], music: ["celtic folk instrumental", "irish fiddle instrumental"] },
-  easter: { stickers: ["easter egg", "bunny", "tulip"], music: ["spring acoustic instrumental", "gentle spring piano"] },
-  "eid-al-fitr": { stickers: ["crescent moon", "lantern", "mosque"], music: ["oud instrumental", "calm middle eastern instrumental"] },
-  "eid-al-adha": { stickers: ["crescent moon", "lantern", "mosque"], music: ["oud instrumental", "calm middle eastern instrumental"] },
-  "canada-day": { stickers: ["maple leaf", "fireworks", "canadian flag"], music: ["folk acoustic summer instrumental", "upbeat acoustic instrumental"] },
-  birthday: { stickers: ["birthday cake", "party hat", "balloons"], music: ["happy upbeat instrumental", "party instrumental"] },
-  diwali: { stickers: ["diya lamp", "rangoli", "firework"], music: ["sitar instrumental", "indian classical instrumental"] },
-  halloween: { stickers: ["jack o lantern", "ghost", "witch hat"], music: ["spooky ambient instrumental", "halloween instrumental"] },
-  hanukkah: { stickers: ["menorah", "dreidel", "star of david"], music: ["hanukkah instrumental", "klezmer instrumental"] },
-  christmas: { stickers: ["christmas ornament", "candy cane", "snowman"], music: ["christmas bells instrumental", "festive piano instrumental"] },
+  "new-year": { stickers: ["fireworks", "champagne", "party popper"], music: ["new year party", "party dance"] },
+  valentines: { stickers: ["red rose", "heart", "love letter"], music: ["happy love pop", "soul love"] },
+  "lunar-new-year": { stickers: ["red lantern", "dragon", "red envelope"], music: ["chinese new year", "chinese festival drums"] },
+  "st-patricks": { stickers: ["shamrock", "pot of gold", "leprechaun hat"], music: ["irish jig", "irish dance"] },
+  easter: { stickers: ["easter egg", "bunny", "tulip"], music: ["happy spring", "cheerful ukulele"] },
+  "eid-al-fitr": { stickers: ["crescent moon", "lantern", "mosque"], music: ["arabic dance", "arabic pop"] },
+  "eid-al-adha": { stickers: ["crescent moon", "lantern", "mosque"], music: ["arabic dance", "arabic pop"] },
+  "canada-day": { stickers: ["maple leaf", "fireworks", "canadian flag"], music: ["upbeat folk", "summer party"] },
+  birthday: { stickers: ["birthday cake", "party hat", "balloons"], music: ["birthday party", "happy party"] },
+  diwali: { stickers: ["diya lamp", "rangoli", "firework"], music: ["bhangra", "indian dance"] },
+  halloween: { stickers: ["jack o lantern", "ghost", "witch hat"], music: ["halloween party", "spooky funk"] },
+  hanukkah: { stickers: ["menorah", "dreidel", "star of david"], music: ["klezmer dance", "klezmer"] },
+  christmas: { stickers: ["christmas ornament", "candy cane", "snowman"], music: ["jingle bells", "upbeat christmas"] },
 };
 
 function seasonOf(month: number): keyof typeof SEASON_HUE {

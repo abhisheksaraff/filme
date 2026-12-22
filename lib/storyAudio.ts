@@ -16,6 +16,28 @@ const STORE = "filme-music";
 /** Tracks kept on the phone; the oldest go first when a new story's track is saved. */
 const KEEP = 6;
 
+/** What is known about each kept track, by its address, so one can be played in another story and still be credited. */
+const KNOWN = "filme-music-known";
+function knownTracks(): Record<string, MediaTrack> {
+  try {
+    const all = JSON.parse(localStorage.getItem(KNOWN) ?? "{}") as unknown;
+    return all && typeof all === "object" ? (all as Record<string, MediaTrack>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The tracks kept on the phone, for a story that can find none. */
+export async function keptTracks(): Promise<MediaTrack[]> {
+  if (!hasStore()) return [];
+  try {
+    const known = knownTracks();
+    return (await (await caches.open(STORE)).keys()).flatMap((request) => known[request.url] ?? []);
+  } catch {
+    return [];
+  }
+}
+
 const hasStore = () => typeof caches !== "undefined";
 
 /** Downloads a track and keeps it on the phone. False when the music site does not allow it or the download fails. */
@@ -29,7 +51,15 @@ async function saveTrack(track: MediaTrack): Promise<boolean> {
     await store.put(track.url, res);
     // Only the newest few stay, so the music cannot slowly fill the phone.
     const kept = await store.keys();
-    for (const old of kept.slice(0, Math.max(0, kept.length - KEEP))) await store.delete(old);
+    const old = kept.slice(0, Math.max(0, kept.length - KEEP));
+    for (const request of old) await store.delete(request);
+    try {
+      const known = { ...knownTracks(), [new Request(track.url).url]: track };
+      for (const request of old) delete known[request.url];
+      localStorage.setItem(KNOWN, JSON.stringify(known));
+    } catch {
+      // It still plays in its own story.
+    }
     return true;
   } catch {
     return false;
