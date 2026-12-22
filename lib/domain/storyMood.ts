@@ -10,19 +10,15 @@ export interface Mood {
   holiday: Theme | null;
   /** "winter", "spring", "summer" or "autumn". */
   season: string;
-  /** Phrases to search for cut-out pictures, best first. */
+  /** The festival's own phrases to search for cut-out pictures, best first; empty with no festival. */
   stickers: string[];
-  /** Phrases to search for music, best first. */
+  /** Things that suit any story, used when the other searches find too little. */
+  spareStickers: string[];
+  /** The festival's own phrases to search for music, best first; empty with no festival. */
   music: string[];
 }
 
 const SEASON_HUE = { winter: 215, spring: 140, summer: 32, autumn: 18 } as const;
-const SEASON_MUSIC = {
-  winter: "calm piano winter instrumental",
-  spring: "gentle acoustic spring instrumental",
-  summer: "warm chill summer instrumental",
-  autumn: "cozy autumn acoustic instrumental",
-} as const;
 
 /** What to look for on each festival's days; the first words describe the picture, the rest are fallbacks. */
 const FESTIVAL: Record<string, { stickers: string[]; music: string[] }> = {
@@ -70,13 +66,13 @@ export function moodFor(kind: StoryKind, period: string, moving: MovingDates): M
   // Rotate the general list by the period so each story gets its own picks.
   const start = hash(period) % GENERAL_STICKERS.length;
   const general = [...GENERAL_STICKERS.slice(start), ...GENERAL_STICKERS.slice(0, start)];
-  const yearly = kind === "year" ? ["cinematic orchestral instrumental"] : [];
 
   return {
     hue: holiday ? holiday.hue : SEASON_HUE[season],
     holiday,
     season,
-    stickers: [...(festival?.stickers ?? []), ...general],
-    music: [...(festival?.music ?? []), ...yearly, SEASON_MUSIC[season]],
+    stickers: festival?.stickers ?? [],
+    spareStickers: general,
+    music: festival?.music ?? [],
   };
 }

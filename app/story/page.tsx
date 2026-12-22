@@ -22,6 +22,7 @@ import { gradientFor, gradientFromPicture, type Gradient } from "@/lib/color";
 import { moodFor } from "@/lib/domain/storyMood";
 import { readCachedAppearance, readCachedMoving } from "@/lib/theme";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
+import { headlineOf } from "@/lib/domain/storyText";
 import { buildStory, storyTitle, validPeriod, type Slide, type StoryKind } from "@/lib/domain/stories";
 import { loadStatRows } from "@/lib/home/rows";
 import { homeSnapshot } from "@/lib/home/session";
@@ -30,6 +31,8 @@ import type { StatRow } from "@/lib/domain/stats";
 
 /** How long a slide stays before the next one. */
 const SLIDE_MS = 6000;
+/** A finger resting this long pauses the story; anything shorter is a tap. */
+const HOLD_MS = 220;
 
 function isKind(value: string | null): value is StoryKind {
   return value === "day" || value === "month" || value === "year";
@@ -51,8 +54,11 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, x: number, y: number,
   return top;
 }
 
-/** Long answers (a long film title) step down a size, so they stay within three lines. */
-const bigSize = (text: string) => (text.length > 28 ? "text-2xl" : "text-3xl");
+/** The key part of a sentence: huge when short, stepping down so a long film title stays within three lines. */
+const keySize = (text: string) => (text.length > 26 ? "text-3xl" : text.length > 12 ? "text-4xl" : "text-6xl");
+
+/** Works that may be used without naming their maker. */
+const noCreditNeeded = (license: string) => /\b(CC0|PDM)\b/i.test(license);
 
 function StoryView() {
   const ready = useRequireSession();
@@ -91,7 +97,7 @@ function StoryView() {
   // What the AI is told: the story's own headlines, once they are known. The searches wait for its answer.
   const themeInput = useMemo(
     () =>
-      slides && mood ? storyThemeInput(rows, slides, mood, isKind(kind) ? storyTitle(kind, period) : "") : null,
+      slides && mood ? isKind(kind) ? storyThemeInput(rows, slides, mood, kind, period) : null : null,
     [rows, slides, mood, kind, period],
   );
   const themeState = useStoryTheme(storyKey, themeInput);
@@ -147,12 +153,47 @@ function StoryView() {
   const lastIndex = slides ? slides.length - 1 : 0;
   // A quiz waits for its answer before the story goes on.
   const waiting = slides?.[index]?.design?.type === "quiz" && picks[index] === undefined;
+  /** Paused with the button, until it is pressed again or you move to another slide. */
+  const [paused, setPaused] = useState(false);
+  /** Paused by a finger resting on the story, until it is lifted. */
+  const [held, setHeld] = useState(false);
+  const still = paused || held;
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The tap that ends a hold is not a tap on the story. */
+  const skipClick = useRef(false);
+  /** What is left of the current slide's time, so a pause goes on from where it stopped. */
+  const time = useRef({ slide: "", left: SLIDE_MS });
   // Goes on by itself; stops on the last slide.
   useEffect(() => {
-    if (!slides || !started || index >= lastIndex || waiting) return;
-    const timer = setTimeout(() => setIndex((i) => Math.min(i + 1, lastIndex)), SLIDE_MS);
-    return () => clearTimeout(timer);
-  }, [slides, started, index, lastIndex, taps, waiting]);
+    if (!slides || !started || index >= lastIndex || waiting || still) return;
+    const slideKey = `${index}-${taps}`;
+    if (time.current.slide !== slideKey) time.current = { slide: slideKey, left: SLIDE_MS };
+    const from = Date.now();
+    const timer = setTimeout(() => setIndex((i) => Math.min(i + 1, lastIndex)), time.current.left);
+    return () => {
+      clearTimeout(timer);
+      if (time.current.slide === slideKey) time.current.left = Math.max(0, time.current.left - (Date.now() - from));
+    };
+  }, [slides, started, index, lastIndex, taps, waiting, still]);
+  // The music stops and goes on with the story.
+  const holdMusic = music.hold;
+  useEffect(() => holdMusic(still), [holdMusic, still]);
+
+  /** Starts counting towards a hold, except on buttons that do something of their own. */
+  function press(target: EventTarget) {
+    skipClick.current = false;
+    if (!started || (target as Element).closest?.("[data-nohold]")) return;
+    holdTimer.current = setTimeout(() => {
+      skipClick.current = true;
+      setHeld(true);
+    }, HOLD_MS);
+  }
+
+  function release() {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+    setHeld(false);
+  }
 
   // Reaching the last slide counts as watching it to the end: it leaves the row under the search and joins the replay circle.
   const finishedMark = useRef<string | null>(null);
@@ -166,6 +207,7 @@ function StoryView() {
 
   function step(by: 1 | -1) {
     if (!slides) return;
+    setPaused(false);
     const next = index + by;
     if (next >= slides.length) {
       // A replay goes straight on to the next story; the tap that began it already allows sound.
@@ -179,7 +221,7 @@ function StoryView() {
 
   /** Draws the current slide onto a canvas and downloads it as a PNG. */
   async function savePicture() {
-    if (!slide) return;
+    if (!slide || !words) return;
     const canvas = document.createElement("canvas");
     canvas.width = 1080;
     canvas.height = 1920;
@@ -242,43 +284,27 @@ function StoryView() {
         // Left out of the picture.
       }
     }
-    // The same order as on screen: the label, the picture, the answer, its detail, the AI's line, then the fact.
-    ctx.fillStyle = "#ffffff99";
+    // The same order as on screen: the picture, the sentence with its key part large, then the small fact.
     ctx.textAlign = "center";
-    ctx.font = "600 36px sans-serif";
-    ctx.fillText(slide.heading.toUpperCase(), 540, 260);
-    let textTop = 900;
+    let textTop = 820;
     if (slide.design?.type === "summary") {
-      // The summary card: a soft panel with the top titles on the left and the totals on the right.
+      // The summary card: a soft panel with the top titles and one line for the rest.
       const card = slide.design;
+      const fit = (text: string, width: number) => {
+        let cut = text;
+        while (ctx.measureText(cut).width > width && cut.length > 4) cut = cut.slice(0, -2);
+        return cut === text ? text : `${cut.trimEnd()}…`;
+      };
       ctx.fillStyle = "#00000040";
       ctx.beginPath();
-      ctx.roundRect(140, 360, 800, 620, 60);
+      ctx.roundRect(140, 480, 800, 180 + card.top.length * 90, 60);
       ctx.fill();
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#ffffff8c";
-      ctx.font = "600 28px sans-serif";
-      ctx.fillText("TOP TITLES", 200, 450);
       ctx.fillStyle = "#ffffff";
-      ctx.font = "40px sans-serif";
-      card.top.forEach((t, i) => {
-        const text = `${i + 1}  ${t}`;
-        let cut = text;
-        while (ctx.measureText(cut).width > 400 && cut.length > 4) cut = cut.slice(0, -2);
-        ctx.fillText(cut === text ? text : `${cut.trimEnd()}…`, 200, 520 + i * 80);
-      });
-      const cells = [["TIME", card.time], ["VIEWINGS", String(card.viewings)], ...(card.genre ? [["TOP GENRE", card.genre]] : []), ...(card.place ? [["TOP PLACE", card.place]] : [])];
-      cells.forEach(([label, value], i) => {
-        ctx.fillStyle = "#ffffff8c";
-        ctx.font = "600 28px sans-serif";
-        ctx.fillText(label, 640, 450 + i * 130);
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "40px sans-serif";
-        let cut = value;
-        while (ctx.measureText(cut).width > 260 && cut.length > 4) cut = cut.slice(0, -2);
-        ctx.fillText(cut === value ? value : `${cut.trimEnd()}…`, 640, 500 + i * 130);
-      });
-      ctx.textAlign = "center";
+      ctx.font = "500 52px sans-serif";
+      card.top.forEach((t, i) => ctx.fillText(fit(t, 700), 540, 590 + i * 90));
+      ctx.fillStyle = "#ffffffb3";
+      ctx.font = "38px sans-serif";
+      ctx.fillText(fit(card.details.join(" · "), 700), 540, 600 + card.top.length * 90);
       textTop = 1120;
     } else if (poster) {
       try {
@@ -294,24 +320,25 @@ function StoryView() {
         // Without the poster the text is simply placed higher.
       }
     }
-    ctx.fillStyle = "#ffffff";
-    ctx.font = `400 ${slide.big.length > 28 ? 60 : 72}px serif`;
-    let below = wrap(ctx, slide.big, 540, textTop, 900, slide.big.length > 28 ? 74 : 86) + 90;
-    if (slide.caption) {
-      ctx.fillStyle = "#ffffffe6";
-      ctx.font = "500 48px sans-serif";
-      ctx.fillText(slide.caption, 540, below);
-      below += 100;
+    let below = textTop;
+    if (words.before) {
+      ctx.fillStyle = "#ffffffd9";
+      ctx.font = "400 56px serif";
+      below = wrap(ctx, words.before, 540, below, 860, 70) + 130;
     }
-    if (aiLine) {
-      ctx.fillStyle = "#ffffffcc";
-      ctx.font = "italic 44px serif";
-      below = wrap(ctx, aiLine, 540, below + 10, 860, 58) + 100;
+    const keyPx = words.key.length > 26 ? 76 : words.key.length > 12 ? 100 : 150;
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `400 ${keyPx}px serif`;
+    below = wrap(ctx, words.key, 540, below + (keyPx > 100 ? 20 : 0), 920, keyPx * 1.1) + 95;
+    if (words.after) {
+      ctx.fillStyle = "#ffffffd9";
+      ctx.font = "400 56px serif";
+      below = wrap(ctx, words.after, 540, below, 860, 70) + 95;
     }
     if (slide.fact) {
-      ctx.fillStyle = "#ffffff99";
+      ctx.fillStyle = "#ffffffa6";
       ctx.font = "38px sans-serif";
-      wrap(ctx, slide.fact, 540, below + 20, 860, 52);
+      wrap(ctx, slide.fact, 540, below, 860, 52);
     }
     ctx.fillStyle = "#ffffff66";
     ctx.font = "36px sans-serif";
@@ -380,25 +407,35 @@ function StoryView() {
   const poster = tmdbImageUrl(slide?.posterPath, "w342");
   const grad = (slide?.posterPath ? grads[slide.posterPath] : undefined) ?? gradientFor((mood?.hue ?? 220) + index * 28);
   const last = slides !== null && index === slides.length - 1;
-  // One of the AI's lines for each slide, taken in turn; a quiz has its question instead.
-  const lines = themeState.theme?.lines ?? [];
-  const aiLine = slide && slide.design?.type !== "quiz" && lines.length > 0 ? lines[index % lines.length] : null;
-  // Whatever is on screen from Openverse is credited on the last slide.
+  const words = slide ? headlineOf(slide, themeState.theme?.lines) : null;
+  // Whatever is on screen from Openverse is credited on the last slide, unless its licence asks for no credit.
   const credits = [
     ...(music.playing ? [music.playing.credit] : []),
     ...(pool.length > 0 && pool[0].kind === "picture" ? media.stickers.map((m) => m.credit) : []),
-  ].map((c) => `${c.title}${c.creator ? ` by ${c.creator}` : ""}, ${c.license}`);
+  ].filter((c) => !noCreditNeeded(c.license)).map((c) => `${c.title}${c.creator ? ` by ${c.creator}` : ""}, ${c.license}`);
 
   return (
     <main
       className="fixed inset-0 flex select-none flex-col text-white [-webkit-touch-callout:none]"
       style={{ background: `linear-gradient(160deg, ${grad.from}, ${grad.to})`, transform: pull > 0 ? `translateY(${pull}px)` : undefined, transition: pulling ? "none" : "transform 200ms ease-out" }}
-      onClick={() => { music.touch(); setTaps((n) => n + 1); }}
+      onClickCapture={(e) => {
+        if (!skipClick.current) return;
+        skipClick.current = false;
+        e.stopPropagation();
+      }}
+      onClick={() => { music.touch(); if (!paused) setTaps((n) => n + 1); }}
+      onPointerDown={(e) => press(e.target)}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onPointerLeave={release}
+      onContextMenu={(e) => e.preventDefault()}
       onTouchStart={(e) => { touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
       onTouchMove={(e) => {
         const start = touchStart.current;
         if (!start) return;
         const dy = e.touches[0].clientY - start.y;
+        // A moving finger is a swipe, not a hold.
+        if (Math.hypot(dy, e.touches[0].clientX - start.x) > 10 && !held && holdTimer.current) clearTimeout(holdTimer.current);
         // Only a mostly downward drag pulls the story along.
         if (dy > 0 && dy > Math.abs(e.touches[0].clientX - start.x)) {
           setPulling(true);
@@ -424,14 +461,20 @@ function StoryView() {
             {i < index || (i === index && started && !waiting && (!animate || last)) ? (
               <div className="h-full w-full bg-white" />
             ) : i === index && started && !waiting ? (
-              <div key={`${index}-${taps}`} className="h-full bg-white" style={{ animation: `story-fill ${SLIDE_MS}ms linear forwards` }} />
+              <div key={`${index}-${taps}`} className="h-full bg-white" style={{ animation: `story-fill ${SLIDE_MS}ms linear forwards`, animationPlayState: still ? "paused" : "running" }} />
             ) : null}
           </div>
         ))}
       </div>
-      <div className="relative z-50 flex items-center justify-between px-4 py-3 text-sm text-white/70">
+      <div data-nohold className="relative z-50 flex items-center justify-between px-4 py-3 text-sm text-white/70">
         <span>{isKind(kind) ? storyTitle(kind, period) : ""}{mood?.holiday ? ` · ${mood.holiday.name}` : ""}</span>
         <span className="flex items-center gap-3">
+          {started && (
+            <button type="button" aria-label={paused ? "Play the story" : "Pause the story"}
+              onClick={(e) => { e.stopPropagation(); setPaused((p) => !p); }} className="relative z-10 px-2">
+              <Icon name={paused ? "play" : "pause"} size={22} />
+            </button>
+          )}
           {music.available && (
             <button type="button" aria-pressed={music.on} aria-label={music.on ? "Turn the music off" : "Turn the music on"}
               onClick={(e) => { e.stopPropagation(); music.toggle(); }} className="relative z-10 px-2">
@@ -455,8 +498,6 @@ function StoryView() {
 
         {slide && (
           <>
-            {/* What the slide is about: small, spaced out and soft, so the answer below leads. */}
-            <p className="text-xs font-medium uppercase tracking-[0.2em] text-white/60">{slide.heading}</p>
             {slide.design ? (
               <StoryDesign design={slide.design} animate={animate} memories={memories} picked={picks[index] ?? null}
                 onPick={(i) => { setPicks((p) => ({ ...p, [index]: i })); setTaps((n) => n + 1); music.touch(); }} />
@@ -464,19 +505,17 @@ function StoryView() {
               // eslint-disable-next-line @next/next/no-img-element
               <img src={poster} alt="" className="w-40 rounded-xl shadow-lg" />
             )}
-            {/* The answer and its detail read as one: big serif, then a bright line straight under it. */}
-            <div className="flex flex-col items-center gap-1.5">
-              <p className={`line-clamp-3 font-serif font-normal leading-tight text-white ${bigSize(slide.big)}`}>{slide.big}</p>
-              {slide.caption && <p className="text-lg font-medium text-white/90">{slide.caption}</p>}
-            </div>
-            {/* The AI's line about the story: italic and soft, between the answer and the fact. */}
-            {aiLine && <p className="max-w-xs font-serif text-base italic text-white/80">{aiLine}</p>}
-            {/* A plain fact from your own log: smaller and softer, a little apart, like a footnote. */}
-            {slide.fact && <p className="mt-2 max-w-xs text-sm text-white/60">{slide.fact}</p>}
+            {/* One sentence said to you, with its key part huge so it is read first. */}
+            {words && (
+              <p className="pointer-events-none max-w-sm text-balance font-serif text-xl leading-snug text-white/85 [text-shadow:0_1px_10px_rgba(0,0,0,0.35)]">
+                {words.before && <span className="block">{words.before}</span>}
+                <span className={`my-1 line-clamp-3 block leading-[1.08] text-white ${keySize(words.key)}`}>{words.key}</span>
+                {words.after && <span className="block">{words.after}</span>}
+              </p>
+            )}
+            {slide.fact && <p className="pointer-events-none max-w-xs text-sm text-white/65 [text-shadow:0_1px_8px_rgba(0,0,0,0.35)]">{slide.fact}</p>}
             {last && credits.length > 0 && (
-              <ul className="absolute inset-x-6 bottom-6 flex flex-col gap-0.5 text-[11px] leading-snug text-white/50">
-                {credits.slice(0, 5).map((c) => <li key={c} className="truncate">{c}</li>)}
-              </ul>
+              <p className="absolute inset-x-6 bottom-4 text-[10px] leading-snug text-white/45">{credits.join(" · ")}</p>
             )}
           </>
         )}

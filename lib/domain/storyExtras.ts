@@ -5,11 +5,10 @@
 // summary card made for saving and sharing.
 import { computeStats, formatDuration, type StatRow } from "./stats";
 import { spokenDay } from "./dates";
-import type { Slide } from "./stories";
+import { whenOf, type Slide, type StoryKind } from "./stories";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const shortDay = (date: string) => spokenDay(date, false);
 const isDay = (date: string | null): date is string => !!date && date.length === 10;
 const postersOf = (rows: StatRow[], max: number): string[] => [...new Set(rows.map((r) => r.posterPath).filter((p): p is string => p !== null))].slice(0, max);
@@ -46,27 +45,28 @@ const COMPARISONS: [number, string][] = [
   [10080, "whole weeks"],
 ];
 
-/** How many days the period has: 30 or so for a month, 365 or 366 for a year. */
-function daysIn(period: string): number {
-  const year = Number(period.slice(0, 4));
-  if (period.length === 7) return new Date(year, Number(period.slice(5, 7)), 0).getDate();
-  return new Date(year, 1, 29).getMonth() === 1 ? 366 : 365;
+/** A slow wall of posters behind a slide with no picture of its own; nothing when there are too few to fill it. */
+function backdrop(rows: StatRow[]): Slide["design"] {
+  const posters = postersOf(rows, 12);
+  return posters.length >= 3 ? { type: "busy", posters } : undefined;
 }
 
-function timeSlide(rows: StatRow[], period: string, random: () => number): Slide | null {
+function timeSlide(rows: StatRow[], kind: StoryKind, period: string, random: () => number): Slide | null {
   const minutes = computeStats(rows, null).minutes;
   if (minutes < 60) return null;
   const fits = COMPARISONS.map(([each, what]) => ({ n: Math.round(minutes / each), what })).filter((c) => c.n >= 2 && c.n <= 40);
   if (fits.length === 0) return null;
   const pick = fits[Math.floor(random() * fits.length)];
-  const perDay = period.length === 10 ? 0 : Math.round(minutes / daysIn(period));
+  const time = minutes >= 120 ? `${Math.round(minutes / 60)} hours` : `${minutes} minutes`;
   return {
     heading: "Time watching",
-    big: minutes >= 120 ? `${Math.round(minutes / 60)} hours` : `${minutes} minutes`,
-    caption: `As long as ${pick.n} ${pick.what}`,
-    fact: perDay >= 1 ? `About ${formatDuration(perDay)} a day` : null,
+    topic: "time",
+    big: time,
+    say: `You spent ${time} watching${whenOf(kind, period)}`,
+    fact: `As long as ${pick.n} ${pick.what}`,
     posterPath: null,
     sessionIds: rows.map((r) => r.id),
+    design: backdrop(rows),
   };
 }
 
@@ -77,8 +77,9 @@ function eraSlide(rows: StatRow[]): Slide | null {
   const oldest = [...titles].sort((a, b) => a.year - b.year)[0];
   return {
     heading: "Your era",
+    topic: "era",
     big: String(average),
-    caption: "The average year your titles came out",
+    say: `Your titles come from around ${average} on average`,
     fact: oldest.year < average ? `The oldest was ${oldest.title}, from ${oldest.year}` : null,
     posterPath: oldest.posterPath,
     sessionIds: oldest.rows.map((r) => r.id),
@@ -98,13 +99,12 @@ function weekSlide(rows: StatRow[]): Slide | null {
   const most = Math.max(...counts);
   if (most < 2 || counts.filter((c) => c === most).length > 1) return null;
   const top = counts.indexOf(most);
-  const none = DAY_NAMES.filter((_, i) => counts[i] === 0);
-  const fewest = DAY_NAMES[counts.indexOf(Math.min(...counts))];
   return {
     heading: "Favourite day",
+    topic: "week",
     big: `${DAY_NAMES[top]}s`,
-    caption: `${most} of your ${dated.length} viewings`,
-    fact: none.length === 1 ? `None on a ${none[0]}` : none.length === 0 ? `Fewest on ${fewest}s` : null,
+    say: `${DAY_NAMES[top]}s are your favourite day to watch`,
+    fact: `${most} of your ${dated.length} viewings`,
     posterPath: null,
     sessionIds: dated.filter((r) => new Date(`${r.watchedOn}T12:00`).getDay() === top).map((r) => r.id),
     design: { type: "week", counts: week, top: (top + 6) % 7 },
@@ -126,8 +126,9 @@ function streakSlide(rows: StatRow[]): Slide | null {
   return {
     heading: "Longest streak",
     big: `${best.length} days in a row`,
-    caption: `${shortDay(start)} to ${shortDay(end)}`,
-    fact: `${plural(during.length, "viewing")} during it`,
+    topic: "streak",
+    say: `You watched something ${best.length} days in a row`,
+    fact: `${shortDay(start)} to ${shortDay(end)}`,
     posterPath: null,
     sessionIds: during.map((r) => r.id),
     design: { type: "streak", days: best.length, posters: postersOf(during, 7) },
@@ -143,8 +144,9 @@ function personSlide(rows: StatRow[]): Slide | null {
   const names = byTitle(theirs).map((t) => t.title);
   return {
     heading: "Seen the most of",
+    topic: "person",
     big: top[0],
-    caption: `In ${top[1].size} of your titles`,
+    say: `${top[0]} was part of ${top[1].size} of your titles`,
     fact: names.length === 2 ? `${names[0]} and ${names[1]}` : `Including ${names[0]} and ${names[1]}`,
     posterPath: null,
     sessionIds: theirs.map((r) => r.id),
@@ -163,7 +165,7 @@ function quizSlide(rows: StatRow[], random: () => number): Slide | null {
     questions.push({
       heading: "Quick quiz",
       big: "Which did you watch first?",
-      caption: null,
+      say: "Which did you watch first?",
       fact: null,
       posterPath: null,
       design: { type: "quiz", answer: choices.indexOf(dated[0]), choices: choices.map((t) => ({ title: t.title, posterPath: t.posterPath, note: shortDay(t.rows[0].watchedOn as string) })) },
@@ -180,7 +182,7 @@ function quizSlide(rows: StatRow[], random: () => number): Slide | null {
     questions.push({
       heading: "Quick quiz",
       big: "Which did you rate highest?",
-      caption: null,
+      say: "Which did you rate highest?",
       fact: null,
       posterPath: null,
       design: { type: "quiz", answer: choices.indexOf(rated[0]), choices: choices.map((t) => ({ title: t.title, posterPath: t.posterPath, note: `${t.rating}/10` })) },
@@ -208,34 +210,34 @@ function clockSlide(rows: StatRow[]): Slide | null {
   });
   if (timed.length < 3) return null;
   const groups = [
-    { name: "Night owl", when: "after 9 PM", has: (h: number) => h >= 21 || h < 4 },
-    { name: "Evening regular", when: "between 5 and 9 PM", has: (h: number) => h >= 17 && h < 21 },
-    { name: "Afternoon watcher", when: "between noon and 5 PM", has: (h: number) => h >= 12 && h < 17 },
-    { name: "Early bird", when: "before noon", has: (h: number) => h >= 4 && h < 12 },
+    { name: "a night owl", when: "after 9 PM", has: (h: number) => h >= 21 || h < 4 },
+    { name: "an evening regular", when: "between 5 and 9 PM", has: (h: number) => h >= 17 && h < 21 },
+    { name: "an afternoon watcher", when: "between noon and 5 PM", has: (h: number) => h >= 12 && h < 17 },
+    { name: "an early bird", when: "before noon", has: (h: number) => h >= 4 && h < 12 },
   ].map((g) => ({ ...g, count: timed.filter((t) => g.has(t.hour)).length }));
   const top = [...groups].sort((a, b) => b.count - a.count)[0];
   if (top.count / timed.length < 0.4) return null;
-  // The latest start counts the small hours as later than the evening.
-  const latest = [...timed].sort((a, b) => ((b.hour + 20) % 24) - ((a.hour + 20) % 24))[0];
   return {
     heading: "Night owl or early bird",
+    topic: "clock",
     big: top.name,
-    caption: `${top.count} of ${timed.length} started ${top.when}`,
-    fact: `Your latest start was ${latest.row.time?.trim()}, for ${latest.row.title}`,
+    say: `You're ${top.name}`,
+    fact: `${top.count} of ${timed.length} started ${top.when}`,
     posterPath: null,
     sessionIds: timed.filter((t) => top.has(t.hour)).map((t) => t.row.id),
+    design: backdrop(rows),
   };
 }
 
-/** The last slide of a month or year: the top five, the time, the top genre and place on one card. */
-export function summarySlide(rows: StatRow[], label: string): Slide | null {
+/** The last slide of a month or year: the top three with their posters, and the rest in one line. */
+export function summarySlide(rows: StatRow[], label: string, when: string): Slide | null {
   const stats = computeStats(rows, null);
   if (stats.viewings < 2) return null;
-  const top = stats.topTitles.slice(0, 5).map((t) => t.label);
+  const top = stats.topTitles.slice(0, 3).map((t) => t.label);
   return {
     heading: label,
     big: "That's a wrap",
-    caption: null,
+    say: `That's a wrap${when.replace(" in ", " on ")}`,
     fact: null,
     posterPath: null,
     sessionIds: rows.map((r) => r.id),
@@ -243,34 +245,31 @@ export function summarySlide(rows: StatRow[], label: string): Slide | null {
       type: "summary",
       top,
       posters: top.map((title) => rows.find((r) => r.title === title)?.posterPath ?? null).filter((p): p is string => p !== null).slice(0, 3),
-      time: formatDuration(stats.minutes),
-      viewings: stats.viewings,
-      genre: stats.genres[0]?.label ?? null,
-      place: stats.venues[0]?.label ?? null,
+      details: [stats.minutes > 0 ? formatDuration(stats.minutes) : null, stats.genres[0]?.label, stats.venues[0]?.label].filter((x): x is string => !!x),
     },
   };
 }
+
+/** Every kind of extra slide for a month or year, or the few that suit "On this day". */
+function makersFor(rows: StatRow[], kind: StoryKind, period: string, random: () => number): (() => Slide | null)[] {
+  const time = () => timeSlide(rows, kind, period, random);
+  const clock = () => clockSlide(rows);
+  if (kind === "day") return [time, () => eraSlide(rows), () => personSlide(rows), clock];
+  return [time, () => eraSlide(rows), () => weekSlide(rows), () => streakSlide(rows), () => personSlide(rows), () => quizSlide(rows, random), clock];
+}
+
+/** All the extra slides the log has enough for, whether or not they are picked this time. */
+export const everyExtraSlide = (rows: StatRow[], kind: StoryKind, period: string): Slide[] =>
+  makersFor(rows, kind, period, Math.random).flatMap((make) => make() ?? []);
 
 /**
  * Two or three extra slides picked at random for a month or year, one at most for "On this day", from the ones the log
  * has enough for. Each build picks again, so opening or refreshing a story gives a different mix.
  */
-export function extraSlides(rows: StatRow[], kind: "day" | "month" | "year", period: string, random: () => number = Math.random): Slide[] {
-  const makers: (() => Slide | null)[] =
-    kind === "day"
-      ? [() => timeSlide(rows, period, random), () => eraSlide(rows), () => personSlide(rows), () => clockSlide(rows)]
-      : [
-          () => timeSlide(rows, period, random),
-          () => eraSlide(rows),
-          () => weekSlide(rows),
-          () => streakSlide(rows),
-          () => personSlide(rows),
-          () => quizSlide(rows, random),
-          () => clockSlide(rows),
-        ];
+export function extraSlides(rows: StatRow[], kind: StoryKind, period: string, random: () => number = Math.random): Slide[] {
   const want = kind === "day" ? 1 : 2 + (random() < 0.5 ? 1 : 0);
   const out: Slide[] = [];
-  for (const make of shuffled(makers, random)) {
+  for (const make of shuffled(makersFor(rows, kind, period, random), random)) {
     if (out.length >= want) break;
     const slide = make();
     if (slide) out.push(slide);

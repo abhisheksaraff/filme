@@ -11,6 +11,8 @@ export interface MediaCredit {
 
 export interface MediaPicture {
   url: string;
+  /** The picture has a see-through pattern painted on as its background, which is cleared before it is shown. */
+  painted?: boolean;
   credit: MediaCredit;
 }
 
@@ -23,6 +25,6 @@ export interface MediaTrack {
 export interface MediaSearch {
   /** PNG pictures for a phrase; callers check which are real cut-outs. */
   pictures(query: string): Promise<MediaPicture[]>;
-  /** Instrumental music for a phrase, a minute to a few minutes long. */
+  /** Music for a phrase, a minute to a few minutes long. */
   music(query: string): Promise<MediaTrack[]>;
 }

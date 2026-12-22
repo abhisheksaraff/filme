@@ -7,7 +7,7 @@ export type IconName =
   | "note" | "trash" | "edit" | "filter" | "shuffle" | "refresh" | "database" | "watch" | "sliders" | "image" | "bell" | "archive"
   | "calendarPlus" | "check" | "back" | "search" | "user" | "undo" | "open" | "sparkle" | "globe" | "chart"
   | "map" | "film" | "mic" | "masks" | "tv" | "stubUpload" | "clock" | "sortNew" | "sortOld" | "sortHigh" | "sortLow" | "minus" | "palette" | "key" | "folder" | "logout" | "left" | "right" | "layers" | "fan" | "posterFrame" | "coverFrame" | "none" | "eye" | "sound" | "mute"
-  | "dancer" | "comedy" | "stadium" | "tent" | "car" | "people" | "plane" | "pin" | "chevronDown" | "grip" | "link" | "trophy" | "eyeOff" | "arrowRight" | "save";
+  | "dancer" | "comedy" | "stadium" | "tent" | "car" | "people" | "plane" | "pin" | "chevronDown" | "grip" | "link" | "trophy" | "eyeOff" | "arrowRight" | "save" | "pause" | "play";
 
 interface Props {
   name: IconName;
@@ -53,6 +53,8 @@ export default function Icon({ name, size = 20, filled = false }: Props) {
         <path d="M16 9.5l5 5M21 9.5l-5 5" />
       </>
     ),
+    pause: <path d="M9 5.500v13M15 5.500v13" />,
+    play: <path fill={fill} d="M8 5l11 7-11 7z" />,
     trophy: <path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 20h6M10 17h4" />,
     link: (
       <>

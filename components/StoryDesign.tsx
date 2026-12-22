@@ -37,13 +37,12 @@ function Podium({ ranked }: { ranked: { title: string; posterPath: string | null
   );
   return (
     <>
-      {/* Faded, blurred posters of the runners-up behind everything, each with its title in small text. */}
+      {/* Faded, blurred posters of the runners-up behind everything. */}
       <div className={BACK}>
         {[second, third].map((p, i) => p && url(p) && (
           <div key={p.title} className={`absolute w-36 opacity-25 ${i === 0 ? "-left-8 top-[18%] -rotate-6" : "-right-8 bottom-[16%] rotate-6"}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={url(p) as string} alt="" className="w-full rounded-lg blur-[1.5px]" />
-            <p className="mt-1 truncate text-[10px] text-white">{p.title}</p>
           </div>
         ))}
       </div>
@@ -71,8 +70,8 @@ function Podium({ ranked }: { ranked: { title: string; posterPath: string | null
   );
 }
 
-/** A still map of the venue, a small mosaic of posters from there, and the other places in small text. */
-function Place({ name, posters, others }: { name: string; posters: string[]; others: string[] }) {
+/** A still map of the venue and a small mosaic of posters from there. */
+function Place({ name, posters }: { name: string; posters: string[] }) {
   const [point, setPoint] = useState<VenuePoint | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -94,17 +93,16 @@ function Place({ name, posters, others }: { name: string; posters: string[]; oth
       </div>
       <div className="flex flex-col items-center">
         {point && (
-          <div className="pointer-events-none relative isolate h-44 w-44 overflow-hidden rounded-3xl shadow-2xl">
+          <div className="pointer-events-none relative isolate h-52 w-52 overflow-hidden rounded-3xl shadow-2xl">
             <FlatMap points={[point]} focus={{ lon: point.longitude, lat: point.latitude, zoom: 14 }} still pinIcon="film" className="h-full" />
           </div>
         )}
         <div className={`flex justify-center ${point ? "-mt-6" : ""}`}>
           {tiles.slice(0, 6).map((t, i) => (
             // eslint-disable-next-line @next/next/no-img-element
-            <img key={t.url} src={t.url} alt="" className={`relative w-14 rounded-md shadow-lg ${i > 0 ? "-ml-3" : ""}`} style={{ transform: `rotate(${(i % 2 ? 1 : -1) * (4 + i)}deg)`, zIndex: i }} />
+            <img key={t.url} src={t.url} alt="" className={`relative w-16 rounded-md shadow-lg ${i > 0 ? "-ml-3" : ""}`} style={{ transform: `rotate(${(i % 2 ? 1 : -1) * (4 + i)}deg)`, zIndex: i }} />
           ))}
         </div>
-        {others.length > 0 && <p className="mt-3 text-xs text-white/60">Also: {others.join(" · ")}</p>}
       </div>
     </>
   );
@@ -112,8 +110,8 @@ function Place({ name, posters, others }: { name: string; posters: string[]; oth
 
 const SYMBOLS: IconName[] = ["film", "ticket", "tv", "mic", "masks", "star", "image", "sparkle"];
 
-/** Drawn symbols in a ring, turning slowly, with the other formats in small text. */
-function Formats({ others, animate }: { others: string[]; animate: boolean }) {
+/** Drawn symbols in a ring, turning slowly. */
+function Formats({ animate }: { animate: boolean }) {
   return (
     <div className="flex flex-col items-center">
       <div className="relative h-56 w-56">
@@ -133,7 +131,6 @@ function Formats({ others, animate }: { others: string[]; animate: boolean }) {
         </div>
         <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white"><Icon name="film" size={72} /></span>
       </div>
-      {others.length > 0 && <p className="mt-3 text-xs text-white/60">Also: {others.join(" · ")}</p>}
     </div>
   );
 }
@@ -193,7 +190,7 @@ function Week({ counts, top }: { counts: number[]; top: number }) {
     <div className="flex h-36 items-end gap-2.5">
       {counts.map((n, i) => (
         <div key={i} className="flex flex-col items-center gap-1.5">
-          <span className={`text-xs ${i === top ? "font-semibold text-white" : "text-white/50"}`}>{n}</span>
+          {i === top && <span className="text-xs font-semibold text-white">{n}</span>}
           <div className={`w-6 rounded-full ${i === top ? "bg-white" : "bg-white/30"}`} style={{ height: `${Math.max(6, (n / most) * 96)}px` }} />
           <span className={`text-xs ${i === top ? "font-semibold text-white" : "text-white/50"}`}>{WEEK[i]}</span>
         </div>
@@ -262,7 +259,7 @@ function Person({ name, posters }: { name: string; posters: string[] }) {
 function Quiz({ choices, answer, picked, onPick }: { choices: { title: string; posterPath: string | null; note: string }[]; answer: number; picked: number | null; onPick?: (i: number) => void }) {
   const done = picked !== null;
   return (
-    <div className="relative z-20 flex flex-col items-center gap-3">
+    <div data-nohold className="relative z-20 flex flex-col items-center gap-3">
       <div className="flex items-start gap-3">
         {choices.map((c, i) => {
           const url = tmdbImageUrl(c.posterPath, "w185");
@@ -289,41 +286,23 @@ function Quiz({ choices, answer, picked, onPick }: { choices: { title: string; p
   );
 }
 
-/** The whole story on one card: the top five on the left, the time, top genre and top place on the right. */
+/** The whole story on one card: the top three posters big, their titles, and everything else in one line. */
 function Summary({ design }: { design: Extract<SlideDesign, { type: "summary" }> }) {
   const tiles = posterTiles(design.posters);
-  const cells = [
-    { label: "Time", value: design.time },
-    { label: "Viewings", value: String(design.viewings) },
-    ...(design.genre ? [{ label: "Top genre", value: design.genre }] : []),
-    ...(design.place ? [{ label: "Top place", value: design.place }] : []),
-  ];
   return (
-    <div className="w-72 rounded-3xl bg-black/25 p-5 text-left shadow-2xl backdrop-blur-sm">
+    <div className="w-72 rounded-3xl bg-black/25 p-5 shadow-2xl backdrop-blur-sm">
       {tiles.length > 0 && (
-        <div className="mb-4 flex justify-center">
+        <div className="mb-5 flex justify-center">
           {tiles.map((t, i) => (
             // eslint-disable-next-line @next/next/no-img-element
-            <img key={t.url} src={t.url} alt="" className={`relative w-16 rounded-md shadow-lg ${i > 0 ? "-ml-3" : ""}`} style={{ transform: `rotate(${(i - 1) * 7}deg)`, zIndex: i === 1 ? 5 : i }} />
+            <img key={t.url} src={t.url} alt="" className={`relative w-24 rounded-lg shadow-xl ${i > 0 ? "-ml-4" : ""}`} style={{ transform: `rotate(${(i - (tiles.length - 1) / 2) * 7}deg)`, zIndex: i === 1 ? 5 : i }} />
           ))}
         </div>
       )}
-      <div className="grid grid-cols-2 gap-x-4">
-        <div className="min-w-0">
-          <p className="text-[10px] uppercase tracking-[0.18em] text-white/55">Top titles</p>
-          <ol className="mt-1 flex flex-col gap-0.5 text-sm text-white">
-            {design.top.map((t, i) => <li key={t} className="truncate"><span className="text-white/55">{i + 1}</span> {t}</li>)}
-          </ol>
-        </div>
-        <div className="flex min-w-0 flex-col gap-2">
-          {cells.map((c) => (
-            <div key={c.label} className="min-w-0">
-              <p className="text-[10px] uppercase tracking-[0.18em] text-white/55">{c.label}</p>
-              <p className="truncate text-sm text-white">{c.value}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+      <ol className="flex flex-col gap-1 text-base font-medium text-white">
+        {design.top.map((t) => <li key={t} className="truncate">{t}</li>)}
+      </ol>
+      {design.details.length > 0 && <p className="mt-3 text-sm text-white/70">{design.details.join(" · ")}</p>}
     </div>
   );
 }
@@ -335,8 +314,8 @@ export default function StoryDesign({ design, animate, memories, picked = null, 
   if (design.type === "person") return <Person name={design.name} posters={design.posters} />;
   if (design.type === "quiz") return <Quiz choices={design.choices} answer={design.answer} picked={picked} onPick={onPick} />;
   if (design.type === "summary") return <Summary design={design} />;
-  if (design.type === "place") return <Place name={design.name} posters={design.posters} others={design.others} />;
-  if (design.type === "format") return <Formats others={design.others} animate={animate} />;
+  if (design.type === "place") return <Place name={design.name} posters={design.posters} />;
+  if (design.type === "format") return <Formats animate={animate} />;
   const posters = posterTiles(design.posters);
   const own: Tile[] = memories.map((m) => ({ url: m.url, kind: m.kind }));
   if (design.type === "busy") return <Busy tiles={[...own, ...posters].sort((a, b) => a.url.localeCompare(b.url))} animate={animate} />;

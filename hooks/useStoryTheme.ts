@@ -1,11 +1,11 @@
 // hooks/useStoryTheme.ts
-// Asks for a story's theme (a few captions, picture searches and one music search) when the story opens. The AI is asked once
+// Asks for a story's theme (its wording, picture searches and music styles) when the story opens. The AI is asked once
 // and the answer is kept, so reopening costs nothing; Home usually has it ready already.
 "use client";
 
 import { useEffect, useState } from "react";
-import type { StoryTheme, StoryThemeInput } from "@/lib/ports/ai";
-import { loadStoryTheme } from "@/lib/storyLoaders";
+import type { StoryTheme } from "@/lib/ports/ai";
+import { loadStoryTheme, type StoryInput } from "@/lib/storyLoaders";
 
 export interface StoryThemeState {
   /** True once there is an answer, or a failure. */
@@ -16,7 +16,7 @@ export interface StoryThemeState {
 }
 
 /** `input` is null until the story's content is known. */
-export function useStoryTheme(storyKey: string | null, input: Omit<StoryThemeInput, "recentMusic"> | null): StoryThemeState {
+export function useStoryTheme(storyKey: string | null, input: StoryInput | null): StoryThemeState {
   const [state, setState] = useState<{ done: boolean; theme: StoryTheme | null }>({ done: false, theme: null });
   const [attempt, setAttempt] = useState(0);
   const inputKey = input ? JSON.stringify(input) : null;
@@ -26,7 +26,7 @@ export function useStoryTheme(storyKey: string | null, input: Omit<StoryThemeInp
     let cancelled = false;
     (async () => {
       await Promise.resolve();
-      const res = await loadStoryTheme(storyKey, JSON.parse(inputKey) as Omit<StoryThemeInput, "recentMusic">);
+      const res = await loadStoryTheme(storyKey, JSON.parse(inputKey) as StoryInput);
       if (!cancelled) setState({ done: true, theme: res.ok ? res.value : null });
     })();
     return () => {

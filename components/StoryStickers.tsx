@@ -46,8 +46,8 @@ const BANDS = [
   { x: [0.87, 0.98], y: [0.26, 0.76] },
 ] as const;
 
-/** How many stickers a slide gets: five, or three when its own stubs and photos are on it too. */
-export const stickerCount = (withMemories: boolean) => (withMemories ? 3 : 5);
+/** How many stickers a slide gets: seven, or four when its own stubs and photos are on it too. */
+export const stickerCount = (withMemories: boolean) => (withMemories ? 4 : 7);
 
 /**
  * Stickers for a slide at random spots round the edges, at random sizes and tilts, none on top of another. The seed is
@@ -61,7 +61,7 @@ export function stickersFor(pool: Sticker[], index: number, seed: number, count:
   for (let k = 0, tries = 0; placed.length < want && tries < 60; tries++, k++) {
     // Bands taken in turn, starting somewhere different on each slide, so the stickers spread round the screen.
     const band = BANDS[(k + Math.floor(random() * 4)) % BANDS.length];
-    const size = 0.14 + random() * 0.1;
+    const size = 0.16 + random() * 0.11;
     const slot = { x: band.x[0] + random() * (band.x[1] - band.x[0]), y: band.y[0] + random() * (band.y[1] - band.y[0]), rot: Math.round(random() * 36 - 18), size };
     // Distances in screen widths: the screen is about 16 widths tall for every 9 wide.
     const apart = placed.every((p) => Math.hypot(p.x - slot.x, ((p.y - slot.y) * 16) / 9) > ((p.size + slot.size) / 2) * 1.05);

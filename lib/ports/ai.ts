@@ -5,11 +5,13 @@ import type { LogFilter } from "@/lib/domain/askLog";
 import type { MovingDates } from "@/lib/domain/holidays";
 import type { Result } from "./result";
 
-/** What the AI chooses for one story: captions, picture searches and one music search. */
+/** What the AI chooses for one story: a sentence for each fact, picture searches and music styles. */
 export interface StoryTheme {
-  lines: string[];
-  pictures: string[];
-  music: string;
+  /** The AI's wording of each fact, by the fact's id. */
+  lines: Record<string, string>;
+  /** A thing to look for; `parts` are the separate things to try when a pair has one combined word that finds nothing. */
+  pictures: { word: string; parts: string[] }[];
+  music: string[];
 }
 
 /** What the AI is told about a story. */
@@ -24,8 +26,11 @@ export interface StoryThemeInput {
   decades: string[];
   languages: string[];
   formats: string[];
-  /** Music searches used for the last few stories, so the next one is different. */
+  /** The true sentences the story can show, each with the key part its rewording must keep. */
+  facts: { id: string; key: string; say: string }[];
+  /** Music styles and pictures used for the last few stories, so the next one is different. */
   recentMusic: string[];
+  recentPictures: string[];
 }
 
 /** The AI jobs the app uses. */
@@ -35,7 +40,7 @@ export interface AiProvider {
   extractTicket(text: string, fresh?: boolean): Promise<Result<ExtractedData>>;
   /** The dates of the holidays that move, for one year. Each date is checked before it is returned. */
   holidayDates(year: number, slugs: string[]): Promise<Result<MovingDates>>;
-  /** The mood of a story: a few captions, picture searches and one music search. The reply is checked before it is returned. */
+  /** The words, picture searches and music styles for a story. The reply is checked before it is returned. */
   storyTheme(input: StoryThemeInput): Promise<Result<StoryTheme>>;
   /** Turns a plain-language question about the log into filters. */
   askLog(question: string): Promise<Result<{ filter: LogFilter; plan: AskPlan }>>;

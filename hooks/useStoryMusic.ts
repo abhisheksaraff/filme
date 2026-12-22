@@ -1,5 +1,5 @@
 // hooks/useStoryMusic.ts
-// Soft background music for a story. It starts only after a tap (phones do not allow sound before one) and
+// Background music for a story. It starts only after a tap (phones do not allow sound before one) and
 // plays through a volume control, so it stays quiet even when the phone's volume is up. A track whose server
 // does not allow that is skipped rather than played loudly.
 "use client";
@@ -29,6 +29,8 @@ export function useStoryMusic(tracks: MediaTrack[]) {
   const started = useRef(false);
   /** Set when the story closes, so a track that finishes loading afterwards never starts. */
   const closed = useRef(false);
+  /** The story is paused, so nothing may play until it goes on. */
+  const paused = useRef(false);
   /** The address already set on the element by the preload, so it is not set again. */
   const preSrc = useRef<string | null>(null);
 
@@ -57,6 +59,12 @@ export function useStoryMusic(tracks: MediaTrack[]) {
         attempt(i + 1);
       };
       el.play().then(() => {
+        // Paused while it was loading: it stays loaded and plays when the story goes on.
+        if (paused.current && !closed.current) {
+          el.pause();
+          setPlaying(tracks[i]);
+          return;
+        }
         if (closed.current) {
           el.pause();
           return;
@@ -66,6 +74,8 @@ export function useStoryMusic(tracks: MediaTrack[]) {
         console.info("[story music]", `playing: ${tracks[i].credit.title}`);
         setPlaying(tracks[i]);
       }).catch((err: unknown) => {
+        // Pausing stops a play that had not begun; that is not a failed track.
+        if (paused.current && err instanceof Error && err.name === "AbortError") return setPlaying(tracks[i]);
         console.info("[story music]", `track ${i + 1} would not play`, err instanceof Error ? `${err.name}: ${err.message}` : err);
         attempt(i + 1);
       });
@@ -126,6 +136,22 @@ export function useStoryMusic(tracks: MediaTrack[]) {
     if (on) start();
   }, [on, start]);
 
+  /** Stops the music where it is while the story is paused, and goes on from there. */
+  const hold = useCallback((still: boolean) => {
+    if (paused.current === still) return;
+    paused.current = still;
+    const el = audio.current;
+    if (!el || !started.current) return;
+    if (still) return el.pause();
+    void context.current?.resume();
+    el.play().then(() => {
+      const ctx = context.current;
+      if (ctx && gain.current) gain.current.gain.setTargetAtTime(VOLUME, ctx.currentTime, 0.2);
+    }).catch(() => {
+      // The phone did not let it start again; the speaker button still does.
+    });
+  }, []);
+
   // Closing the story ends its music for good, including a track that was still loading.
   useEffect(() => {
     closed.current = false;
@@ -141,5 +167,5 @@ export function useStoryMusic(tracks: MediaTrack[]) {
     };
   }, []);
 
-  return { available: tracks.length > 0, on, playing, toggle, touch };
+  return { available: tracks.length > 0, on, playing, toggle, touch, hold };
 }

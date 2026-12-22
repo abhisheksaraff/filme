@@ -1,8 +1,7 @@
 // lib/color.ts
-// Reads colours out of pictures on a hidden canvas: a poster's main colours for a story's background,
-// and whether a picture is a true cut-out (see-through corners) that can be used as a sticker.
+// Reads colours out of pictures on a hidden canvas: a poster's main colours for a story's background.
 
-/** Decoded pictures need the server's permission to be read; without it these return null or false. */
+/** Decoded pictures need the server's permission to be read; without it this returns null. */
 function load(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -74,21 +73,4 @@ export async function gradientFromPicture(url: string): Promise<Gradient | null>
   }
   sampled.set(url, result);
   return result;
-}
-
-/** True when the picture has see-through corners and edges, so it can sit on a colour as a sticker without a box around it. */
-export async function isCutout(url: string): Promise<boolean> {
-  const img = await load(url);
-  if (!img || img.width < 120 || img.height < 120) return false;
-  const size = 40;
-  const data = pixels(img, size);
-  if (!data) return false;
-  const alphaAt = (px: number, py: number) => data[(py * size + px) * 4 + 3];
-  const last = size - 1, mid = Math.floor(size / 2);
-  const probes = [[0, 0], [last, 0], [0, last], [last, last], [mid, 0], [mid, last], [0, mid], [last, mid]];
-  const clear = probes.filter(([px, py]) => alphaAt(px, py) < 20).length;
-  // Something must also be there: a picture that is entirely see-through is no use.
-  let solid = 0;
-  for (let i = 3; i < data.length; i += 4) if (data[i] > 200) solid++;
-  return clear >= 7 && solid > size * size * 0.1;
 }

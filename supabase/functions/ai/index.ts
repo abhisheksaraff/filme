@@ -140,25 +140,55 @@ const ASK_SCHEMA = {
 const STORY_SCHEMA = {
   type: "OBJECT",
   properties: {
-    lines: { type: "ARRAY", items: { type: "STRING" } },
-    pictures: { type: "ARRAY", items: { type: "STRING" } },
-    music: { type: "STRING" },
+    lines: { type: "ARRAY", items: { type: "OBJECT", properties: { id: { type: "STRING" }, text: { type: "STRING" } }, required: ["id", "text"] } },
+    pictures: {
+      type: "ARRAY",
+      items: { type: "OBJECT", properties: { word: { type: "STRING" }, parts: { type: "ARRAY", items: { type: "STRING" } } }, required: ["word", "parts"] },
+    },
+    music: { type: "ARRAY", items: { type: "STRING" } },
   },
   required: ["lines", "pictures", "music"],
 };
 
-/** SECURITY: the reply is untrusted text that only ever becomes a caption or a search term, so it is trimmed, capped and stripped of anything but plain words. */
-function validateStory(data: unknown): unknown {
+interface Fact {
+  id: string;
+  key: string;
+  say: string;
+}
+
+/** The facts the app sends: short plain text, with ids of its own making. */
+function factList(value: unknown): Fact[] {
+  if (!Array.isArray(value) || value.length > 20) throw new HttpError(400, "facts must be a short list.");
+  return value.map((item) => {
+    const { id, key, say } = (item ?? {}) as Record<string, unknown>;
+    if (typeof id !== "string" || !/^[a-z0-9-]{1,60}$/i.test(id) || typeof key !== "string" || typeof say !== "string") throw new HttpError(400, "facts contains an invalid entry.");
+    return { id, key: key.slice(0, 200), say: say.slice(0, 400) };
+  });
+}
+
+/** Three different letters, so the pictures go somewhere new each time without being told what to be. */
+function randomLetters(): string {
+  const all = [..."ABCDEFGHIJKLMNOPRSTUVW"];
+  return Array.from({ length: 3 }, () => all.splice(Math.floor(Math.random() * all.length), 1)[0]).join(", ");
+}
+
+/** SECURITY: the reply is untrusted text that only ever becomes a sentence or a search term, so it is trimmed and capped, and searches are stripped to plain words. */
+function validateStory(data: unknown, facts: Fact[]): unknown {
   const raw = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
-  const plain = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[^\p{L}\p{N} '&,.!?\-]/gu, "").trim().slice(0, max) : "");
-  const list = (v: unknown, max: number, len: number) =>
-    (Array.isArray(v) ? v : []).map((x) => plain(x, len)).filter(Boolean).slice(0, max);
-  // A caption longer than 70 characters is cut at the last whole word, never mid-word.
-  const whole = (line: string) => (line.length <= 70 ? line : (line[70] === " " ? line.slice(0, 70) : line.slice(0, 70).replace(/\s+\S*$/, "")).replace(/[,\s]+$/, ""));
-  const lines = list(raw.lines, 8, 200).map(whole).filter(Boolean);
-  const pictures = list(raw.pictures, 8, 30);
-  const music = plain(raw.music, 50);
-  if (lines.length === 0 || pictures.length === 0 || !music) throw new ModelError("story reply was incomplete");
+  const objects = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is Record<string, unknown> => !!x && typeof x === "object");
+  const words = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[^\p{L}\p{N} '&-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
+  const ids = new Set(facts.map((f) => f.id));
+  const lines = objects(raw.lines).flatMap((line) => {
+    // deno-lint-ignore no-control-regex
+    const text = typeof line.text === "string" ? line.text.replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 160) : "";
+    return typeof line.id === "string" && ids.has(line.id) && text ? [{ id: line.id, text }] : [];
+  });
+  const pictures = objects(raw.pictures).flatMap((p) => {
+    const word = words(p.word, 30);
+    return word ? [{ word, parts: (Array.isArray(p.parts) ? p.parts : []).map((x) => words(x, 30)).filter(Boolean).slice(0, 2) }] : [];
+  }).slice(0, 8);
+  const music = (Array.isArray(raw.music) ? raw.music : []).map((m) => words(m, 40)).filter(Boolean).slice(0, 4);
+  if (pictures.length === 0 || music.length === 0) throw new ModelError("story reply was incomplete");
   return { lines, pictures, music };
 }
 
@@ -272,17 +302,19 @@ serve(async (req) => {
     const decades = stringList(body.decades, "decades", 8);
     const languages = stringList(body.languages, "languages", 6);
     const formats = stringList(body.formats, "formats", 6);
-    const recentMusic = stringList(body.recentMusic, "recentMusic", 3);
+    const recentMusic = stringList(body.recentMusic, "recentMusic", 12);
+    const recentPictures = stringList(body.recentPictures, "recentPictures", 24);
+    const facts = factList(body.facts);
     const label = typeof body.label === "string" ? body.label.slice(0, 60) : "";
     const festival = typeof body.festival === "string" ? body.festival.slice(0, 60) : "none";
     const season = typeof body.season === "string" ? body.season.slice(0, 20) : "";
     request = {
       system: STORY_SYSTEM,
-      user: `Current date: ${today}\nStory: ${label}\nTitles watched: ${titles.join("; ") || "none"}\nGenres: ${genres.join("; ") || "none"}\nDecades released: ${decades.join("; ") || "none"}\nOriginal languages: ${languages.join("; ") || "none"}\nPlaces watched: ${places.join("; ") || "none"}\nFormats: ${formats.join("; ") || "none"}\nFestival: ${festival}\nSeason: ${season}\nRecent music (do not repeat): ${recentMusic.join("; ") || "none"}`,
+      user: `Current date: ${today}\nStory: ${label}\nFacts:\n${facts.map((f) => `- id: ${f.id} | KEY: ${f.key} | ${f.say}`).join("\n") || "none"}\nTitles watched: ${titles.join("; ") || "none"}\nGenres: ${genres.join("; ") || "none"}\nDecades released: ${decades.join("; ") || "none"}\nOriginal languages: ${languages.join("; ") || "none"}\nPlaces watched: ${places.join("; ") || "none"}\nFormats: ${formats.join("; ") || "none"}\nFestival: ${festival}\nSeason: ${season}\nLetters for the pictures: ${randomLetters()}\nRecent pictures (do not repeat): ${recentPictures.join("; ") || "none"}\nRecent music (do not repeat): ${recentMusic.join("; ") || "none"}`,
       geminiSchema: STORY_SCHEMA,
       jsonShape: STORY_SHAPE,
     };
-    validate = validateStory;
+    validate = (data) => validateStory(data, facts);
   } else if (task === "ask") {
     const question = typeof body.question === "string" ? body.question.trim() : "";
     if (!question || question.length > 300) throw new HttpError(400, "Ask a question of up to 300 characters.");
