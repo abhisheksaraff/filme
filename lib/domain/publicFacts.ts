@@ -1,8 +1,11 @@
 // lib/domain/publicFacts.ts
-// Fun facts that set your watching beside everyone else's. Every number is from the source named beside it, and the sums are
-// done here; the AI only words the sentence. Saved numbers name their year, so they stay true as they age.
+// Fun facts that set your watching beside everyone else's, on top of the ones in factLibrary.ts. Every number is from the source
+// named beside it, and the sums are done here.
 import type { StatRow } from "./stats";
 import type { StoryKind } from "./stories";
+import { timeFacts, type FunFact } from "./factLibrary";
+
+export type { FunFact } from "./factLibrary";
 
 /** Average hours a day in one year, everyone aged 15 and over, from the American Time Use Survey (bls.gov/tus). */
 export interface PublicHours {
@@ -25,70 +28,78 @@ const TICKET_PRICE = { year: 2024, dollars: 12.57 };
 /** Pew Research Center, March 2026: American adults who saw a movie in a theatre in the past year, asked in summer 2025. */
 const AMERICANS = { year: 2025, wentPercent: 53 };
 
-export interface FunFact {
-  id: string;
-  /** The part the AI must keep word for word. */
-  key: string;
-  say: string;
-}
+/** A number of days, in years once there are too many to picture. */
+const daysOf = (n: number) => (n >= 730 ? `${Math.round(n / 365)} years` : `${n} days`);
 
-const days = (n: number) => `${n} days`;
+/** Where a fact about other people comes from, for the credits; the others are plain sums. */
+export const factSource = (id: string): string | null =>
+  !id.startsWith("fact-") ? null
+    : ["fact-tv", "fact-sleep", "fact-eating", "fact-leisure", "fact-reading"].includes(id) ? "Averages: US Bureau of Labor Statistics"
+    : id === "fact-americans" ? "Survey: Pew Research Center"
+    : id === "fact-price" ? "Ticket price: Statistics Canada"
+    : "Moviegoing: Telefilm Canada";
 
-/** The facts that make sense for these viewings; each only when its numbers say something. */
+/** The facts that make sense for these viewings, each only when its numbers say something. Each is one short, complete thought. */
 export function funFacts(rows: StatRow[], minutes: number, kind: StoryKind, hours: PublicHours): FunFact[] {
-  const out: FunFact[] = [];
-  const add = (id: string, key: string, say: string) => out.push({ id: `fact-${id}`, key, say });
+  const movies = rows.filter((row) => row.category === "Movie").reduce((sum, row) => sum + (row.minutes ?? (row.runtime ?? 0) * row.episodes), 0);
+  const out: FunFact[] = timeFacts(minutes, movies);
+  const add = (id: string, key: string, say: string) => out.push({ id: `fact-${id}`, group: "people", key, say });
   const watched = minutes / 60;
-  const cinema = rows.filter((row) => row.category === "Movie" && row.place === "cinema");
-  const visits = cinema.length;
-  const avg = `In ${hours.year}, the average American`;
+  const time = minutes < 120 ? `${minutes} minutes` : `${Math.round(watched)} hours`;
+  const visits = rows.filter((row) => row.category === "Movie" && row.place === "cinema").length;
 
   const tv = Math.round(watched / hours.tv);
-  if (tv >= 2) add("tv", days(tv), `${avg} took ${days(tv)} to watch that much TV.`);
+  if (tv >= 2) add("tv", daysOf(tv), `The average person takes ${daysOf(tv)} to watch ${time} of TV.`);
   const sleep = Math.round(watched / hours.sleep);
-  if (sleep >= 2) add("sleep", `${sleep} nights`, `${avg} took ${sleep} nights to spend that long asleep.`);
+  if (sleep >= 2) add("sleep", `${sleep} nights`, `The average person sleeps ${time} in ${sleep} nights.`);
   const eating = Math.round(watched / hours.eating);
-  if (eating >= 3) add("eating", days(eating), `${avg} took ${days(eating)} to spend that long eating.`);
+  if (eating >= 3) add("eating", daysOf(eating), `The average person takes ${daysOf(eating)} to spend ${time} eating.`);
   const leisure = Math.round(watched / hours.leisure);
-  if (leisure >= 2) add("leisure", days(leisure), `${avg} took ${days(leisure)} to get that much free time.`);
-  const reading = Math.round((watched * 60) / READING.minutes);
-  if (reading >= 10) add("reading", days(reading), `In ${READING.year}, the average American took ${days(reading)} to spend that long reading.`);
+  if (leisure >= 2) add("leisure", daysOf(leisure), `The average person takes ${daysOf(leisure)} to get ${time} of free time.`);
+  const reading = Math.round(minutes / READING.minutes);
+  if (reading >= 10) add("reading", daysOf(reading), `The average person takes ${daysOf(reading)} to read for ${time}.`);
 
-  if (kind === "day") return out;
+  if (kind === "day" || visits < 3) return out;
   const went = `${visits} times`;
-  if (visits >= 3) {
-    add("tickets", went, `You went to the movies ${went}. The average Canadian bought about ${Math.round(MOVIEGOING.ticketsEach)} tickets in all of ${MOVIEGOING.year}.`);
-    add("stayed-home", went, `You went to the movies ${went}. In ${MOVIEGOING.year}, ${100 - MOVIEGOING.wentPercent}% of Canadians did not go once.`);
-    add("americans", went, `You went to the movies ${went}. In a ${AMERICANS.year} survey, only ${AMERICANS.wentPercent}% of American adults had gone in the past year.`);
-    const dollars = `$${Math.round(visits * TICKET_PRICE.dollars)}`;
-    add("price", dollars, `At Canada's average ticket price in ${TICKET_PRICE.year}, your trips to the movies add up to about ${dollars}.`);
-  }
-  if (kind === "year" && visits >= 10) {
-    add("top", `${MOVIEGOING.tenOrMorePercent}%`, `Only ${MOVIEGOING.tenOrMorePercent}% of Canadians went to the movies 10 or more times in ${MOVIEGOING.year}, and you went ${went}.`);
-  }
+  add("tickets", went, `The average Canadian buys about ${Math.round(MOVIEGOING.ticketsEach)} movie tickets a year. You went ${went}.`);
+  add("stayed-home", went, `${100 - MOVIEGOING.wentPercent}% of Canadians did not go to the movies all year. You went ${went}.`);
+  add("americans", went, `Only ${AMERICANS.wentPercent}% of Americans go to the movies in a year. You went ${went}.`);
+  const dollars = `$${Math.round(visits * TICKET_PRICE.dollars).toLocaleString("en")}`;
+  add("price", dollars, `Your trips to the movies cost about ${dollars} at the average ticket price.`);
+  if (kind === "year" && visits >= 10) add("top", `${MOVIEGOING.tenOrMorePercent}%`, `You are in the ${MOVIEGOING.tenOrMorePercent}% of Canadians who go to the movies 10 or more times a year.`);
   return out;
 }
 
-const RECENT_KEY = "filme-story-facts";
-const REMEMBER = 4;
+const SHOWN_KEY = "filme-story-facts-shown";
 
-/** One of the facts, not one of the last few shown while there are others. */
+/** When each fact was last on screen, by its id. */
+function lastShown(): Record<string, number> {
+  try {
+    const all = JSON.parse(localStorage.getItem(SHOWN_KEY) ?? "{}") as unknown;
+    return all && typeof all === "object" ? (all as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** One fact at random from those not seen yet, or, once all have been, from the ones not seen for the longest. */
 export function pickFact(facts: FunFact[]): FunFact | null {
   if (facts.length === 0) return null;
-  let recent: string[] = [];
+  const shown = lastShown();
+  const unseen = facts.filter((f) => !(f.id in shown));
+  const from = unseen.length > 0 ? unseen : [...facts].sort((a, b) => shown[a.id] - shown[b.id]).slice(0, Math.max(3, Math.ceil(facts.length / 4)));
+  // First a sort of fact, then one of that sort, so the long lists do not crowd out the short ones.
+  const groups = [...new Set(from.map((f) => f.group))];
+  const group = groups[Math.floor(Math.random() * groups.length)];
+  const same = from.filter((f) => f.group === group);
+  return same[Math.floor(Math.random() * same.length)];
+}
+
+/** Notes that a fact was on screen just now. */
+export function noteFact(id: string): void {
   try {
-    const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]") as unknown;
-    if (Array.isArray(list)) recent = list.filter((x): x is string => typeof x === "string");
+    localStorage.setItem(SHOWN_KEY, JSON.stringify({ ...lastShown(), [id]: Date.now() }));
   } catch {
-    // Nothing remembered.
+    // It may come up again sooner.
   }
-  const fresh = facts.filter((f) => !recent.includes(f.id));
-  const from = fresh.length > 0 ? fresh : facts;
-  const pick = from[Math.floor(Math.random() * from.length)];
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify([pick.id, ...recent.filter((id) => id !== pick.id)].slice(0, REMEMBER)));
-  } catch {
-    // The same one may come up again sooner.
-  }
-  return pick;
 }

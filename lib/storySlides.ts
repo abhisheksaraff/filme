@@ -5,6 +5,7 @@ import { isOut, loadCollection, partId } from "@/lib/collections";
 import { buildStory, storyRows, whenOf, type Slide, type StoryKind } from "@/lib/domain/stories";
 import type { StatRow } from "@/lib/domain/stats";
 import { publicHours } from "@/lib/publicStats";
+import { seeded } from "@/lib/story/flat";
 import { services } from "@/lib/services";
 
 const GIVE_UP_MS = 8000;
@@ -40,7 +41,10 @@ async function collectionSlide(rows: StatRow[], kind: StoryKind, period: string)
   const count = `${top.titles} ${word}`;
   const name = /collection$/i.test(detail.name.trim()) ? `the ${detail.name.trim().replace(/^the\s+/i, "")}` : detail.name.trim();
   const watched = [...new Set(top.rows.map((r) => r.posterPath))];
-  const posters = [...new Set([...watched, ...detail.parts.map((p) => p.posterPath)])].filter((p): p is string => !!p).slice(0, 12);
+  const real = (list: (string | null)[]) => [...new Set(list)].filter((p): p is string => !!p);
+  // A finished one shows all of it; otherwise what you watched, then what is left.
+  const posters = done ? real([...watched, ...detail.parts.map((p) => p.posterPath)]) : real(watched);
+  const rest = done ? [] : real(detail.parts.filter((p) => isOut(p) && !seenParts.has(partId(p))).map((p) => p.posterPath)).filter((p) => !posters.includes(p));
   if (posters.length === 0) return null;
   return {
     heading: "Collection",
@@ -51,7 +55,7 @@ async function collectionSlide(rows: StatRow[], kind: StoryKind, period: string)
     fact: done ? `You watched ${count} from it${whenOf(kind, period)}.` : left > 0 ? `You have ${left} left to finish it.` : null,
     posterPath: null,
     sessionIds: top.rows.map((r) => r.id),
-    design: { type: "collection", name: detail.name, posters, done },
+    design: { type: "collection", name: detail.name, posters, left: rest, total: done ? Math.max(posters.length, detail.parts.length) : top.titles },
   };
 }
 
@@ -75,8 +79,8 @@ async function showPictures(rows: StatRow[]): Promise<{ posters: string[]; still
   return posters.length + stills.length > 0 ? { posters, stills: stills.slice(0, 8) } : null;
 }
 
-export async function loadStorySlides(rows: StatRow[], kind: StoryKind, period: string): Promise<Slide[]> {
-  const slides = buildStory(rows, kind, period, Math.random, publicHours());
+export async function loadStorySlides(rows: StatRow[], kind: StoryKind, period: string, seed: number): Promise<Slide[]> {
+  const slides = buildStory(rows, kind, period, seeded(seed), publicHours());
   if (slides.length === 0) return slides;
   const these = storyRows(rows, kind, period);
   const [collection, pictures] = await Promise.all([kind === "day" ? null : inTime(collectionSlide(these, kind, period)), inTime(showPictures(these))]);

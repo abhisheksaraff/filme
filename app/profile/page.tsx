@@ -27,6 +27,7 @@ const LINKS: { href: string; label: string; note: string; icon: IconName }[] = [
   { href: "/home/customize/", icon: "sliders", label: "Customize Home", note: "Choose and order the rows, or shuffle them" },
   { href: "/profile/hidden/", icon: "eyeOff", label: "Hidden", note: "Everything you've hidden" },
   { href: "/profile/watch/", icon: "watch", label: "Watch link", note: "Which website the Watch button opens" },
+  { href: "/story/?kind=sample", icon: "star", label: "Sample story", note: "Every card there is, in a new style each time" },
   { href: "/profile/keys/", icon: "key", label: "API keys", note: "AI and TMDB keys, models and order" },
 ];
 

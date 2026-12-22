@@ -6,6 +6,7 @@ import { ART_NAMES, artUrl, isArt } from "@/lib/domain/storyArt";
 import type { MediaPicture } from "@/lib/ports/media";
 import { seeded } from "@/lib/story/flat";
 import type { Layout } from "@/lib/story/layout";
+import { cornerSize } from "@/lib/story/tickets";
 
 /** Its centre and width in hundredths of the phone's width, and its tilt in degrees. */
 export interface Slot {
@@ -39,6 +40,9 @@ function shuffled<T>(list: readonly T[], random: () => number): T[] {
   return out;
 }
 
+/** With pictures filling their part, the only free corners are at the very foot. */
+const FREE_AT_FOOT: Partial<Record<Layout, [number, number][]>> = { low: [[16, 197], [84, 195]], high: [[15, 203], [85, 201]] };
+
 interface Wanted {
   /** The names chosen for this slide; undefined where nobody chose, which leaves it to the app's own stickers. */
   picks: string[] | undefined;
@@ -50,16 +54,18 @@ interface Wanted {
   layout: Layout;
   /** The picture is something to read (bars, a calendar): only stickers, away from the words. */
   panel: boolean;
+  /** The pictures leave no room round them. */
+  crowded: boolean;
   seed: number;
 }
 
 type Sticker = { kind: "picture"; url: string } | { kind: "charm"; name: string };
 
-export function extrasFor({ picks, found, charms, memories, layout, panel, seed }: Wanted): Extra[] {
+export function extrasFor({ picks, found, charms, memories, layout, panel, crowded, seed }: Wanted): Extra[] {
   const random = seeded(seed * 31 + 17);
-  const slots = shuffled(panel ? FREE_ROUND_PANEL[layout] ?? [] : FREE[layout], random);
+  const slots = shuffled((crowded ? FREE_AT_FOOT[layout] : panel ? FREE_ROUND_PANEL[layout] : FREE[layout]) ?? [], random);
   // Stubs and photos need a corner's room, which only the pictures above or below the words leave.
-  const roomy = !panel && (layout === "low" || layout === "high");
+  const roomy = !panel && !crowded && (layout === "low" || layout === "high");
   const own = roomy ? shuffled(memories, random).slice(0, MAX_MEMORIES) : [];
 
   const names = picks ?? (charms.length > 0 ? [] : shuffled(ART_NAMES, random).slice(0, 3));
@@ -85,7 +91,10 @@ export function extrasFor({ picks, found, charms, memories, layout, panel, seed 
     const tilt = Math.round(6 + random() * 9) * (random() < 0.5 ? -1 : 1);
     // Stubs hang over the edge like things dropped on a table; photos and stickers sit just inside it.
     if (piece.kind !== "memory") return { ...piece, slot: { x, y, rot: tilt, size: 17.5 + random() * 3 } };
-    const stub = piece.memory.kind === "stub";
-    return { ...piece, slot: { x: stub ? (x < 50 ? x - 5 : x + 5) : x, y, rot: tilt, size: stub ? 36 : 23 } };
+    if (piece.memory.kind === "photo") return { ...piece, slot: { x, y, rot: tilt, size: 23 } };
+    // A wide stub hangs over the edge; an upright one is narrow enough to lie inside it.
+    const { w } = cornerSize(piece.memory.ratio);
+    const out = Math.max(0, (w - 22) * 0.36);
+    return { ...piece, slot: { x: x < 50 ? x - out : x + out, y, rot: tilt, size: w } };
   });
 }

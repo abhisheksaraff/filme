@@ -232,6 +232,14 @@ input, textarea, [contenteditable="true"] {
   position: absolute; left: 50%; top: 50%; width: min(100cqw, 46.21cqh); aspect-ratio: 390 / 844;
   transform: translate(-50%, -50%); container-type: inline-size; pointer-events: none;
 }
+/* The loading screen: black behind frosted glass, with a faint grain and a soft light along the top. */
+.frosted {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(120% 60% at 20% 0%, rgba(255, 255, 255, 0.5), transparent 75%),
+    radial-gradient(90% 50% at 100% 100%, rgba(255, 255, 255, 0.34), transparent 75%),
+    #0b0b0d;
+}
 /* While paused or held, everything that moves stops where it is. */
 .story-still * { animation-play-state: paused !important; }
 
@@ -241,11 +249,11 @@ input, textarea, [contenteditable="true"] {
 .story-run { display: flex; gap: 3cqw; width: max-content; margin-bottom: 3cqw; will-change: transform; }
 .story-wall .story-run:nth-child(2) { margin-bottom: 70cqw; }
 .story-side .story-run { flex-direction: column; }
-.story-run img { flex: none; width: 34cqw; height: 51cqw; object-fit: cover; border-radius: 2.4cqw; box-shadow: 0 1.5cqw 4cqw rgba(0, 0, 0, 0.32); }
-.story-run img.wide { width: 84cqw; }
-.story-side .story-run img { width: 38cqw; height: 57cqw; }
-.story-side .story-run img.round { height: 38cqw; border-radius: 50%; }
-.story-side .story-run img.wide { width: 44cqw; height: 28cqw; }
+.story-run .tile { flex: none; width: 34cqw; height: 51cqw; object-fit: cover; border-radius: 2.4cqw; box-shadow: 0 1.5cqw 4cqw rgba(0, 0, 0, 0.32); }
+.story-run .tile.wide { width: 84cqw; }
+.story-side .story-run .tile { width: 38cqw; height: 57cqw; }
+.story-side .story-run .tile.round { height: 38cqw; border-radius: 50%; }
+.story-side .story-run .tile.wide { width: 44cqw; height: 28cqw; }
 .story-moving .story-run { animation: story-slide var(--seconds) linear infinite var(--way); }
 .story-moving .story-side .story-run { animation-name: story-climb; }
 @keyframes story-slide { to { transform: translateX(calc(-50% - 1.5cqw)); } }

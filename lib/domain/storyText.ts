@@ -24,14 +24,6 @@ export function isFaithful(line: string, slide: Pick<Slide, "big" | "say">): boo
   return !word || slide.say.toLowerCase().includes(word[0].toLowerCase());
 }
 
-/** A comparison with the public: the AI's wording only when it keeps the key part and every number, years included. */
-export function funLine(fact: { id: string; key: string; say: string }, lines: Record<string, string> = {}): string {
-  const text = lines[fact.id]?.trim() ?? "";
-  const want = numbersIn(fact.say).sort().join();
-  const same = text.length > 0 && text.length <= 220 && text.toLowerCase().includes(fact.key.toLowerCase()) && numbersIn(text).sort().join() === want && !NUMBER_WORDS.test(text);
-  return same ? text : fact.say;
-}
-
 /** The sentence for a slide, split round its key part. The AI's wording when it is faithful, otherwise the slide's own. */
 export function headlineOf(slide: Slide, lines: Record<string, string> = {}): Headline {
   const ai = slide.topic ? lines[slide.topic] : undefined;

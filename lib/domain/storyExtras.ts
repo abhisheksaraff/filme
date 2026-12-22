@@ -3,9 +3,9 @@
 // longest streak, the person you saw most and night owl or early bird. A few are picked at random each time
 // a story is built, only from the ones your log has enough for, so stories differ. Month and year stories end on a
 // summary card made for saving and sharing.
-import { computeStats, formatDuration, type StatRow } from "./stats";
+import { MONTH_NAMES, computeStats, type StatRow } from "./stats";
 import { spokenDay } from "./dates";
-import { nounFor, whenOf, type Slide, type StoryKind } from "./stories";
+import { nounFor, picturesOf, spokenTime, thingsIn, whenOf, type Slide, type StoryKind } from "./stories";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -34,35 +34,23 @@ function byTitle(rows: StatRow[]): { title: string; posterPath: string | null; r
   return [...map.values()];
 }
 
-/** Ordinary things to measure the time against: how long one takes, in minutes, the part to set large and the sentence for several. */
-const COMPARISONS: { each: number; key: (n: number) => string; say: (n: number) => string }[] = [
-  { each: 45, key: (n) => `${n} loads`, say: (n) => `You could have done ${n} loads of laundry in this time frame.` },
-  { each: 90, key: (n) => `${n} football matches`, say: (n) => `You could have watched ${n} football matches in this time frame.` },
-  { each: 270, key: (n) => `${n} marathons`, say: (n) => `You could have run ${n} marathons in this time frame.` },
-  { each: 420, key: (n) => `${n} times`, say: (n) => `You could have flown from Toronto to London ${n} times in this time frame.` },
-  { each: 1440, key: (n) => `${n} whole days`, say: (n) => `You could have stayed up for ${n} whole days.` },
-];
-
 /** A slow wall of posters behind a slide with no picture of its own; nothing when there are too few to fill it. */
 function backdrop(rows: StatRow[]): Slide["design"] {
   const posters = postersOf(rows, 12);
   return posters.length >= 3 ? { type: "busy", posters } : undefined;
 }
 
-function timeSlide(rows: StatRow[], kind: StoryKind, period: string, random: () => number): Slide | null {
+/** The time watched; buildStory gives it a fun fact. */
+function timeSlide(rows: StatRow[], kind: StoryKind, period: string): Slide | null {
   const minutes = computeStats(rows, null).minutes;
   if (minutes < 60) return null;
-  const fits = COMPARISONS.map((c) => ({ ...c, n: Math.round(minutes / c.each) })).filter((c) => c.n >= 2 && c.n <= 40);
-  if (fits.length === 0) return null;
-  const pick = fits[Math.floor(random() * fits.length)];
-  const time = minutes >= 120 ? `${Math.round(minutes / 60)} hours` : `${minutes} minutes`;
+  const time = spokenTime(minutes);
   return {
     heading: "Time watching",
     topic: "time",
     big: time,
-    say: `You spent ${time} watching${whenOf(kind, period)}`,
-    fact: pick.say(pick.n),
-    factKey: pick.key(pick.n),
+    say: `You spent ${time} watching ${thingsIn(rows)}${whenOf(kind, period)}`,
+    fact: null,
     posterPath: null,
     sessionIds: rows.map((r) => r.id),
     design: backdrop(rows),
@@ -112,14 +100,32 @@ function weekSlide(rows: StatRow[]): Slide | null {
   };
 }
 
-/** The month that holds most of the streak, with the days something was watched and the days of the streak. */
+/** The most weeks a calendar shows. */
+const MAX_WEEKS = 6;
+
+/**
+ * A calendar with every day of the streak on it: its month when it lies within one, otherwise the weeks it runs through, up to the
+ * last six.
+ */
 function calendarOf(days: string[], start: string, end: string): Slide["design"] {
-  const inStreak = days.filter((d) => d >= start && d <= end);
-  const months = [...new Set(inStreak.map((d) => d.slice(0, 7)))];
-  const count = (m: string) => inStreak.filter((d) => d.startsWith(m)).length;
-  const month = months.sort((a, b) => count(b) - count(a))[0];
-  const numbers = (list: string[]) => list.filter((d) => d.startsWith(month)).map((d) => Number(d.slice(8, 10)));
-  return { type: "calendar", year: Number(month.slice(0, 4)), month: Number(month.slice(5, 7)), seen: numbers(days), streak: numbers(inStreak) };
+  const seen = new Set(days);
+  const iso = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
+  // Day 0 was a Thursday; this makes Monday 0.
+  const weekday = (day: number) => (((day + 3) % 7) + 7) % 7;
+  const month = (date: string) => MONTH_NAMES[Number(date.slice(5, 7)) - 1];
+  const cell = (day: number) => {
+    const date = iso(day);
+    return { day: Number(date.slice(8, 10)), seen: seen.has(date), streak: date >= start && date <= end };
+  };
+  if (start.slice(0, 7) === end.slice(0, 7)) {
+    const first = dayNumber(`${start.slice(0, 7)}-01`);
+    const count = new Date(Number(start.slice(0, 4)), Number(start.slice(5, 7)), 0).getDate();
+    return { type: "calendar", title: month(start), days: [...Array.from({ length: weekday(first) }, () => null), ...Array.from({ length: count }, (_, i) => cell(first + i))] };
+  }
+  const last = dayNumber(end) + 6 - weekday(dayNumber(end));
+  const from = dayNumber(start) - weekday(dayNumber(start));
+  const first = Math.max(from, last - MAX_WEEKS * 7 + 1);
+  return { type: "calendar", title: first > from ? `The last ${MAX_WEEKS} weeks` : `${month(start)} and ${month(end)}`, days: Array.from({ length: last - first + 1 }, (_, i) => cell(first + i)) };
 }
 
 function streakSlide(rows: StatRow[]): Slide | null {
@@ -162,6 +168,7 @@ function personSlide(rows: StatRow[]): Slide | null {
     fact: `You saw their work in ${names[0]} and ${names[1]}.`,
     posterPath: null,
     sessionIds: theirs.map((r) => r.id),
+    pictures: picturesOf(theirs, "title"),
     design: { type: "person", name: top[0], posters: postersOf(theirs, 5) },
   };
 }
@@ -197,15 +204,15 @@ function clockSlide(rows: StatRow[]): Slide | null {
     topic: "clock",
     big: top.name,
     say: `You're ${top.name}`,
-    factKey: `${top.count} of your ${timed.length}`,
-    fact: `You started ${top.count} of your ${timed.length} ${nounFor(timed.map((t) => t.row), timed.length)} ${top.when}.`,
+    factKey: top.count === timed.length ? `all ${top.count}` : `${top.count} of your ${timed.length}`,
+    fact: `You started ${top.count === timed.length ? `all ${top.count} of your` : `${top.count} of your ${timed.length}`} ${nounFor(timed.map((t) => t.row), timed.length)} ${top.when}.`,
     posterPath: null,
     sessionIds: timed.filter((t) => top.has(t.hour)).map((t) => t.row.id),
-    design: backdrop(rows),
+    pictures: picturesOf(timed.filter((t) => top.has(t.hour)).map((t) => t.row)),
   };
 }
 
-/** The last slide of a month or year: the top three posters, big, and the total time. */
+/** The last slide of a month or year: the top three posters, big. */
 export function summarySlide(rows: StatRow[], label: string, when: string): Slide | null {
   const stats = computeStats(rows, null);
   if (stats.viewings < 2) return null;
@@ -214,8 +221,6 @@ export function summarySlide(rows: StatRow[], label: string, when: string): Slid
     heading: label,
     big: "That's a wrap",
     say: `That's a wrap${when.replace(" in ", " on ")}`,
-    fact: stats.minutes > 0 ? `You spent ${formatDuration(stats.minutes)} watching.` : null,
-    factKey: formatDuration(stats.minutes),
     posterPath: null,
     sessionIds: rows.map((r) => r.id),
     design: { type: "summary", posters: [...new Set(posters)].slice(0, 3) },
@@ -223,8 +228,8 @@ export function summarySlide(rows: StatRow[], label: string, when: string): Slid
 }
 
 /** Every kind of extra slide for a month or year, or the few that suit "On this day". */
-function makersFor(rows: StatRow[], kind: StoryKind, period: string, random: () => number): (() => Slide | null)[] {
-  const time = () => timeSlide(rows, kind, period, random);
+function makersFor(rows: StatRow[], kind: StoryKind, period: string): (() => Slide | null)[] {
+  const time = () => timeSlide(rows, kind, period);
   const clock = () => clockSlide(rows);
   if (kind === "day") return [time, () => eraSlide(rows), () => personSlide(rows), clock];
   return [time, () => eraSlide(rows), () => weekSlide(rows), () => streakSlide(rows), () => personSlide(rows), clock];
@@ -232,7 +237,7 @@ function makersFor(rows: StatRow[], kind: StoryKind, period: string, random: () 
 
 /** All the extra slides the log has enough for, whether or not they are picked this time. */
 export const everyExtraSlide = (rows: StatRow[], kind: StoryKind, period: string): Slide[] =>
-  makersFor(rows, kind, period, Math.random).flatMap((make) => make() ?? []);
+  makersFor(rows, kind, period).flatMap((make) => make() ?? []);
 
 /**
  * Two or three extra slides picked at random for a month or year, one at most for "On this day", from the ones the log
@@ -241,7 +246,7 @@ export const everyExtraSlide = (rows: StatRow[], kind: StoryKind, period: string
 export function extraSlides(rows: StatRow[], kind: StoryKind, period: string, random: () => number = Math.random): Slide[] {
   const want = kind === "day" ? 1 : 2 + (random() < 0.5 ? 1 : 0);
   const out: Slide[] = [];
-  for (const make of shuffled(makersFor(rows, kind, period, random), random)) {
+  for (const make of shuffled(makersFor(rows, kind, period), random)) {
     if (out.length >= want) break;
     const slide = make();
     if (slide) out.push(slide);

@@ -18,14 +18,18 @@ import { useStoryMedia } from "@/hooks/useStoryMedia";
 import { knownMemories } from "@/hooks/useStoryMemories";
 import { storyMusicWanted, useStoryMusic } from "@/hooks/useStoryMusic";
 import { useStoryTheme } from "@/hooks/useStoryTheme";
-import { forgetStory, storyThemeInput, styleFor } from "@/lib/storyLoaders";
+import { forgetStory, storySeed, storyThemeInput, styleFor, themeWithoutAi } from "@/lib/storyLoaders";
+import { factSource, noteFact } from "@/lib/domain/publicFacts";
+import { STORY_STYLES } from "@/lib/domain/storyStyles";
+import { sampleStory } from "@/lib/story/sample";
+import { keptTracks, preloadTrack } from "@/lib/storyAudio";
+import type { MediaTrack } from "@/lib/ports/media";
 import { StoryClock } from "@/lib/story/clock";
 import { extrasFor } from "@/lib/story/extras";
 import { scenesFor } from "@/lib/story/layout";
 import { pageMs, pagesOf } from "@/lib/story/pages";
 import { readyPictures, type StoryPictures as Pictures } from "@/lib/story/ready";
 import { savePicture } from "@/lib/story/savePicture";
-import { gradientFor } from "@/lib/color";
 import { moodFor } from "@/lib/domain/storyMood";
 import { readCachedAppearance, readCachedMoving } from "@/lib/theme";
 import { loadStorySlides } from "@/lib/storySlides";
@@ -43,6 +47,10 @@ const PULL_FROM = 14;
 const WORDS_WAIT = 400;
 const WORDS_WAIT_SAME = 40;
 
+/** With more screens than this the bars along the top become one. */
+const MANY_PAGES = 40;
+const NO_TRACKS: MediaTrack[] = [];
+
 function isKind(value: string | null): value is StoryKind {
   return value === "day" || value === "month" || value === "year";
 }
@@ -56,7 +64,9 @@ function StoryView() {
   const params = useSearchParams();
   const kind = params.get("kind");
   const period = params.get("period") ?? "";
-  const valid = isKind(kind) && validPeriod(kind, period);
+  /** The made-up story with every kind of card, opened from Profile. */
+  const sample = kind === "sample";
+  const valid = sample || (isKind(kind) && validPeriod(kind, period));
 
   const [slides, setSlides] = useState<Slide[] | null>(null);
   // Your viewings, for telling the AI what the story is about.
@@ -72,8 +82,10 @@ function StoryView() {
   /** False until the first tap on the "Tap to play" screen, which lets the phone start the sound; with the music off there is no need for it. */
   const [started, setStarted] = useState(() => params.get("go") === "1" || !storyMusicWanted());
   const [animate] = useState(() => readCachedAppearance().animationsEnabled);
-  /** New each time the story opens, so the stickers are picked and placed differently every time. */
-  const [seed] = useState(() => Math.floor(Math.random() * 1_000_000_000));
+  /** A story keeps its number, so its backgrounds, layouts and stickers are the same every time; the sample takes a new one each time. */
+  const [seed] = useState(() => (isKind(kind) && period ? storySeed(`${kind}:${period}`) : 1 + Math.floor(Math.random() * 1_000_000_000)));
+  /** Songs already on the phone, in a random order, for the sample story. */
+  const [kept, setKept] = useState<MediaTrack[] | null>(null);
   /** Moves the background and the pictures, together. */
   const [clock] = useState(() => new StoryClock());
   /** The map's place, the person's photo and the posters, fetched before the story opens. */
@@ -83,7 +95,7 @@ function StoryView() {
     if (!valid) return null;
     return isKind(kind) ? moodFor(kind, period, readCachedMoving()) : null;
   }, [valid, kind, period]);
-  const storyKey = valid ? `${kind}:${period}` : null;
+  const storyKey = valid && !sample ? `${kind}:${period}` : null;
   // What the AI is told: the story's own headlines, once they are known. The searches wait for its answer.
   const themeInput = useMemo(
     () =>
@@ -92,25 +104,40 @@ function StoryView() {
   );
   const themeState = useStoryTheme(storyKey, themeInput);
   const media = useStoryMedia(storyKey, mood, themeState.theme, themeState.fromAi);
-  const music = useStoryMusic(media.tracks);
+  const music = useStoryMusic(sample ? kept ?? NO_TRACKS : media.tracks);
   /** A festival's own drawn charms, for its slides where the AI chose nothing. */
   const charms = useMemo(() => (mood?.holiday ? CHARMS[mood.holiday.slug] ?? [] : []).filter((n) => n !== "icon" && ACCENTS[n]), [mood]);
 
   useEffect(() => {
     if (!ready || !valid) return;
     let cancelled = false;
-    loadStatRows().then((res) => {
+    loadStatRows().then(async (res) => {
       if (cancelled) return;
       if (!res.ok) return setProblem(res.error);
+      if (sample) {
+        const [points, tracks] = await Promise.all([services.browse.venuePoints(), keptTracks()]);
+        // A new song each time, from the ones other stories kept.
+        for (let i = tracks.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [tracks[i], tracks[j]] = [tracks[j], tracks[i]];
+        }
+        await preloadTrack(tracks);
+        if (cancelled) return;
+        const made = sampleStory(res.value, points.ok ? points.value[0]?.name ?? null : null);
+        setKept(tracks);
+        setRows(made.rows);
+        setSlides(made.slides);
+        return;
+      }
       setRows(res.value);
-      if (isKind(kind)) void loadStorySlides(res.value, kind, period).then((built) => {
+      if (isKind(kind)) void loadStorySlides(res.value, kind, period, seed).then((built) => {
         if (!cancelled) setSlides(built);
       });
     });
     return () => {
       cancelled = true;
     };
-  }, [ready, valid, kind, period]);
+  }, [ready, valid, sample, kind, period, seed]);
 
   const posterOf = useMemo(() => {
     const byId = new Map(rows.map((row) => [row.id, row.posterPath]));
@@ -127,8 +154,9 @@ function StoryView() {
     };
   }, [slides, posterOf]);
 
-  const theme = themeState.theme;
-  const style = useMemo(() => (storyKey && theme ? styleFor(storyKey, theme) : null), [storyKey, theme]);
+  const [plain] = useState(themeWithoutAi);
+  const theme = sample ? plain : themeState.theme;
+  const style = useMemo(() => (sample ? STORY_STYLES[seed % STORY_STYLES.length] : storyKey && theme ? styleFor(storyKey, theme) : null), [sample, seed, storyKey, theme]);
   const pages = useMemo(() => (slides && theme ? pagesOf(slides, theme.lines) : []), [slides, theme]);
   const scenes = useMemo(
     () => (style && pictures ? scenesFor({ pages, style, seed, posterOf, hasMap: (name) => name in pictures.points }) : []),
@@ -147,7 +175,8 @@ function StoryView() {
   const [taps, setTaps] = useState(0);
   const lastIndex = Math.max(0, pages.length - 1);
   /** Everything it needs is here. */
-  const opened = theme !== null && media.ready && pictures !== null;
+  const loaded = [theme !== null, sample ? kept !== null : media.ready, pictures !== null];
+  const opened = loaded.every(Boolean);
   /** The story is on screen and going, not still behind its loading circle. */
   const running = started && revealed && opened;
   const slideMs = pages[index] ? pageMs(pages[index]) : 0;
@@ -181,6 +210,12 @@ function StoryView() {
   // The music stops and goes on with the story.
   const holdMusic = music.hold;
   useEffect(() => holdMusic(still), [holdMusic, still]);
+
+  // A fun fact counts as seen once it is on screen, so the next story picks another.
+  const factNow = running && pages[index]?.fun ? pages[index].slide.fun?.id : undefined;
+  useEffect(() => {
+    if (factNow && !sample) noteFact(factNow);
+  }, [factNow, sample]);
 
   /** Starts counting towards a hold, except on buttons that do something of their own. */
   function press(target: EventTarget) {
@@ -240,6 +275,11 @@ function StoryView() {
     ...(music.playing ? [music.playing.credit] : []),
     ...media.stickers.map((m) => m.credit),
   ].filter((c) => !noCreditNeeded(c.license)).map((c) => `${c.title}${c.creator ? ` by ${c.creator}` : ""}, ${c.license}`);
+  // And so is whoever counted the averages in a fun fact.
+  for (const p of pages) {
+    const source = p.fun && p.slide.fun ? factSource(p.slide.fun.id) : null;
+    if (source && !credits.includes(source)) credits.push(source);
+  }
 
   function save(button: Element) {
     if (!page || !scene || !pictures) return;
@@ -247,8 +287,8 @@ function StoryView() {
     const memories = knownMemories(slide.sessionIds?.length ? slide.sessionIds : slides?.[0]?.sessionIds);
     const words = button.closest("main")?.querySelector(".font-serif");
     void savePicture({
-      page, scene, time: clock.now, name: `filme-${period}-${index + 1}.png`,
-      extras: extrasFor({ picks: picksFor(slide.topic), found: media.stickers, charms, memories, layout: scene.layout, panel: scene.kind === "panel", seed: scene.seed }),
+      page, scene, time: clock.now, name: `filme-${period || "sample"}-${index + 1}.png`,
+      extras: extrasFor({ picks: picksFor(slide.topic), found: media.stickers, charms, memories, layout: scene.layout, panel: scene.kind === "panel", crowded: scene.crowded, seed: scene.seed }),
       person: slide.design?.type === "person" ? { name: slide.design.name, photo: pictures.faces[slide.design.name] ?? null } : undefined,
       font: { serif: words ? getComputedStyle(words).fontFamily : "serif", plain: getComputedStyle(button).fontFamily },
     });
@@ -312,7 +352,7 @@ function StoryView() {
               <div className="story-stage">
                 {[page.scene, page.scene + 1].filter((n) => scenes[n]).map((n) => (
                   <StoryPictures key={n} slide={slides[n]} scene={scenes[n]} active={live && n === page.scene} clock={clock} animate={animate} ready={pictures}
-                    picks={picksFor(slides[n].topic)} found={media.stickers} charms={charms} fallbackSessions={slides[0]?.sessionIds} />
+                    picks={picksFor(slides[n].topic)} found={media.stickers} charms={charms} fallbackSessions={slides[0]?.sessionIds} sample={sample} />
                 ))}
               </div>
             )}
@@ -323,7 +363,9 @@ function StoryView() {
 
             {/* The bars, title and buttons appear once the story is started. */}
             <div className={`relative z-20 flex gap-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] ${started ? "" : "invisible"}`}>
-              {pages.map((_, i) => (
+              {pages.length > MANY_PAGES ? (
+                <div className="h-1 flex-1 overflow-hidden rounded-full bg-current/30"><div className="h-full bg-current" style={{ width: `${((index + 1) / pages.length) * 100}%` }} /></div>
+              ) : pages.map((_, i) => (
                 <div key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-current/30">
                   {i < index || (i === index && started && (!animate || last)) ? (
                     <div className="h-full w-full bg-current" />
@@ -334,8 +376,8 @@ function StoryView() {
               ))}
             </div>
             <div data-nohold className={`relative z-20 flex items-center justify-between px-4 py-3 text-sm ${started ? "" : "invisible"}`}>
-              <span className="opacity-85">{isKind(kind) ? storyTitle(kind, period) : ""}{mood?.holiday ? ` · ${mood.holiday.name}` : ""}</span>
-              <span className="flex items-center gap-3 opacity-85">
+              <span className="min-w-0 truncate opacity-85">{isKind(kind) ? storyTitle(kind, period) : page?.slide.heading ?? ""}{mood?.holiday ? ` · ${mood.holiday.name}` : ""}</span>
+              <span className="flex shrink-0 items-center gap-3 opacity-85">
                 <button type="button" aria-label={paused ? "Play the story" : "Pause the story"} onClick={(e) => { e.stopPropagation(); setPaused((p) => !p); }} className="px-2">
                   <Icon name={paused ? "play" : "pause"} size={22} />
                 </button>
@@ -345,7 +387,7 @@ function StoryView() {
                   </button>
                 )}
                 {/* Throws away this story's saved look, stickers and music and builds them again. */}
-                <button type="button" aria-label="Make this story again" onClick={(e) => { e.stopPropagation(); if (!storyKey) return; forgetStory(storyKey); window.location.reload(); }} className="px-2"><Icon name="refresh" size={22} /></button>
+                <button type="button" aria-label="Make this story again" onClick={(e) => { e.stopPropagation(); if (storyKey) forgetStory(storyKey); window.location.reload(); }} className="px-2"><Icon name="refresh" size={22} /></button>
                 <button type="button" aria-label="Save as picture" onClick={(e) => { e.stopPropagation(); save(e.currentTarget); }} className="px-2"><Icon name="download" size={22} /></button>
                 <button type="button" aria-label="Close" onClick={(e) => { e.stopPropagation(); close(); }} className="px-2"><Icon name="close" size={22} /></button>
               </span>
@@ -374,11 +416,11 @@ function StoryView() {
       )}
 
       {!live && !problem && !empty && (
-        // Pulling down closes the story while it loads, as it does once it is open. Touches on the overlay reach this wrapper through React.
-        <div className="relative z-50" onTouchStart={pullStart} onTouchMove={pullMove} onTouchEnd={(e) => pullEnd(e, null)}>
-          {/* Nothing of the story is ready to show, so the overlay blurs the story's own colours. */}
-          <div aria-hidden className="fixed inset-0" style={{ background: `linear-gradient(160deg, ${gradientFor(mood?.hue ?? 220).from}, ${gradientFor(mood?.hue ?? 220).to})`, ...moved }} />
-          <LoadingOverlay offsetY={pull} active={!opened} onDone={() => setRevealed(true)} progress={((theme !== null ? 1 : 0) + (media.ready ? 1 : 0) + (pictures !== null ? 1 : 0)) / 3} />
+        // Pulling down closes the story while it loads, as it does once it is open. Touches on the overlay reach this wrapper through
+        // React. The wrapper has no layer of its own, as that would put it over the circle, which is drawn at the end of the page.
+        <div onTouchStart={pullStart} onTouchMove={pullMove} onTouchEnd={(e) => pullEnd(e, null)}>
+          <div aria-hidden className="frosted fixed inset-0" style={moved} />
+          <LoadingOverlay offsetY={pull} active={!opened} onDone={() => setRevealed(true)} progress={loaded.filter(Boolean).length / loaded.length} />
           <button type="button" aria-label="Close" onClick={close} className="fixed right-4 top-[max(1rem,env(safe-area-inset-top))] z-[60] p-2 text-white"><Icon name="close" size={22} /></button>
         </div>
       )}

@@ -12,7 +12,6 @@ import type { MediaPicture, MediaTrack } from "@/lib/ports/media";
 import { fail, type Result } from "@/lib/ports/result";
 import type { StatRow } from "@/lib/domain/stats";
 import { clearedPicture, stickerKind } from "@/lib/stickerPicture";
-import { publicHours } from "@/lib/publicStats";
 import { loadStorySlides } from "@/lib/storySlides";
 import { keptTracks, saveFirstTrack } from "@/lib/storyAudio";
 import { readCachedMoving } from "@/lib/theme";
@@ -104,7 +103,7 @@ export function storyThemeInput(rows: StatRow[], slides: Slide[], mood: Mood, ki
   const these = rows.filter((row) => ids.has(row.id));
   return {
     label: storyTitle(kind, period),
-    facts: storyFacts(rows, kind, period, slides, publicHours()),
+    facts: storyFacts(rows, kind, period, slides),
     stickers: [...ART_NAMES, ...mood.stickers],
     titles: mostCommon(these.map((row) => row.title), 25),
     genres: mostCommon(these.flatMap((row) => row.genres), 8),
@@ -300,11 +299,23 @@ export async function warmPictures(urls: string[]): Promise<void> {
   await Promise.race([Promise.all(loads), new Promise((resolve) => setTimeout(resolve, 8000))]);
 }
 
-/** Throws away a story's saved theme, stickers and music, so it is made again. */
+const seedKey = (storyKey: string) => `story-seed:${storyKey}`;
+
+/** A story's own random number: it settles which extra slides it has, their order, backgrounds and layouts, so it looks the same each time it is opened. */
+export function storySeed(storyKey: string): number {
+  const kept = readStored<number>(seedKey(storyKey), 400 * 24 * 60 * 60 * 1000);
+  if (kept) return kept;
+  const made = 1 + Math.floor(Math.random() * 1_000_000_000);
+  writeStored(seedKey(storyKey), made);
+  return made;
+}
+
+/** Throws away a story's saved theme, stickers, music and look, so it is made again. */
 export function forgetStory(storyKey: string): void {
   clearStored(themeKey(storyKey));
   clearStored(mediaKey(storyKey));
   clearStored(`story-song:${storyKey}`);
+  clearStored(seedKey(storyKey));
 }
 
 const prepared = new Set<string>();
@@ -321,7 +332,7 @@ export async function prepareStories(rows: StatRow[], stories: { kind: StoryKind
     if (prepared.has(storyKey)) continue;
     prepared.add(storyKey);
     try {
-      const slides = await loadStorySlides(rows, kind, period);
+      const slides = await loadStorySlides(rows, kind, period, storySeed(storyKey));
       if (slides.length === 0) continue;
       const mood = moodFor(kind, period, readCachedMoving());
       const theme = await loadStoryTheme(storyKey, storyThemeInput(rows, slides, mood, kind, period));

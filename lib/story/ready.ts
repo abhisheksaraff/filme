@@ -5,7 +5,7 @@ import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import type { Slide } from "@/lib/domain/stories";
 import type { VenuePoint } from "@/lib/ports/browse";
 import { services } from "@/lib/services";
-import { postersFor } from "@/lib/story/layout";
+import { MOST, picturesFor } from "@/lib/story/layout";
 
 const GIVE_UP_MS = 7000;
 
@@ -41,7 +41,7 @@ export async function readyPictures(slides: Slide[], posterOf: (sessionId: strin
   const out: StoryPictures = { points: {}, faces: {} };
   const places = slides.flatMap((s) => (s.design?.type === "place" ? [s.design.name] : []));
   const people = slides.flatMap((s) => (s.design?.type === "person" ? [s.design.name] : []));
-  const paths = new Set(slides.flatMap((s) => [...postersFor(s, posterOf), ...(s.design?.type === "busy" ? s.design.stills ?? [] : [])]));
+  const paths = new Set(slides.flatMap((s) => [...picturesFor(s, posterOf).slice(0, MOST.wall).flatMap((p) => p.posterPath ?? []), ...(s.design?.type === "busy" ? s.design.stills ?? [] : []), ...(s.design?.type === "collection" ? [...s.design.posters, ...s.design.left].slice(0, MOST.panel) : [])]));
   const work = Promise.all([
     pointsFor(places).then((points) => { out.points = points; }).catch(() => undefined),
     ...people.map((name) => faceOf(name).then(async (url) => {

@@ -1,12 +1,10 @@
 // lib/domain/storyMood.ts
-// What a story should look and sound like: its base colour, which cut-out pictures to look for and what
+// What a story should look and sound like: which cut-out pictures to look for and what
 // music to look for, from the period it covers and the festival on that day, if any.
 import { activeHoliday, type MovingDates, type Theme } from "./holidays";
 import type { StoryKind } from "./stories";
 
 export interface Mood {
-  /** Base hue in degrees, used for slides with no poster of their own. */
-  hue: number;
   holiday: Theme | null;
   /** "winter", "spring", "summer" or "autumn". */
   season: string;
@@ -15,8 +13,6 @@ export interface Mood {
   /** The festival's own cheerful phrases to search for music, best first; empty with no festival. */
   music: string[];
 }
-
-const SEASON_HUE = { winter: 215, spring: 140, summer: 32, autumn: 18 } as const;
 
 /** What to look for on each festival's days; the first words describe the picture, the rest are fallbacks. */
 const FESTIVAL: Record<string, { stickers: string[]; music: string[] }> = {
@@ -35,7 +31,7 @@ const FESTIVAL: Record<string, { stickers: string[]; music: string[] }> = {
   christmas: { stickers: ["christmas ornament", "candy cane", "snowman"], music: ["jingle bells", "upbeat christmas"] },
 };
 
-function seasonOf(month: number): keyof typeof SEASON_HUE {
+function seasonOf(month: number): "winter" | "spring" | "summer" | "autumn" {
   return month === 12 || month <= 2 ? "winter" : month <= 5 ? "spring" : month <= 8 ? "summer" : "autumn";
 }
 
@@ -52,7 +48,6 @@ export function moodFor(kind: StoryKind, period: string, moving: MovingDates): M
   const festival = holiday ? FESTIVAL[holiday.slug] : undefined;
 
   return {
-    hue: holiday ? holiday.hue : SEASON_HUE[season],
     holiday,
     season,
     stickers: festival?.stickers ?? [],

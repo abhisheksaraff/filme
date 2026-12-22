@@ -5,7 +5,7 @@ import { keySize } from "@/components/StoryWords";
 import { services } from "@/lib/services";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import type { Extra } from "@/lib/story/extras";
-import { arrange, type Scene } from "@/lib/story/layout";
+import { arrange, type Item, type Scene } from "@/lib/story/layout";
 import type { StoryPage } from "@/lib/story/pages";
 import { StoryRenderer } from "@/lib/story/scene";
 
@@ -76,10 +76,29 @@ export async function savePicture({ page, scene, extras, person, time, name, fon
     ctx.restore();
   };
 
-  const urls = scene.posters.flatMap((path) => tmdbImageUrl(path, "w342") ?? []);
+  const shown = scene.pictures.map((p) => ({ url: tmdbImageUrl(p.posterPath, "w342"), title: p.title }));
+  /** A dark tile with words, for a title without a poster and for how many more there are. */
+  const label = (item: Item) => {
+    ctx.save();
+    ctx.translate(LEFT + item.x * UNIT, item.y * UNIT);
+    ctx.rotate((item.rot * Math.PI) / 180);
+    const W = item.w * UNIT, H = item.h * UNIT;
+    ctx.beginPath();
+    if (item.round) ctx.arc(0, 0, W / 2, 0, Math.PI * 2);
+    else ctx.roundRect(-W / 2, -H / 2, W, H, 2.6 * UNIT);
+    ctx.fillStyle = "#1c1b20";
+    ctx.fill();
+    ctx.clip();
+    ctx.fillStyle = "#ffffff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `400 ${(item.more || item.main ? 0.32 : 0.13) * W}px ${font.serif}`;
+    ctx.fillText(item.more ? `+${item.more}` : item.text, 0, 0, W * 0.9);
+    ctx.restore();
+  };
   if (scene.layout === "wall" || scene.layout === "side") {
     const wall = scene.layout === "wall";
-    const pictures = (await Promise.all(urls.slice(0, 8).map(pictureAt))).filter((p) => p !== null);
+    const pictures = (await Promise.all(shown.flatMap((p) => p.url ?? []).slice(0, 12).map(pictureAt))).filter((p) => p !== null);
     if (pictures.length > 0) {
       ctx.save();
       const turn = ((wall ? -10 : 5) * Math.PI) / 180;
@@ -92,12 +111,13 @@ export async function savePicture({ page, scene, extras, person, time, name, fon
       ctx.restore();
     }
   } else {
-    // A map or a panel cannot be copied into a picture, so posters stand in for it.
-    const shown: Scene = scene.kind === "map" || scene.kind === "panel" ? { ...scene, kind: "cards" } : scene;
-    const items = settled(arrange(shown, urls, person), extras, shown).sort((a, b) => a.z - b.z);
+    // A map, tickets or a panel cannot be copied into a picture, so posters stand in for them.
+    const stand: Scene = scene.kind === "map" || scene.kind === "panel" || scene.kind === "tickets" ? { ...scene, kind: "cards" } : scene;
+    const items = settled(arrange(stand, shown, person), extras, stand).sort((a, b) => a.z - b.z);
     for (const item of items) {
       const img = item.src ? await pictureAt(item.src) : null;
       if (img) place(img, item.x, item.y, item.w, item.h, item.rot, { round: item.round });
+      else if (item.more || item.text) label(item);
     }
   }
 

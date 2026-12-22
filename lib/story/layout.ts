@@ -2,7 +2,7 @@
 // Decides how each slide of a story is arranged: where the words go, what its pictures do and which variant of the look is behind
 // them. Every choice comes from the story's random number, so a slide keeps its arrangement while it shows and in its saved picture.
 // Places and sizes are in hundredths of the phone's width, on a phone 100 wide and 216.4 tall.
-import type { Slide } from "@/lib/domain/stories";
+import type { Slide, SlidePicture } from "@/lib/domain/stories";
 import type { StoryStyle } from "@/lib/domain/storyStyles";
 import { seeded } from "@/lib/story/flat";
 import type { SceneView } from "@/lib/story/scene";
@@ -21,11 +21,17 @@ export interface Scene {
   layout: Layout;
   kind: PictureKind;
   view: SceneView;
-  /** Posters for this slide, each once. */
-  posters: string[];
+  /** This slide's pictures: one for each thing it counts, or its posters, each once. */
+  pictures: SlidePicture[];
+  /** The slide names a number, so every one of its pictures has to be there. */
+  counted: boolean;
   stills: string[];
+  /** The pictures fill their part of the screen, so nothing may lie over them. */
+  crowded: boolean;
   /** #2 and #3 are marked on the runners-up. */
   ranked: boolean;
+  /** How many times the title in front was watched. */
+  times: number | null;
   seed: number;
 }
 
@@ -33,6 +39,11 @@ export interface Scene {
 const ROUND = new Set(["place", "person", "clock", "time", "format"]);
 /** How many different posters a layout needs before it stops looking repetitive. */
 const NEEDS: Record<Layout, number> = { low: 0, high: 0, wall: 4, around: 5, side: 3 };
+/** With something counted, a wall or a column, which repeat, only when there are enough that a repeat is not read as more. */
+const NEEDS_COUNTED: Record<Layout, number> = { low: 0, high: 0, wall: 7, around: 5, side: 6 };
+/** The most pictures each kind can show one by one; the last then says how many more there are. */
+export const MOST = { cards: 12, bubbles: 12, around: 10, map: 8, person: 8, tickets: 10, wall: 40, side: 8, panel: 12 };
+
 /** The most letters that fit between the pictures. */
 const ROOM: Record<Layout, number> = { low: 400, high: 150, wall: 105, around: 95, side: 85 };
 
@@ -45,13 +56,15 @@ function shuffled<T>(list: readonly T[], random: () => number): T[] {
   return out;
 }
 
-/** A slide's posters: those its design names, then those of the viewings it talks about. */
-export function postersFor(slide: Slide, posterOf: (sessionId: string) => string | null): string[] {
+/** What a slide shows: one picture for each thing it counts, otherwise its posters and those of the viewings it talks about. */
+export function picturesFor(slide: Slide, posterOf: (sessionId: string) => string | null): SlidePicture[] {
+  if (slide.pictures && slide.pictures.length > 0) return slide.pictures;
   const d = slide.design;
-  const named = !d || d.type === "week" || d.type === "calendar" ? [] : d.type === "podium" ? d.ranked.map((r) => r.posterPath) : d.posters;
-  // "Watched the most" and the last card are about their own few titles; the others may show more of what they talk about.
-  const more = d?.type === "summary" || slide.topic === "most" ? [] : (slide.sessionIds ?? []).map(posterOf);
-  return [...new Set([slide.posterPath, ...named, ...more])].filter((p): p is string => !!p).slice(0, 14);
+  if (d?.type === "podium") return d.ranked;
+  const named = d && "posters" in d ? d.posters : [];
+  // The last card is about its own few titles; the others may show more of what they talk about.
+  const more = d?.type === "summary" ? [] : (slide.sessionIds ?? []).map(posterOf);
+  return [...new Set([slide.posterPath, ...named, ...more])].flatMap((posterPath) => (posterPath ? [{ title: "", posterPath }] : [])).slice(0, 14);
 }
 
 function kindOf(slide: Slide, hasMap: boolean): PictureKind {
@@ -62,6 +75,12 @@ function kindOf(slide: Slide, hasMap: boolean): PictureKind {
     case "place": return hasMap ? "map" : "bubbles";
     default: return ROUND.has(slide.topic ?? "") ? "bubbles" : "cards";
   }
+}
+
+/** Whether so many pictures leave no room round them. */
+function fills(slide: Slide, kind: PictureKind, count: number): boolean {
+  if (slide.design?.type === "tickets") return slide.design.outings.reduce((sum, o) => sum + o.count, 0) > 3;
+  return count > { cards: 3, bubbles: 6, person: 6, map: 4, tickets: 3, panel: Infinity }[kind];
 }
 
 export function scenesFor({ pages, style, seed, posterOf, hasMap }: {
@@ -80,30 +99,36 @@ export function scenesFor({ pages, style, seed, posterOf, hasMap }: {
     const mine = pages.filter((p) => p.scene === i);
     const { slide } = mine[0];
     const variant = order[i % 6];
-    const posters = postersFor(slide, posterOf);
+    const pictures = picturesFor(slide, posterOf);
+    const counted = (slide.pictures?.length ?? 0) > 0;
     const stills = slide.design?.type === "busy" ? slide.design.stills ?? [] : [];
     const kind = kindOf(slide, slide.design?.type === "place" && hasMap(slide.design.name));
-    const letters = Math.max(...mine.map(lettersIn));
+    // A fun fact counts as long as they get, so the arrangement does not depend on which one comes up this time.
+    const letters = Math.max(...mine.map((p) => (p.fun ? 84 : lettersIn(p))));
     // Maps, tickets, people and panels are one thing to look at, so their words go above or below.
     const free = kind === "cards" || kind === "bubbles";
     const can = (layout: Layout) =>
       (free || layout === "low" || layout === "high") &&
-      posters.length + stills.length >= NEEDS[layout] &&
+      (counted ? pictures.length >= NEEDS_COUNTED[layout] && !(layout === "around" && pictures.length > MOST.around) && !(layout === "side" && pictures.length > MOST.side) : pictures.length + stills.length >= NEEDS[layout]) &&
       letters <= ROOM[layout] &&
       !(layout === "high" && style.upright?.includes(variant)) &&
       !(layout === "side" && style.wide?.includes(variant)) &&
-      !(layout === "side" && mine.some((p) => p.words.key.split(/\s+/).some((word) => word.length > 10)));
+      !(layout === "side" && mine.some((p) => p.fun || p.words.key.split(/\s+/).some((word) => word.length > 10)));
     const options = (["wall", "around", "side", "high", "low"] as const).filter(can);
     const fresh = options.filter((o) => o !== before);
+    // Too many to show one by one: the wall has them all sliding past.
+    const crowd = counted && pictures.length > MOST.cards && can("wall") && before !== "wall";
     // The least used so far, so a story goes through all of them; the wall is always the busiest month's.
     const least = Math.min(...fresh.map((o) => used[o]));
-    const layout: Layout = slide.design?.type === "busy" && slide.topic === "busy" && can("wall") ? "wall"
+    const layout: Layout = (crowd || (slide.design?.type === "busy" && slide.topic === "busy")) && can("wall") ? "wall"
       : shuffled(fresh.filter((o) => used[o] === least), random)[0] ?? "low";
     used[layout]++;
     before = layout;
     const place = layout === "high" ? 1 : layout === "low" || style.framed?.includes(variant) ? 0 : 2;
     return {
-      layout, kind, posters, stills,
+      layout, kind, pictures, counted, stills,
+      crowded: (layout === "low" || layout === "high") && fills(slide, kind, pictures.length),
+      times: slide.times ?? null,
       ranked: slide.design?.type === "podium" && slide.topic === "most",
       seed: seed + i * 7919,
       // After six slides the variants come round again, mirrored.
@@ -114,9 +139,9 @@ export function scenesFor({ pages, style, seed, posterOf, hasMap }: {
 
 export interface Item {
   key: string;
-  /** A picture's address, or null for the first letter of a name. */
+  /** A picture's address; without one the text is shown instead. */
   src: string | null;
-  letter?: string;
+  text: string;
   x: number;
   y: number;
   w: number;
@@ -124,7 +149,9 @@ export interface Item {
   rot: number;
   z: number;
   round: boolean;
-  badge?: number;
+  badge?: string;
+  /** Stands for this many more that did not fit. */
+  more?: number;
   /** The person this slide is about. */
   main?: boolean;
 }
@@ -132,39 +159,77 @@ export interface Item {
 /** The height of the middle of the picture part. */
 export const pictureMiddle = (layout: Layout): number => (layout === "high" ? 146 : 72);
 
+/** A picture ready to show: its address, or its title when it has none. */
+export interface Shown {
+  url: string | null;
+  title: string;
+}
+
+/** Cards in tidy rows, as big as fits, each tilted a little: the way to show four or more at once. */
+function rowsOf(n: number): { cols: number; w: number } {
+  let best = { cols: n, w: 0 };
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols);
+    const w = Math.min(30, 90 / cols - 1.5, (82 / rows - 1.5) / 1.5);
+    if (w > best.w) best = { cols, w };
+  }
+  return best;
+}
+
 /** The pictures of a slide that are placed one by one; the wall, the column, tickets and panels are drawn by their own parts. */
-export function arrange(scene: Scene, urls: string[], person?: { photo: string | null; name: string }): Item[] {
+export function arrange(scene: Scene, all: Shown[], person?: { photo: string | null; name: string }): Item[] {
   const { layout, kind } = scene;
-  if (layout === "wall" || layout === "side" || kind === "panel") return [];
+  if (layout === "wall" || layout === "side" || kind === "panel" || kind === "tickets") return [];
   const random = seeded(scene.seed);
   const c = pictureMiddle(layout);
+  // Everything counted is shown up to a limit; past it the last one says how many more there are.
+  const most = layout === "around" ? MOST.around : MOST[kind];
+  const shown = all.slice(0, all.length > most ? most - 1 : most);
+  const more = scene.counted ? all.length - shown.length : 0;
+  const n = shown.length + (more > 0 ? 1 : 0);
   const put = (i: number, x: number, y: number, R: number, rot = 0, z = 1, round = kind !== "cards"): Item => {
     const w = round ? R * 2 : R * 1.75;
-    return { key: `${i}`, src: urls[i] ?? null, x, y, w, h: round ? w : w * 1.5, rot: round ? 0 : rot, z, round };
+    const one = shown[i];
+    return { key: `${i}`, src: one?.url ?? null, text: one?.title ?? "", more: one ? undefined : more, x, y, w, h: round ? w : w * 1.5, rot: round ? 0 : rot, z, round };
   };
+  const list = Array.from({ length: n }, (_, i) => i);
   if (kind === "map") {
-    const spots = [[19, -33, 11, -8], [80, -34, 12, 7], [14, 27, 12, 6], [86, 25, 12, -7], [50, 38, 10, -3]];
-    return urls.slice(0, 5).map((_, i) => put(i, spots[i][0], c + spots[i][1], spots[i][2], 0, i % 2 ? 4 : 2));
+    const spots = [[19, -33, 11], [80, -34, 12], [14, 27, 12], [86, 25, 12], [50, 38, 10], [50, -38, 9], [9.5, -4, 8], [91, -5, 8]];
+    return list.map((i) => put(i, spots[i][0], c + spots[i][1], spots[i][2], 0, i % 2 ? 4 : 2));
   }
   if (layout === "around") {
     const spots = [[19, 43, 12, -7], [80, 154, 13, -7], [51, 40, 10.5, 4], [47, 149, 9.5, -5], [82, 46, 12.5, 8], [17, 152, 11, 7], [34, 67.5, 9, 5], [31, 184, 12.5, -6], [66, 70, 9.5, -6], [63, 187, 11.5, 6]];
     // With fewer posters the top and the foot are still both filled, as the spots take turns.
-    return urls.slice(0, 10).map((_, i) => put(i, spots[i][0] + random() * 3 - 1.5, spots[i][1] + random() * 3 - 1.5, spots[i][2], spots[i][3]));
+    return list.map((i) => put(i, spots[i][0] + random() * 3 - 1.5, spots[i][1] + random() * 3 - 1.5, spots[i][2], spots[i][3]));
   }
   if (kind === "bubbles" || kind === "person") {
-    const sizes = [20, 14.5, 13, 11, 9.5];
+    const few = [20, 14.5, 13, 11, 9.5];
+    const beside = kind === "person" ? 1 : 0;
+    // The more there are the smaller they get, some a little bigger than others.
+    const sizeAt = (i: number) => (n + beside <= 5 ? few[i + beside] : Math.sqrt((beside ? 2300 : 4000) / (n * Math.PI)) * (1.16 - ((i * 7) % 5) * 0.08));
     const bubble = (item: Item, i: number): Item => {
       const a = i * 2.4 + random() * 6;
-      return { ...item, x: 50 + Math.cos(a) * (i ? 24 : 0), y: c + Math.sin(a) * (i ? 26 : 0) };
+      return { ...item, x: 50 + Math.cos(a) * (i ? 26 : 0), y: c + Math.sin(a) * (i ? 28 : 0) };
     };
     if (kind === "person" && person) {
-      const face: Item = { ...put(0, 50, c, 23), key: "face", src: person.photo, letter: person.name.slice(0, 1), main: true };
-      return [face, ...urls.slice(0, 4).map((src, i) => bubble({ ...put(i, 0, 0, sizes[i + 1]), src }, i + 1))];
+      const face: Item = { ...put(0, 50, c, n > 4 ? 20 : 23), key: "face", src: person.photo, text: person.name.slice(0, 1), more: undefined, main: true };
+      return [face, ...list.map((i) => bubble(put(i, 0, 0, sizeAt(i)), i + 1))];
     }
-    if (urls.length >= 3) return urls.slice(0, 5).map((_, i) => bubble(put(i, 0, 0, sizes[i]), i));
+    if (n >= 3 || scene.counted) return n === 1 ? [put(0, 50, c, 30)] : list.map((i) => bubble(put(i, 0, 0, sizeAt(i)), i));
+  }
+  if (n > 3) {
+    const { cols, w } = rowsOf(n);
+    const rows = Math.ceil(n / cols);
+    return list.map((i) => {
+      const row = Math.floor(i / cols), inRow = row === rows - 1 ? n - row * cols : cols;
+      const x = 50 + ((i % cols) - (inRow - 1) / 2) * (w + 2), y = c + (row - (rows - 1) / 2) * (w * 1.5 + 2);
+      return { ...put(i, x, y, w / 1.75, (random() - 0.5) * 8, 1, false), badge: undefined };
+    });
   }
   // A hand of cards: the most important in front, the others behind it on either side.
-  const cards = urls.slice(0, 3);
-  const fan = cards.length === 1 ? [[50, 0, 27, -2, 3]] : cards.length === 2 ? [[37, -1, 24, -6, 3], [66, 3, 21, 7, 1]] : [[50, 0, 23.5, 0, 3], [25, 4, 19, -8, 1], [75, 4, 19, 8, 2]];
-  return cards.map((_, i) => ({ ...put(i, fan[i][0], c + fan[i][1], fan[i][2], fan[i][3], fan[i][4], false), badge: scene.ranked && i > 0 ? i + 1 : undefined }));
+  const fan = n === 1 ? [[50, 0, 27, -2, 3]] : n === 2 ? [[34, -1, 22, -5, 3], [68, 2, 20, 6, 1]] : [[50, 0, 23.5, 0, 3], [25, 4, 19, -8, 1], [75, 4, 19, 8, 2]];
+  return list.map((i) => ({
+    ...put(i, fan[i][0], c + fan[i][1], fan[i][2], fan[i][3], fan[i][4], false),
+    badge: i > 0 && scene.ranked ? `#${i + 1}` : i === 0 && scene.times ? `×${scene.times}` : undefined,
+  }));
 }
