@@ -128,10 +128,6 @@ function ProviderSection({ provider, config, busy, testing, run, onTest }: Secti
         {/* Shown only while closed; opened, each key carries its own mark. */}
         {!open && <span className="ml-auto"><Mark ok={summary} label={summary === false ? "A key is not working" : "Keys are working"} /></span>}
       </button>
-      {/* Geoapify's free plan asks for this link. */}
-      {provider === "geoapify" && (
-        <a href="https://www.geoapify.com/" target="_blank" rel="noopener" className="-mt-2 self-start pl-[1.625rem] text-xs text-neutral-500 underline underline-offset-4">Powered by Geoapify</a>
-      )}
 
       {open && (
         <>
@@ -159,6 +155,9 @@ function ProviderSection({ provider, config, busy, testing, run, onTest }: Secti
 
             <label className="flex flex-col gap-1">
               <span className="text-sm font-medium">Add keys, one per line (tried in this order, after the ones already saved)</span>
+              {provider === "openverse" && (
+                <span className="text-sm text-neutral-500">Openverse gives you a client id and a client secret. Put both on one line with a colon between them.</span>
+              )}
               <textarea
                 name="secrets"
                 rows={3}
@@ -166,7 +165,7 @@ function ProviderSection({ provider, config, busy, testing, run, onTest }: Secti
                 spellCheck={false}
                 autoCapitalize="none"
                 autoCorrect="off"
-                placeholder="Paste a key here, one per line"
+                placeholder={provider === "openverse" ? "client id:client secret" : "Paste a key here, one per line"}
                 className={`${AREA} font-mono text-sm`}
               />
             </label>

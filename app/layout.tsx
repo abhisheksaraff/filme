@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Libre_Caslon_Text, Playfair_Display } from "next/font/google";
 import Decorations from "@/components/Decorations";
 import PageAccents from "@/components/decor/PageAccents";
+import PinCheckOnce from "@/components/PinCheckOnce";
 import Shell from "@/components/Shell";
 import ToastHost from "@/components/Toast";
 import ThemeApplier from "@/components/ThemeApplier";
@@ -93,6 +94,7 @@ export default function RootLayout({
         <PageAccents />
         <PressFeedback />
           <ToastHost />
+        <PinCheckOnce />
       </body>
     </html>
   );

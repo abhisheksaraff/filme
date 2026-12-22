@@ -1,7 +1,8 @@
 // supabase/functions/keys/index.ts
 // Manages the user's API keys, each AI provider's model list, and the provider order.
-// Keys go into Vault and never come back out.
+// Keys go into Vault and never come back out, except the CARTO key, which the browser needs to load the map picture.
 import { adminClient, enforceLimit, requireUser } from "../_shared/auth.ts";
+import { checkCartoKey } from "../_shared/carto.ts";
 import { HttpError, readJson, serve } from "../_shared/http.ts";
 import { AI_PROVIDERS, isProvider, loadSlots, PROVIDERS, recordKeyResult, validateKey, type AiProvider } from "../_shared/providers.ts";
 
@@ -90,6 +91,19 @@ serve(async (req) => {
         await recordKeyResult(userId, slot.id, check.ok, check.message, true);
       }
       return { results };
+    }
+
+    case "mapKey": {
+      // The first saved map key that works; only ever CARTO's, and only the caller's own.
+      const slots = await loadSlots(userId, ["carto"]);
+      for (const slot of slots) {
+        const answer = await checkCartoKey(slot.secret);
+        // When CARTO cannot be asked, the key gets the benefit of the doubt.
+        if (answer === "unreachable") return { key: slot.secret };
+        await recordKeyResult(userId, slot.id, answer === "works", answer === "works" ? "Worked on its last use." : "CARTO rejected this key.");
+        if (answer === "works") return { key: slot.secret };
+      }
+      return { key: null };
     }
 
     case "setModels": {

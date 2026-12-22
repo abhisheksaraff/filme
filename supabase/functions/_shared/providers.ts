@@ -2,10 +2,12 @@
 // Everything that knows how to talk to a key's provider: which providers exist, how to test a
 // key, and how to load the saved keys from Vault.
 import { adminClient } from "./auth.ts";
+import { checkCartoKey } from "./carto.ts";
 import { HttpError } from "./http.ts";
+import { openverseSignIn } from "./openverse.ts";
 
 export const AI_PROVIDERS = ["gemini", "openai", "claude"] as const;
-export const PROVIDERS = [...AI_PROVIDERS, "tmdb", "omdb", "geoapify"] as const;
+export const PROVIDERS = [...AI_PROVIDERS, "tmdb", "omdb", "geoapify", "carto", "openverse"] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 export type Provider = (typeof PROVIDERS)[number];
 
@@ -73,6 +75,20 @@ const TIMEOUT_MS = 10_000;
 
 /** Tells the key's provider "who am I?" with the cheapest read-only request it offers. */
 export async function validateKey(provider: Provider, secret: string): Promise<KeyCheck> {
+  if (provider === "carto") {
+    const answer = await checkCartoKey(secret);
+    if (answer === "works") return { ok: true, message: "Key works." };
+    return { ok: false, message: answer === "refused" ? "The provider rejected this key." : "Could not reach the provider." };
+  }
+  if (provider === "openverse") {
+    if (!/^[^:]+:[^:]+$/.test(secret)) return { ok: false, message: "Write it as client id:client secret, with a colon between them." };
+    const answer = await openverseSignIn(secret, true);
+    if ("token" in answer) return { ok: true, message: "Key works." };
+    if ("refused" in answer) return { ok: false, message: "The provider rejected this key." };
+    if (answer.failed === 429) return { ok: true, message: "Key looks valid, but the provider is rate limiting it right now." };
+    return { ok: false, message: "Could not reach the provider." };
+  }
+
   let request: Promise<Response>;
   switch (provider) {
     case "gemini":

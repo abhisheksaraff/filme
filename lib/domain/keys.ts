@@ -1,7 +1,7 @@
 // lib/domain/keys.ts
 // Vocabulary for the API keys screen.
 
-export const KEY_PROVIDERS = ["gemini", "openai", "claude", "tmdb", "omdb", "geoapify"] as const;
+export const KEY_PROVIDERS = ["gemini", "openai", "claude", "tmdb", "omdb", "geoapify", "carto", "openverse"] as const;
 export type KeyProvider = (typeof KEY_PROVIDERS)[number];
 
 /** Providers that read tickets; they have a model list and a place in the fallback order. */
@@ -15,6 +15,8 @@ export const PROVIDER_LABELS: Record<KeyProvider, string> = {
   tmdb: "TMDB",
   omdb: "OMDb (IMDb ratings)",
   geoapify: "Geoapify (addresses)",
+  carto: "CARTO (map picture)",
+  openverse: "Openverse (story stickers and music)",
 };
 
 export function isAiProvider(provider: KeyProvider): provider is AiKeyProvider {

@@ -8,6 +8,9 @@ const ALLOWED_ORIGINS = [
   "http://10.0.0.169:3000",
 ];
 
+/** The live site. */
+export const SITE_ORIGIN = ALLOWED_ORIGINS[0];
+
 const MAX_BODY_BYTES = 200_000;
 
 /** An error whose message is safe to show the user. */

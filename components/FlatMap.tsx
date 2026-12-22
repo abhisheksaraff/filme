@@ -6,13 +6,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Icon, { type IconName } from "@/components/Icon";
+import { useMapKey } from "@/hooks/useMapKey";
 import { venueIcon } from "@/lib/domain/venueTypes";
 import RoundButton from "@/components/RoundButton";
 import type { VenuePoint } from "@/lib/ports/browse";
 
 const TILE = 256;
-/** CARTO's raster tiles show a watermark without a (free) key; get one at carto.com/basemaps/apikey and set NEXT_PUBLIC_CARTO_KEY. */
-const CARTO_KEY = process.env.NEXT_PUBLIC_CARTO_KEY ?? "";
 const MIN_ZOOM = 1.5;
 const MAX_ZOOM = 18;
 /** Pins closer than this many pixels merge into one numbered circle. */
@@ -69,6 +68,8 @@ interface Props {
 
 export default function FlatMap({ points, onPick, className = "h-[60vh]", fullScreen = false, focus, still = false, pinIcon, initialView = null, onViewChange }: Props) {
   const box = useRef<HTMLDivElement>(null);
+  // CARTO's pictures show a watermark without a (free) key from carto.com/basemaps/apikey.
+  const mapKey = useMapKey();
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [custom, setCustom] = useState<View | null>(initialView);
   useEffect(() => {
@@ -226,7 +227,7 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
   }, [points, size, view, still, pinIcon]);
 
   const tiles = useMemo(() => {
-    if (!size || !CARTO_KEY) return [];
+    if (!size || !mapKey) return [];
     const zi = Math.min(19, Math.max(0, Math.floor(view.zoom)));
     const tile = TILE * 2 ** (view.zoom - zi);
     const world = TILE * 2 ** view.zoom;
@@ -240,7 +241,7 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
         const wrapped = ((tx % n) + n) % n;
         out.push({
           key: `${zi}/${tx}/${ty}`,
-          src: `https://basemaps.cartocdn.com/rastertiles/${dark ? "dark_all" : "light_all"}/${zi}/${wrapped}/${ty}${retina ? "@2x" : ""}.png?key=${CARTO_KEY}`,
+          src: `https://basemaps.cartocdn.com/rastertiles/${dark ? "dark_all" : "light_all"}/${zi}/${wrapped}/${ty}${retina ? "@2x" : ""}.png?key=${encodeURIComponent(mapKey)}`,
           x: tx * tile - left,
           y: ty * tile - top,
           size: tile,
@@ -248,7 +249,7 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       }
     }
     return out;
-  }, [size, view, dark, retina]);
+  }, [size, view, dark, retina, mapKey]);
 
   return (
     <div
@@ -274,9 +275,9 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
         <img key={t.key} src={t.src} alt="" draggable={false} className="pointer-events-none absolute max-w-none" style={{ left: t.x, top: t.y, width: t.size + 0.5, height: t.size + 0.5 }} />
       ))}
 
-      {!CARTO_KEY && (
+      {mapKey === "" && (
         <p className="absolute inset-x-6 top-4 rounded-2xl bg-white/90 px-3 py-2 text-center text-xs text-neutral-700 dark:bg-black/70 dark:text-neutral-200">
-          Map key missing: set NEXT_PUBLIC_CARTO_KEY to show the map background.
+          Add a CARTO key under Profile → API keys to show the map.
         </p>
       )}
 

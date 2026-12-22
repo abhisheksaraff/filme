@@ -6,8 +6,12 @@ import { fail, ok, type Result } from "@/lib/ports/result";
 import { getSupabase } from "./client";
 import { callFunction } from "./functions";
 
+/** Asked once per visit, and again after any key is changed. */
+let mapKey: Promise<Result<string | null>> | null = null;
+
 async function change(body: Record<string, unknown>): Promise<Result<void>> {
   const res = await callFunction("keys", body);
+  mapKey = null;
   return res.ok ? ok(undefined) : res;
 }
 
@@ -46,6 +50,15 @@ export const supabaseKeyVault: KeyVault = {
   async testKeys(id) {
     const res = await callFunction<{ results: KeyTestResult[] }>("keys", { action: "test", id });
     return res.ok ? ok(res.value.results) : res;
+  },
+
+  mapKey() {
+    mapKey ??= callFunction<{ key: string | null }>("keys", { action: "mapKey" }).then((res) => {
+      if (res.ok) return ok(res.value.key);
+      mapKey = null;
+      return res;
+    });
+    return mapKey;
   },
 
   setModels: (provider, models) => change({ action: "setModels", provider, models }),

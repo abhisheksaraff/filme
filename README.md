@@ -149,7 +149,7 @@ npm run test:rls    # checks every table's Row Level Security
 
 1. **Migrations:** apply everything in `supabase/migrations/` in order, either with `supabase db push` or by pasting each file into the SQL Editor.
 2. **Function secrets:** add the bucket settings (`B2_*`) under *Edge Functions → Secrets*.
-3. **Your API keys** (TMDB, OMDb, Geoapify, Gemini, OpenAI, Claude) are added inside the app under *Profile → API keys*. They are stored in Vault and never sent back to the browser.
+3. **Your API keys** (TMDB, OMDb, Geoapify, CARTO, Openverse, Gemini, OpenAI, Claude) are added inside the app under *Profile → API keys*, as many as you like for each. They are stored in Vault and never sent back to the browser, except the CARTO key, which the browser needs to load the map.
 
 ---
 
@@ -196,7 +196,7 @@ public/                  icons and static files
 ## Security and privacy
 
 - **Row Level Security on every table:** each person can only read and write their own rows, and `npm run test:rls` checks it.
-- **No secrets in the browser:** API keys live in Supabase Vault and are only used inside Edge Functions.
+- **No secrets in the browser:** API keys live in Supabase Vault and are only used inside Edge Functions. The one exception is the CARTO map key, which the browser needs to load the map.
 - **Locked-down functions:** each function checks who is calling (the signed-in user), most have a daily limit, and all accept only known inputs. For example, TMDB paths go through an allow-list, and file paths must start with your own user id.
 - **Your files stay yours:** ticket stubs and photos go to your own bucket, served through short-lived links.
 
