@@ -190,7 +190,7 @@ function validateStory(data: unknown, facts: Fact[], looks: string[]): unknown {
     // deno-lint-ignore no-control-regex
     const text = typeof x.text === "string" ? x.text.replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 160) : "";
     return typeof x.id === "string" && ids.has(x.id) && text ? [{ id: x.id, text }] : [];
-  }).slice(0, 4);
+  }).slice(0, 1);
   const pictures = objects(raw.pictures).flatMap((p) => {
     const word = words(p.word, 30);
     return word ? [{ word, parts: (Array.isArray(p.parts) ? p.parts : []).map((x) => words(x, 30)).filter(Boolean).slice(0, 2) }] : [];

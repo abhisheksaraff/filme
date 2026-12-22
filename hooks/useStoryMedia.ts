@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import type { Mood } from "@/lib/domain/storyMood";
 import type { StoryTheme } from "@/lib/ports/ai";
 import type { MediaPicture, MediaTrack } from "@/lib/ports/media";
-import { loadStoryMedia, nextSong, readyStickers, warmPictures } from "@/lib/storyLoaders";
+import { loadStoryMedia, readyStickers, warmPictures } from "@/lib/storyLoaders";
 import { preloadTrack } from "@/lib/storyAudio";
 
 export interface StoryMedia {
@@ -28,7 +28,7 @@ export function useStoryMedia(storyKey: string | null, mood: Mood | null, theme:
       const found = await loadStoryMedia(storyKey, mood, theme, fromAi);
       if (cancelled) return;
       // The story waits here, so its pictures and music are ready the moment it opens.
-      const tracks = nextSong(storyKey, found.tracks);
+      const tracks = found.tracks;
       const [stickers] = await Promise.all([
         readyStickers(found.stickers).then(async (all) => {
           await warmPictures(all.map((s) => s.url));

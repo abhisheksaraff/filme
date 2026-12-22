@@ -4,14 +4,16 @@
 import { moodFor, type Mood } from "@/lib/domain/storyMood";
 import { ART_NAMES, isArt } from "@/lib/domain/storyArt";
 import { cheerfulFirst } from "@/lib/domain/storyMusic";
-import { fallbackStyle, STORY_STYLES, styleById, type StoryStyle } from "@/lib/domain/storyStyles";
+import { STORY_STYLES, styleById, type StoryStyle } from "@/lib/domain/storyStyles";
 import { storyFacts, storyTitle, type Slide, type StoryKind } from "@/lib/domain/stories";
-import { clearStored, readStored, writeStored } from "@/lib/persistentCache";
+import { readStored, writeStored } from "@/lib/persistentCache";
 import type { StoryTheme, StoryThemeInput } from "@/lib/ports/ai";
 import type { MediaPicture, MediaTrack } from "@/lib/ports/media";
 import { fail, type Result } from "@/lib/ports/result";
 import type { StatRow } from "@/lib/domain/stats";
 import { clearedPicture, stickerKind } from "@/lib/stickerPicture";
+import { seeded } from "@/lib/story/flat";
+import { keepMedia, keepStyle, keepTheme, keptMedia, keptStyle, keptTheme, openLook, seedOf } from "@/lib/storyLook";
 import { loadStorySlides } from "@/lib/storySlides";
 import { keptTracks, saveFirstTrack } from "@/lib/storyAudio";
 import { readCachedMoving } from "@/lib/theme";
@@ -24,13 +26,8 @@ export interface StoryMediaFound {
 
 /** With no reply by then the story opens without the AI; a late answer is still kept for the next time. */
 const GIVE_UP_MS = 30_000;
-const THEME_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
-const MEDIA_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 /** Stories saved without stickers look for them again, but not more than once a day. */
 const RETRY_MS = 24 * 60 * 60 * 1000;
-// The number in each key goes up when what is saved changes shape or an older answer should not be used again.
-const themeKey = (storyKey: string) => `story-theme5:${storyKey}`;
-const mediaKey = (storyKey: string) => `story-media5:${storyKey}`;
 /** What the last few stories used, so the next one is told to pick something else. */
 const RECENT_MUSIC = { key: "filme-story-music2", max: 12 };
 const RECENT_PICTURES = { key: "filme-story-pictures", max: 24 };
@@ -60,10 +57,13 @@ function reject(urls: string[]): void {
   writeStored(REJECTED_KEY, [...new Set([...(readStored<string[]>(REJECTED_KEY, REJECTED_KEEP_MS) ?? []), ...urls])].slice(-REJECTED_MAX));
 }
 
-function shuffled<T>(list: readonly T[]): T[] {
+/** A story's own chances, a different run for each purpose, so every device that has to search for itself picks alike. */
+const chancesOf = (storyKey: string, purpose: number) => seeded(seedOf(storyKey) + purpose);
+
+function shuffled<T>(list: readonly T[], random: () => number): T[] {
   const out = [...list];
   for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
@@ -156,41 +156,57 @@ export function loadStoryTheme(storyKey: string, input: StoryInput): Promise<Res
 }
 
 async function askTheme(storyKey: string, input: StoryInput): Promise<Result<StoryTheme>> {
-  const kept = readStored<StoryTheme>(themeKey(storyKey), THEME_KEEP_MS);
+  const kept = keptTheme(storyKey);
   if (kept) {
-    console.info("[story ai]", `${storyKey}: using the theme saved before (kept 90 days; refresh the story to ask again)`, kept);
+    console.info("[story ai]", `${storyKey}: using the theme saved before (refresh the story to ask again)`, kept);
     return { ok: true, value: kept };
   }
   const asked = { ...input, recentMusic: recent(RECENT_MUSIC), recentPictures: recent(RECENT_PICTURES), styles: STORY_STYLES.map((s) => `${s.id}: ${s.about}`), recentStyles: recent(RECENT_STYLES) };
   // What the AI is sent and what it answers, for looking into a story's stickers and music.
   console.info("[story ai]", `${storyKey}: asking the AI`, asked);
-  const answer = services.ai.storyTheme(asked).then((res) => {
+  const answer = services.ai.storyTheme(asked).then(async (res) => {
     if (!res.ok) {
       console.info("[story ai]", `${storyKey}: the AI did not answer: ${res.error}`);
       return res;
     }
     console.info("[story ai]", `${storyKey}: the AI answered`, res.value);
     // An answer without asides came from a server not yet updated; it is used but asked for again next time.
-    if (res.value.remarks) writeStored(themeKey(storyKey), res.value);
-    rememberRecent(RECENT_MUSIC, res.value.music);
-    rememberRecent(RECENT_PICTURES, res.value.pictures.map((p) => p.word));
-    if (res.value.style) rememberRecent(RECENT_STYLES, [res.value.style]);
-    return res;
+    const theme = res.value.remarks ? await keepTheme(storyKey, res.value) : res.value;
+    rememberRecent(RECENT_MUSIC, theme.music);
+    rememberRecent(RECENT_PICTURES, theme.pictures.map((p) => p.word));
+    return { ok: true as const, value: theme };
   });
   return Promise.race([answer, new Promise<Result<never>>((resolve) => setTimeout(() => resolve(fail("The AI took too long to answer.")), GIVE_UP_MS))]);
 }
 
 /** What a story uses when the AI cannot be reached: its own sentences, the app's own stickers and lively music. */
-export const themeWithoutAi = (): StoryTheme => ({ lines: {}, picks: {}, pictures: [], music: shuffled(LIVELY_MUSIC).slice(0, 4), style: null });
+export const themeWithoutAi = (storyKey: string): StoryTheme => ({ lines: {}, picks: {}, pictures: [], music: shuffled(LIVELY_MUSIC, chancesOf(storyKey, 1)).slice(0, 4), style: null });
 
-/** The look of a story: the AI's choice, or one that is always the same for that story. */
-export const styleFor = (storyKey: string, theme: StoryTheme | null): StoryStyle => styleById(theme?.style) ?? fallbackStyle(storyKey);
+/**
+ * The background style of a story: the one it already has, on any device, or a new one, which it then keeps until it is made again.
+ * A new one is the AI's choice unless another recent story had it, so making a story again changes it.
+ */
+export async function storyStyle(storyKey: string, theme: StoryTheme): Promise<StoryStyle> {
+  const own = styleById(keptStyle(storyKey));
+  if (own) {
+    // It may have been picked on another device; noted here too, so making the story again does not pick it.
+    rememberRecent(RECENT_STYLES, [own.id]);
+    return own;
+  }
+  const used = recent(RECENT_STYLES);
+  const others = shuffled(STORY_STYLES.filter((s) => !used.includes(s.id)), chancesOf(storyKey, 5));
+  const wanted = styleById(theme.style);
+  const picked = wanted && !used.includes(wanted.id) ? wanted : others[0];
+  const settled = styleById(await keepStyle(storyKey, picked.id)) ?? picked;
+  rememberRecent(RECENT_STYLES, [settled.id]);
+  return settled;
+}
 
 /** Up to two stickers for one search, picked at random from its top results. */
-async function stickersNamed(query: string, festival: boolean): Promise<MediaPicture[]> {
+async function stickersNamed(query: string, festival: boolean, random: () => number): Promise<MediaPicture[]> {
   const skip = rejected();
   // Pictures labelled in another script are skipped unless the story is for a festival, where they may well belong (rangoli at Diwali).
-  const pool = shuffled((await services.media.pictures(query)).slice(0, POOL).filter((c) => !skip.has(c.url) && (festival || !otherScript(c.credit.title))));
+  const pool = shuffled((await services.media.pictures(query)).slice(0, POOL).filter((c) => !skip.has(c.url) && (festival || !otherScript(c.credit.title))), random);
   const kinds = await Promise.all(pool.map((c) => stickerKind(c.url)));
   reject(pool.filter((_, i) => kinds[i] === "unusable").map((c) => c.url));
   const good = pool.flatMap((c, i): MediaPicture[] => (kinds[i] === "cutout" ? [c] : kinds[i] === "painted" ? [{ ...c, painted: true }] : []));
@@ -200,7 +216,7 @@ async function stickersNamed(query: string, festival: boolean): Promise<MediaPic
 }
 
 /** Stickers for a list of things. A pair is looked for by its one combined word, and by its separate parts only when that finds nothing. */
-async function findStickers(things: { word: string; parts: string[] }[], festival: boolean): Promise<MediaPicture[]> {
+async function findStickers(things: { word: string; parts: string[] }[], festival: boolean, random: () => number): Promise<MediaPicture[]> {
   const found = new Map<string, MediaPicture>();
   let searches = 0;
   for (const { word, parts } of things) {
@@ -209,7 +225,7 @@ async function findStickers(things: { word: string; parts: string[] }[], festiva
       const query = shortSearch(term);
       if (!query) continue;
       searches++;
-      const good = await stickersNamed(query, festival);
+      const good = await stickersNamed(query, festival, random);
       // Filed under the word the AI used, whichever search found it.
       for (const picture of good) found.set(picture.url, { ...picture, word });
       if (i === 0 && good.length > 0) break;
@@ -219,13 +235,13 @@ async function findStickers(things: { word: string; parts: string[] }[], festiva
 }
 
 /** One track from each style, picked at random from its matches, until there are four; lively styles fill in for any that find nothing. */
-async function findTracks(styles: string[]): Promise<MediaTrack[]> {
+async function findTracks(styles: string[], random: () => number): Promise<MediaTrack[]> {
   const found = new Map<string, MediaTrack>();
-  const queries = [...new Set([...styles, ...shuffled(LIVELY_MUSIC)].map(shortSearch).filter(Boolean))].slice(0, MAX_MUSIC_SEARCHES);
+  const queries = [...new Set([...styles, ...shuffled(LIVELY_MUSIC, random)].map(shortSearch).filter(Boolean))].slice(0, MAX_MUSIC_SEARCHES);
   for (const query of queries) {
     if (found.size >= WANT_TRACKS) break;
     // At random, but songs that sound cheerful from what is written about them come before the rest, and sad ones are left out.
-    const track = cheerfulFirst(shuffled(await services.media.music(query)), (t) => t.about ?? t.credit.title.toLowerCase()).find((t) => !found.has(t.url));
+    const track = cheerfulFirst(shuffled(await services.media.music(query), random), (t) => t.about ?? t.credit.title.toLowerCase()).find((t) => !found.has(t.url));
     if (!track) continue;
     found.set(track.url, track);
     console.info("[story music]", `"${query}": picked ${track.credit.title}`);
@@ -242,12 +258,12 @@ export function loadStoryMedia(storyKey: string, mood: Mood, theme: StoryTheme, 
   return once(`media:${storyKey}:${keep}`, async () => {
     const found = await findMedia(storyKey, mood, theme, keep);
     // No song could be found: ones other stories kept on the phone are played instead.
-    return found.tracks.length > 0 ? found : { ...found, tracks: shuffled(await keptTracks()) };
+    return found.tracks.length > 0 ? found : { ...found, tracks: shuffled(await keptTracks(), chancesOf(storyKey, 4)) };
   });
 }
 
 async function findMedia(storyKey: string, mood: Mood, theme: StoryTheme, keep: boolean): Promise<StoryMediaFound> {
-  const kept = readStored<StoryMediaFound & { lookedAt: number }>(mediaKey(storyKey), MEDIA_KEEP_MS);
+  const kept = keptMedia(storyKey);
   // What was found before stays; whichever of the two is missing is looked for again, once a day.
   if (kept && ((kept.stickers.length > 0 && kept.tracks.length > 0) || Date.now() - kept.lookedAt < RETRY_MS)) {
     console.info("[story media]", `${storyKey}: using what was saved before, ${kept.stickers.length} stickers and ${kept.tracks.length} tracks`);
@@ -259,31 +275,22 @@ async function findMedia(storyKey: string, mood: Mood, theme: StoryTheme, keep: 
   const things = interleave(plain(mood.stickers), theme.pictures.map((p) => ({ ...p, word: p.word.toLowerCase() }))).filter((t) => wanted.has(t.word));
   // A festival gets one song of its own among the lively ones.
   const styles = [...mood.music.slice(0, 1), ...theme.music];
-  const [stickers, tracks] = await Promise.all([
-    kept?.stickers.length ? kept.stickers : findStickers(things, mood.holiday !== null),
-    kept?.tracks.length ? kept.tracks : findTracks(styles),
+  const [stickers, songs] = await Promise.all([
+    kept?.stickers.length ? kept.stickers : findStickers(things, mood.holiday !== null, chancesOf(storyKey, 2)),
+    kept?.tracks.length ? kept.tracks : findTracks(styles, chancesOf(storyKey, 3)),
   ]);
   console.info("[story pictures]", `${storyKey}: ${stickers.length} stickers found`);
+  // The song that can be downloaded goes first, before the list is shared, so every device plays the same one.
+  const tracks = await saveFirstTrack(songs);
   const found = { stickers, tracks, lookedAt: Date.now() };
   // Nothing found at all is not remembered, so a slow moment does not leave the story bare.
-  if (keep && (stickers.length > 0 || tracks.length > 0)) writeStored(mediaKey(storyKey), found);
-  return found;
+  return keep && (stickers.length > 0 || tracks.length > 0) ? keepMedia(storyKey, found, kept !== null) : found;
 }
 
 /** The stickers ready to show: painted backgrounds cleared, and any that cannot be read this time left out. */
 export async function readyStickers(stickers: MediaPicture[]): Promise<MediaPicture[]> {
   const ready = await Promise.all(stickers.map(async (s) => (s.painted ? { ...s, url: (await clearedPicture(s.url)) ?? "" } : s)));
   return ready.filter((s) => s.url !== "");
-}
-
-/** The tracks starting with a different one each time the story opens, so it does not always play the same song. */
-export function nextSong(storyKey: string, tracks: MediaTrack[]): MediaTrack[] {
-  if (tracks.length < 2) return tracks;
-  const key = `story-song:${storyKey}`;
-  const opened = readStored<number>(key, MEDIA_KEEP_MS) ?? 0;
-  writeStored(key, opened + 1);
-  const from = opened % tracks.length;
-  return [...tracks.slice(from), ...tracks.slice(0, from)];
 }
 
 /** Fetches the sticker pictures so they are in the browser's cache when the story opens; a slow one is not waited for. */
@@ -301,25 +308,6 @@ export async function warmPictures(urls: string[]): Promise<void> {
   await Promise.race([Promise.all(loads), new Promise((resolve) => setTimeout(resolve, 8000))]);
 }
 
-const seedKey = (storyKey: string) => `story-seed:${storyKey}`;
-
-/** A story's own random number: it settles which extra slides it has, their order, backgrounds and layouts, so it looks the same each time it is opened. */
-export function storySeed(storyKey: string): number {
-  const kept = readStored<number>(seedKey(storyKey), 400 * 24 * 60 * 60 * 1000);
-  if (kept) return kept;
-  const made = 1 + Math.floor(Math.random() * 1_000_000_000);
-  writeStored(seedKey(storyKey), made);
-  return made;
-}
-
-/** Throws away a story's saved theme, stickers, music and look, so it is made again. */
-export function forgetStory(storyKey: string): void {
-  clearStored(themeKey(storyKey));
-  clearStored(mediaKey(storyKey));
-  clearStored(`story-song:${storyKey}`);
-  clearStored(seedKey(storyKey));
-}
-
 const prepared = new Set<string>();
 
 /**
@@ -334,7 +322,7 @@ export async function prepareStories(rows: StatRow[], stories: { kind: StoryKind
     if (prepared.has(storyKey)) continue;
     prepared.add(storyKey);
     try {
-      const slides = await loadStorySlides(rows, kind, period, storySeed(storyKey));
+      const slides = await loadStorySlides(rows, kind, period, await openLook(storyKey));
       if (slides.length === 0) continue;
       const mood = moodFor(kind, period, readCachedMoving());
       const theme = await loadStoryTheme(storyKey, storyThemeInput(rows, slides, mood, kind, period));
@@ -344,9 +332,8 @@ export async function prepareStories(rows: StatRow[], stories: { kind: StoryKind
       }
       const media = await loadStoryMedia(storyKey, mood, theme.value);
       await warmPictures(media.stickers.map((s) => s.url));
-      // The track that could be saved goes first, so opening the story plays from the phone's own copy.
-      const tracks = await saveFirstTrack(media.tracks);
-      if (tracks.length > 0 && tracks[0].url !== media.tracks[0]?.url) writeStored(mediaKey(storyKey), { ...media, tracks });
+      // Kept on this device, so opening the story plays from its own copy.
+      await saveFirstTrack(media.tracks);
     } catch {
       prepared.delete(storyKey);
     }

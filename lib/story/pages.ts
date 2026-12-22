@@ -37,11 +37,14 @@ export const lettersIn = (page: Pick<StoryPage, "words" | "small">): number =>
   page.words.before.length + page.words.key.length + page.words.after.length + (page.small?.length ?? 0);
 
 export function pagesOf(slides: Slide[], lines: Record<string, string> = {}, remarks: Remarks = {}): StoryPage[] {
+  // One remark at most in a whole story, so it stays a surprise.
+  let said = false;
   return slides.flatMap((slide, scene) => {
-    const remark = remarkOf(slide, remarks);
     const own = screensOf(slide, scene, lines);
-    // A remark comes last, on a screen of its own, and not where there is already plenty to read.
-    return remark && own.length < 3 ? [...own, { slide, scene, words: { before: remark, key: "", after: "" }, small: null }] : own;
+    // It comes last, on a screen of its own, and not where there is already plenty to read or the next slide carries on from this one.
+    const remark = said || own.length > 2 || slides[scene + 1]?.follows ? null : remarkOf(slide, remarks);
+    if (remark) said = true;
+    return remark ? [...own, { slide, scene, words: { before: remark, key: "", after: "" }, small: null }] : own;
   });
 }
 

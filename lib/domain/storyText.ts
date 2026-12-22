@@ -26,12 +26,22 @@ export function isFaithful(line: string, slide: Pick<Slide, "big" | "say">): boo
 
 const REMARK_LENGTH = 100;
 
-/** The AI's remark on a slide, when it is short and brings in no number that is not in the slide. */
-export function remarkOf(slide: Pick<Slide, "topic" | "big" | "say">, remarks: Record<string, string>): string | null {
+/** The words that carry meaning: four letters or more. */
+const contentWords = (text: string): string[] => text.toLowerCase().match(/\p{L}{4,}/gu) ?? [];
+
+/**
+ * The AI's remark on a slide, when it adds something. One that names what the slide is about, or shares much of its wording, is only
+ * saying the slide again and is left out; so is one that is long or brings in a number.
+ */
+export function remarkOf(slide: Pick<Slide, "topic" | "big" | "say" | "pictures">, remarks: Record<string, string>): string | null {
   const text = slide.topic ? remarks[slide.topic]?.trim().replace(/\.$/, "") : "";
-  if (!text || text.length > REMARK_LENGTH || NUMBER_WORDS.test(text)) return null;
-  const allowed = new Set(numbersIn(slide.say));
-  return numbersIn(text).every((n) => allowed.has(n)) ? text : null;
+  if (!text || text.length > REMARK_LENGTH || NUMBER_WORDS.test(text) || numbersIn(text).length > 0) return null;
+  const words = contentWords(text);
+  // A name is on the slide with a capital letter or as its key part; "movies" and the like are not names.
+  const names = new Set([...(/\d/.test(slide.big) ? [] : contentWords(slide.big)), ...(slide.pictures ?? []).filter((p) => p.title && text.toLowerCase().includes(p.title.toLowerCase())).flatMap((p) => contentWords(p.title))]);
+  if (words.some((w) => names.has(w))) return null;
+  const said = new Set(contentWords(slide.say));
+  return words.filter((w) => said.has(w)).length * 3 > words.length ? null : text;
 }
 
 /** The sentence for a slide, split round its key part. The AI's wording when it is faithful, otherwise the slide's own. */

@@ -7,6 +7,7 @@ import type { StatRow } from "@/lib/domain/stats";
 import { publicHours } from "@/lib/publicStats";
 import { seeded } from "@/lib/story/flat";
 import { services } from "@/lib/services";
+import { keepFact } from "@/lib/storyLook";
 
 const GIVE_UP_MS = 8000;
 const inTime = <T>(work: Promise<T>): Promise<T | null> =>
@@ -79,9 +80,16 @@ async function showPictures(rows: StatRow[]): Promise<{ posters: string[]; still
   return posters.length + stills.length > 0 ? { posters, stills: stills.slice(0, 8) } : null;
 }
 
-export async function loadStorySlides(rows: StatRow[], kind: StoryKind, period: string, seed: number): Promise<Slide[]> {
-  const slides = buildStory(rows, kind, period, seeded(seed), publicHours());
+export async function loadStorySlides(rows: StatRow[], kind: StoryKind, period: string, look: { seed: number; fact: string | null }): Promise<Slide[]> {
+  const build = (fact: string | null) => buildStory(rows, kind, period, seeded(look.seed), publicHours(), fact);
+  let slides = build(look.fact);
   if (slides.length === 0) return slides;
+  // The fun fact is picked once for a story; if another device picked first, its choice is used.
+  const picked = slides.find((s) => s.fun)?.fun?.id;
+  if (picked && picked !== look.fact) {
+    const settled = await keepFact(`${kind}:${period}`, picked, look.fact !== null);
+    if (settled !== picked) slides = build(settled);
+  }
   const these = storyRows(rows, kind, period);
   const [collection, pictures] = await Promise.all([kind === "day" ? null : inTime(collectionSlide(these, kind, period)), inTime(showPictures(these))]);
   const out = slides.map((slide): Slide =>

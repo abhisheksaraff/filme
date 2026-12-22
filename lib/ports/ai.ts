@@ -9,7 +9,7 @@ import type { Result } from "./result";
 export interface StoryTheme {
   /** The AI's wording of each fact, by the fact's id. */
   lines: Record<string, string>;
-  /** A short aside on a few of the facts, by the fact's id; missing from an older server. */
+  /** A short aside on one of the facts, by the fact's id, or none; missing from an older server. */
   remarks?: Record<string, string>;
   /** The stickers that go with each fact, by the fact's id: none, two or three names from `pictures` or the app's own. */
   picks: Record<string, string[]>;
@@ -34,7 +34,7 @@ export interface StoryThemeInput {
   formats: string[];
   /** The true sentences the story can show, each with the key part its rewording must keep. */
   facts: { id: string; key: string; say: string }[];
-  /** The ids of the facts this story really shows, which the asides may be about. */
+  /** The ids of the facts this story really shows, which the aside may be about. */
   remarkOn: string[];
   /** Stickers the app always has, which the AI may choose as well. */
   stickers: string[];

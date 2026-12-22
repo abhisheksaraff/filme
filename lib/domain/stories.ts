@@ -134,10 +134,11 @@ export function thingsIn(rows: StatRow[]): string {
 /** A length of time in full words: "95 minutes", "12 hours". */
 export const spokenTime = (minutes: number): string => (minutes < 120 ? plural(minutes, "minute") : `${Math.round(minutes / 60).toLocaleString("en")} hours`);
 
-/** How a screen type reads in a sentence. The ones that name nothing special are left out by formatSlide. */
+/** Screen types that are nothing to tell. */
+const PLAIN_FORMATS = new Set(["Regular", "Standard", "Unknown", "Live"]);
+
+/** How a screen type reads in a sentence, where it is not simply "in IMAX". */
 const SCREENS: Record<string, { lead: string; name: string }> = {
-  Regular: { lead: "on", name: "a regular screen" },
-  Standard: { lead: "on", name: "a standard screen" },
   "Drive-In": { lead: "at", name: "a drive-in" },
   "Planetarium / Dome": { lead: "in", name: "a dome" },
   "Archival / Repertory": { lead: "at", name: "a repertory cinema" },
@@ -183,7 +184,7 @@ const isScreen = (row: StatRow): boolean => row.category === "Movie" || row.cate
 const isHome = (row: StatRow): boolean => row.place === "home" || row.venue?.trim().toLowerCase() === "home";
 const newestFirst = (rows: StatRow[]): StatRow[] => [...rows].sort((a, b) => (b.watchedOn ?? "").localeCompare(a.watchedOn ?? ""));
 
-/** The theatre gone to the most and what was seen there, on two slides that stay together. */
+/** The theatre gone to the most and what was seen there, on two slides that stay together; a single visit is told on one. */
 function placeSlides(rows: StatRow[]): Slide[] {
   const out = rows.filter((row) => row.venue && !isHome(row));
   const visits = new Map<string, StatRow[]>();
@@ -193,18 +194,22 @@ function placeSlides(rows: StatRow[]): Slide[] {
   const [name, there] = first;
   const theatre = there.some((row) => row.place === "cinema") ? "theatre" : "place to watch";
   // A favourite is somewhere gone back to, and more than anywhere else.
-  const favourite = there.length > 1 && (!second || second[1].length < there.length);
+  const favourite = (!second || second[1].length < there.length);
   const titles = picturesOf(newestFirst(there), "title");
   const ids = there.map((row) => row.id);
+  const one = titles[0];
+  const single: Slide = { heading: "Seen there", topic: "place-seen", follows: there.length > 1, big: one.title, say: `You saw ${one.title} at ${name}`, posterPath: one.posterPath, sessionIds: ids, pictures: titles };
+  if (there.length === 1) return [single];
+  // When everything was seen there, the first slide has already counted and shown it.
+  const everything = there.length === rows.length;
   return [
     {
       heading: "Favourite place", topic: "place", big: name, posterPath: null, sessionIds: ids, design: { type: "place", name },
       say: favourite ? `Your favourite ${theatre} is ${name}` : `You went to ${name}`,
-      fact: there.length > 1 ? `You went ${there.length.toLocaleString("en")} times.` : null, factStays: true,
+      fact: `You went ${there.length.toLocaleString("en")} times.`, factStays: true,
     },
-    titles.length === 1
-      ? { heading: "Seen there", topic: "place-seen", follows: true, big: titles[0].title, say: `You saw ${titles[0].title} at ${name}`, posterPath: titles[0].posterPath, sessionIds: ids, pictures: titles }
-      : { heading: "Seen there", topic: "place-seen", follows: true, big: `${titles.length} ${wordFor(there)}`, say: `You saw ${titles.length} ${wordFor(there)} at ${name}`, posterPath: null, sessionIds: ids, pictures: titles },
+    ...(everything ? [] : titles.length === 1 ? [single]
+      : [{ ...single, big: `${titles.length} ${wordFor(there)}`, say: `You saw ${titles.length} ${wordFor(there)} at ${name}`, posterPath: null }]),
   ];
 }
 
@@ -226,12 +231,15 @@ function homeSlides(rows: StatRow[]): Slide[] {
   const parts = counts.flatMap(([n, word]) => (n > 0 ? [plural(n, word)] : []));
   if (parts.length === 0) return [lastly];
   const tv = seasons + episodes > 0 ? " of TV" : "";
+  // Only movies, and all of them at home: the first slide has counted them, so this one just says where.
+  if (!tv && home.length === rows.length) return [{ heading: "At home", topic: "home", big: "at home", say: home.length === 2 ? "You watched both movies at home" : "You watched every movie at home", posterPath: null, sessionIds: home.map((r) => r.id), pictures: picturesOf(home, "title") }];
   return [
     {
       heading: "At home", topic: "home", big: listed(parts), say: `At home you watched ${listed(parts)}${tv}`, posterPath: null, sessionIds: home.map((r) => r.id), pictures: picturesOf(home, "title"),
       bigLines: parts.map((p, i) => (i === parts.length - 1 && i > 0 ? `and ${p}` : i < parts.length - 2 ? `${p},` : p)),
     },
-    ...(home.some((r) => r.id !== last.id) ? [{ ...lastly, follows: true }] : []),
+    // With only a couple of things, the last of them is no news.
+    ...(home.length > 2 ? [{ ...lastly, follows: true }] : []),
   ];
 }
 
@@ -293,7 +301,7 @@ function daySlides(rows: StatRow[], period: string): Slide[] {
     });
 }
 
-function periodSlides(every: StatRow[], kind: "month" | "year", period: string, hours?: PublicHours): Slide[] {
+function periodSlides(every: StatRow[], kind: "month" | "year", period: string, hours?: PublicHours, fact: string | null = null): Slide[] {
   const all = every.filter((row) => row.watchedOn?.startsWith(period));
   if (all.length === 0) return [];
   // Movies and shows are counted by themselves; concerts and events have their own slides, so the numbers stay clean.
@@ -311,33 +319,35 @@ function periodSlides(every: StatRow[], kind: "month" | "year", period: string, 
       fact: stats.minutes > 0 ? `You spent ${spokenTime(stats.minutes)} watching ${thingsIn(rows)}.` : null,
       factKey: spokenTime(stats.minutes),
       pictures: countedPictures(rows),
-      fun: hours ? pickFact(funFacts(rows, stats.minutes, kind, hours)) : null,
+      fun: hours ? pickFact(funFacts(rows, stats.minutes, kind, hours), fact) : null,
     });
   }
   const most = mostSlide(rows);
   if (most) slides.push(most);
   slides.push(...placeSlides(rows), ...homeSlides(rows));
-  const format = stats.formats.find((f) => f.label !== "Unknown" && f.label !== "Live");
-  if (format) {
-    const these = rows.filter((row) => row.format === format.label);
+  const format = stats.formats.find((f) => !PLAIN_FORMATS.has(f.label));
+  const inFormat = format ? rows.filter((row) => row.format === format.label) : [];
+  const always = inFormat.length === rows.length;
+  // Once is not a favourite.
+  if (format && inFormat.length > 1) {
     const screen = SCREENS[format.label] ?? { lead: "in", name: format.label };
-    const share = `${Math.round((these.length / rows.length) * 100)}%`;
+    const share = `${Math.round((inFormat.length / rows.length) * 100)}%`;
     slides.push({
       heading: "Favourite format",
       big: screen.name,
       topic: "format",
-      say: `You watched ${these.length} ${nounFor(these, these.length)} ${screen.lead} ${screen.name}`,
+      say: always ? `Every ${nounFor(rows, 1)} you watched was ${screen.lead} ${screen.name}` : `You watched ${inFormat.length} ${nounFor(inFormat, inFormat.length)} ${screen.lead} ${screen.name}`,
       factKey: share,
-      fact: these.length < rows.length ? `That is ${share} of everything you watched.` : null,
+      fact: always ? null : `That is ${share} of everything you watched.`,
       posterPath: null,
-      sessionIds: these.map((row) => row.id),
-      pictures: picturesOf(these),
+      sessionIds: inFormat.map((row) => row.id),
+      pictures: picturesOf(inFormat),
     });
   }
 
   if (kind === "year") {
     const busiest = [...stats.months].sort((a, b) => b.value - a.value)[0];
-    if (busiest && busiest.value > 0) {
+    if (busiest && busiest.value > 1 && busiest.value < rows.length) {
       const name = MONTH_NAMES.find((m) => m.startsWith(busiest.label)) ?? busiest.label;
       const inMonth = rows.filter((row) => row.watchedOn?.slice(5, 7) === String(MONTH_NAMES.findIndex((m) => m === name) + 1).padStart(2, "0"));
       const perDay = new Map<string, number>();
@@ -353,7 +363,7 @@ function periodSlides(every: StatRow[], kind: "month" | "year", period: string, 
   // Only outings: a ticket count on something watched at home is not a night out.
   const out = all.filter((row) => (row.tickets ?? 0) > 0 && !isHome(row));
   const tickets = out.reduce((sum, row) => sum + (row.tickets ?? 0), 0);
-  if (tickets > 0) {
+  if (tickets > 1) {
     slides.push({ heading: "Tickets", topic: "tickets", big: plural(tickets, "ticket"), say: `You collected ${plural(tickets, "ticket")}${whenOf(kind, period)}`, posterPath: null, sessionIds: out.map((row) => row.id), design: { type: "tickets", outings: out.map((row) => ({ id: row.id, title: row.title, venue: row.venue, date: row.watchedOn, count: row.tickets ?? 0 })) } });
   }
   return slides;
@@ -370,8 +380,8 @@ export function storyRows(rows: StatRow[], kind: StoryKind, period: string): Sta
  * The slides for one story; empty when the log has nothing for that period. The usual slides come first and stay in
  * order; a few extra ones picked at random are slotted in among them, and a month or year ends on its summary card.
  */
-export function buildStory(rows: StatRow[], kind: StoryKind, period: string, random: () => number = Math.random, hours?: PublicHours): Slide[] {
-  const core = kind === "day" ? daySlides(rows, period) : periodSlides(rows, kind, period, hours);
+export function buildStory(rows: StatRow[], kind: StoryKind, period: string, random: () => number = Math.random, hours?: PublicHours, fact: string | null = null): Slide[] {
+  const core = kind === "day" ? daySlides(rows, period) : periodSlides(rows, kind, period, hours, fact);
   if (core.length === 0) return core;
   const these = storyRows(rows, kind, period);
   const extras = extraSlides(these.filter(isScreen), kind, period, random);
@@ -380,7 +390,7 @@ export function buildStory(rows: StatRow[], kind: StoryKind, period: string, ran
   const slides = core.map((s): Slide => (time && s.topic === "overview" ? { ...s, fact: null, fun: null } : s));
   if (time && hours) {
     const watched = these.filter(isScreen);
-    time.fun = core[0].fun ?? pickFact(funFacts(watched, computeStats(watched, null).minutes, kind, hours));
+    time.fun = core[0].fun ?? pickFact(funFacts(watched, computeStats(watched, null).minutes, kind, hours), fact);
   }
   for (const extra of extras) {
     let at = 1 + Math.floor(random() * slides.length);
@@ -389,7 +399,18 @@ export function buildStory(rows: StatRow[], kind: StoryKind, period: string, ran
     slides.splice(at, 0, extra);
   }
   const summary = kind === "day" ? null : summarySlide(these.some(isScreen) ? these.filter(isScreen) : these, storyTitle(kind, period), whenOf(kind, period));
-  return summary ? [...slides, summary] : slides;
+  return withoutRepeats(summary ? [...slides, summary] : slides);
+}
+
+/** Leaves out a slide that makes the same point about the same viewings as one before it. */
+function withoutRepeats(slides: Slide[]): Slide[] {
+  const made = new Set<string>();
+  return slides.filter((slide) => {
+    const point = `${slide.big.toLowerCase()}|${[...(slide.sessionIds ?? [])].sort().join()}`;
+    if (made.has(point)) return false;
+    made.add(point);
+    return true;
+  });
 }
 
 /**

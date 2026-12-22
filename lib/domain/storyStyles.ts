@@ -294,14 +294,4 @@ export const STORY_STYLES: readonly StoryStyle[] = [
   },
 ];
 
-/** A number from a piece of text, the same every time. */
-const numberFrom = (text: string): number => [...text].reduce((n, ch) => (Math.imul(n, 31) + ch.charCodeAt(0)) >>> 0, 7);
-
 export const styleById = (id: string | null | undefined): StoryStyle | null => STORY_STYLES.find((s) => s.id === id) ?? null;
-
-/** A look for a story nobody chose one for: always the same for that story, and not one of the last few used. */
-export function fallbackStyle(storyKey: string, recent: readonly string[] = []): StoryStyle {
-  const free = STORY_STYLES.filter((s) => !recent.includes(s.id));
-  const from = free.length > 0 ? free : STORY_STYLES;
-  return from[numberFrom(storyKey) % from.length];
-}

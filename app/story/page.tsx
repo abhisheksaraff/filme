@@ -18,7 +18,7 @@ import { useStoryMedia } from "@/hooks/useStoryMedia";
 import { knownMemories } from "@/hooks/useStoryMemories";
 import { storyMusicWanted, useStoryMusic } from "@/hooks/useStoryMusic";
 import { useStoryTheme } from "@/hooks/useStoryTheme";
-import { forgetStory, storySeed, storyThemeInput, styleFor } from "@/lib/storyLoaders";
+import { storyThemeInput } from "@/lib/storyLoaders";
 import { factSource, noteFact } from "@/lib/domain/publicFacts";
 import { StoryClock } from "@/lib/story/clock";
 import { extrasFor } from "@/lib/story/extras";
@@ -28,6 +28,7 @@ import { readyPictures, type StoryPictures as Pictures } from "@/lib/story/ready
 import { savePicture } from "@/lib/story/savePicture";
 import { moodFor } from "@/lib/domain/storyMood";
 import { readCachedAppearance, readCachedMoving } from "@/lib/theme";
+import { openLook, restartLook } from "@/lib/storyLook";
 import { loadStorySlides } from "@/lib/storySlides";
 import { storyTitle, validPeriod, type Slide, type StoryKind } from "@/lib/domain/stories";
 import { loadStatRows } from "@/lib/home/rows";
@@ -75,8 +76,8 @@ function StoryView() {
   /** False until the first tap on the "Tap to play" screen, which lets the phone start the sound; with the music off there is no need for it. */
   const [started, setStarted] = useState(() => params.get("go") === "1" || !storyMusicWanted());
   const [animate] = useState(() => readCachedAppearance().animationsEnabled);
-  /** A story keeps its number, so its backgrounds, layouts and stickers are the same every time. */
-  const [seed] = useState(() => (valid ? storySeed(`${kind}:${period}`) : 1));
+  /** A story keeps its number, so its backgrounds, layouts and stickers are the same every time and on every device. */
+  const [seed, setSeed] = useState(1);
   /** Moves the background and the pictures, together. */
   const [clock] = useState(() => new StoryClock());
   /** The map's place, the person's photo and the posters, fetched before the story opens. */
@@ -102,18 +103,19 @@ function StoryView() {
   useEffect(() => {
     if (!ready || !valid) return;
     let cancelled = false;
-    loadStatRows().then((res) => {
+    Promise.all([loadStatRows(), openLook(`${kind}:${period}`)]).then(([res, look]) => {
       if (cancelled) return;
       if (!res.ok) return setProblem(res.error);
       setRows(res.value);
-      if (isKind(kind)) void loadStorySlides(res.value, kind, period, seed).then((built) => {
+      setSeed(look.seed);
+      if (isKind(kind)) void loadStorySlides(res.value, kind, period, look).then((built) => {
         if (!cancelled) setSlides(built);
       });
     });
     return () => {
       cancelled = true;
     };
-  }, [ready, valid, kind, period, seed]);
+  }, [ready, valid, kind, period]);
 
   const posterOf = useMemo(() => {
     const byId = new Map(rows.map((row) => [row.id, row.posterPath]));
@@ -131,7 +133,7 @@ function StoryView() {
   }, [slides, posterOf]);
 
   const theme = themeState.theme;
-  const style = useMemo(() => (storyKey && theme ? styleFor(storyKey, theme) : null), [storyKey, theme]);
+  const style = themeState.style;
   const pages = useMemo(() => (slides && theme ? pagesOf(slides, theme.lines, theme.remarks) : []), [slides, theme]);
   const scenes = useMemo(
     () => (style && pictures ? scenesFor({ pages, style, seed, posterOf, hasMap: (name) => name in pictures.points }) : []),
@@ -363,7 +365,7 @@ function StoryView() {
                   </button>
                 )}
                 {/* Throws away this story's saved look, stickers and music and builds them again. */}
-                <button type="button" aria-label="Make this story again" onClick={(e) => { e.stopPropagation(); if (storyKey) forgetStory(storyKey); window.location.reload(); }} className="px-2"><Icon name="refresh" size={22} /></button>
+                <button type="button" aria-label="Make this story again" onClick={(e) => { e.stopPropagation(); if (storyKey) void restartLook(storyKey).then(() => window.location.reload()); }} className="px-2"><Icon name="refresh" size={22} /></button>
                 <button type="button" aria-label="Save as picture" onClick={(e) => { e.stopPropagation(); save(e.currentTarget); }} className="px-2"><Icon name="download" size={22} /></button>
                 <button type="button" aria-label="Close" onClick={(e) => { e.stopPropagation(); close(); }} className="px-2"><Icon name="close" size={22} /></button>
               </span>
@@ -384,7 +386,7 @@ function StoryView() {
 
             {page && !started && (
               // Its own top layer over the whole story. The tap lets the phone play sound and reaches the page's own tap handler, which starts the music.
-              <button type="button" aria-label="Tap to play" onClick={() => setStarted(true)} className="absolute inset-0 z-30 flex justify-center bg-black/20 pt-[42cqh] backdrop-blur-[9px]">
+              <button type="button" aria-label="Tap to play" onClick={() => setStarted(true)} className="absolute inset-0 z-30 flex justify-center bg-black/20 pt-[44.5cqh] backdrop-blur-[9px]">
                 <span className="font-serif text-2xl text-white [text-shadow:0_0_12px_rgba(0,0,0,0.6)]">Tap to play</span>
               </button>
             )}

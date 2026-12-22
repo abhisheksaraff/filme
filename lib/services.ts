@@ -13,6 +13,7 @@ import { supabaseDataRepository } from "@/lib/adapters/supabase/SupabaseDataRepo
 import { supabaseImageRepository } from "@/lib/adapters/supabase/SupabaseImageRepository";
 import { supabaseNotificationRepository } from "@/lib/adapters/supabase/SupabaseNotificationRepository";
 import { supabaseStoryViewRepository } from "@/lib/adapters/supabase/SupabaseStoryViewRepository";
+import { supabaseStoryLookRepository } from "@/lib/adapters/supabase/SupabaseStoryLookRepository";
 import { supabaseFollowRepository } from "@/lib/adapters/supabase/SupabaseFollowRepository";
 import { supabaseHiddenRepository } from "@/lib/adapters/supabase/SupabaseHiddenRepository";
 import { supabasePassRepository } from "@/lib/adapters/supabase/SupabasePassRepository";
@@ -34,6 +35,7 @@ import type { DataRepository } from "@/lib/ports/data";
 import type { ImageRepository } from "@/lib/ports/images";
 import type { NotificationRepository } from "@/lib/ports/notifications";
 import type { StoryViewRepository } from "@/lib/ports/storyViews";
+import type { StoryLookRepository } from "@/lib/ports/storyLooks";
 import type { Catalog } from "@/lib/ports/catalog";
 import type { Geocoder } from "@/lib/ports/geo";
 import type { MediaSearch } from "@/lib/ports/media";
@@ -106,6 +108,7 @@ export const services: {
   images: ImageRepository;
   notifications: NotificationRepository;
   storyViews: StoryViewRepository;
+  storyLooks: StoryLookRepository;
   geo: Geocoder;
   media: MediaSearch;
   catalog: Catalog;
@@ -130,6 +133,7 @@ export const services: {
   images: supabaseImageRepository,
   notifications: supabaseNotificationRepository,
   storyViews: supabaseStoryViewRepository,
+  storyLooks: supabaseStoryLookRepository,
   geo: placeGeocoder,
   media: openverseSearch,
   catalog: edgeCatalog,

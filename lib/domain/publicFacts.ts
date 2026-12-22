@@ -82,9 +82,14 @@ function lastShown(): Record<string, number> {
   }
 }
 
-/** One fact at random from those not seen yet, or, once all have been, from the ones not seen for the longest. */
-export function pickFact(facts: FunFact[]): FunFact | null {
+/**
+ * The story's own fact when it already has one that still fits. Otherwise one at random from those not seen yet, or, once all have
+ * been, from the ones not seen for the longest.
+ */
+export function pickFact(facts: FunFact[], own: string | null = null): FunFact | null {
   if (facts.length === 0) return null;
+  const kept = facts.find((f) => f.id === own);
+  if (kept) return kept;
   const shown = lastShown();
   const unseen = facts.filter((f) => !(f.id in shown));
   const from = unseen.length > 0 ? unseen : [...facts].sort((a, b) => shown[a.id] - shown[b.id]).slice(0, Math.max(3, Math.ceil(facts.length / 4)));
