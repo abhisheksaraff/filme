@@ -1,6 +1,6 @@
 // lib/adapters/supabase/SupabaseBrowseRepository.ts
 // Reads people, venues and credits for the pages that link between them.
-import type { BrowseRepository, OwnVenue, PersonPick, PersonWork, VenueViewing } from "@/lib/ports/browse";
+import type { BrowseRepository, OwnVenue, PersonPick, PersonWork, VenuePoint, VenueViewing } from "@/lib/ports/browse";
 import { fail, ok, type Result } from "@/lib/ports/result";
 import { getSupabase } from "./client";
 import { effectiveVenueType, normalizeVenueType } from "@/lib/domain/venueTypes";
@@ -207,7 +207,7 @@ export const supabaseBrowseRepository: BrowseRepository = {
     const db = getSupabase();
     const { data, error } = await db
       .from("venues")
-      .select("id, name, type, city, country, latitude, longitude, sessions:watch_sessions(deleted_at, venue_type, media:media_items(category))")
+      .select("id, name, type, city, country, latitude, longitude, sessions:watch_sessions(deleted_at, venue_type, watched_on, media:media_items(category, imdb_rating, vote_average))")
       .not("latitude", "is", null)
       .not("longitude", "is", null);
     if (error) return fail("Could not load your venues.");
@@ -215,12 +215,16 @@ export const supabaseBrowseRepository: BrowseRepository = {
       data.flatMap((v) => {
         const counts = new Map<string, number>();
         const typeCounts = new Map<string, number>();
-        for (const session of v.sessions as { deleted_at: string | null; venue_type: string | null; media: unknown }[]) {
+        const visits: NonNullable<VenuePoint["visits"]> = [];
+        for (const session of v.sessions as { deleted_at: string | null; venue_type: string | null; watched_on: string | null; media: unknown }[]) {
           if (session.deleted_at) continue;
-          const category = one<{ category: string }>(session.media)?.category ?? "Movie";
+          const media = one<{ category: string; imdb_rating: number | null; vote_average: number | null }>(session.media);
+          const category = media?.category ?? "Movie";
           counts.set(category, (counts.get(category) ?? 0) + 1);
           const type = effectiveVenueType(session.venue_type, v.type as string, category);
           typeCounts.set(type, (typeCounts.get(type) ?? 0) + 1);
+          const score = media?.imdb_rating ?? media?.vote_average ?? null;
+          visits.push({ category, place: type, watchedOn: session.watched_on, score: score === null ? null : Math.round(Number(score) * 10) / 10 });
         }
         const kinds = [...counts.entries()].map(([category, count]) => ({ category, count }));
         const types = [...typeCounts.entries()].map(([category, count]) => ({ category, count }));
@@ -236,6 +240,7 @@ export const supabaseBrowseRepository: BrowseRepository = {
           count: kinds.reduce((sum, k) => sum + k.count, 0),
           kinds,
           types,
+          visits,
         }];
       }),
     );

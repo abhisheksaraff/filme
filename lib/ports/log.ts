@@ -111,7 +111,8 @@ export interface LogRepository {
    * removed again so nothing half-saved is left behind.
    */
   saveEntry(entry: LogEntry, stubs: Blob[]): Promise<Result<{ sessionId: string; mediaId: string; clearedWatchlist: boolean }>>;
-  recent(limit: number): Promise<Result<RecentEntry[]>>;
+  /** Every viewing, the last one added first. */
+  recent(): Promise<Result<RecentEntry[]>>;
 
   titleDetail(mediaId: string): Promise<Result<TitleDetail>>;
   /** Every viewing of the films in a TMDB collection, newest first. */

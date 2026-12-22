@@ -114,6 +114,8 @@ export interface VenuePoint {
   kinds: KindCount[];
   /** Viewings per kind of place (cinema, home, concert hall...): the map draws one pin for each. */
   types: KindCount[];
+  /** Each viewing there, for the map's filter. */
+  visits?: { category: string; place: string; watchedOn: string | null; score: number | null }[];
 }
 
 /** Everything linked from a title: its credits, the people, their other work, and venues. */

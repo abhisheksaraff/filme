@@ -246,6 +246,29 @@ function StoryView() {
     setIndex(Math.max(0, next));
   }
 
+  // On a computer: the arrows go back and on like a tap on either side, and the space bar pauses and plays.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      const space = e.key === " ";
+      if ((!by && !space) || e.altKey || e.ctrlKey || e.metaKey || !opened || !revealed) return;
+      // The space bar would also press whichever button was clicked last.
+      e.preventDefault();
+      if (e.type === "keyup" || e.repeat) return;
+      music.touch();
+      if (!started) return setStarted(true);
+      if (space) return setPaused((p) => !p);
+      setTaps((n) => n + 1);
+      step(by as 1 | -1);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKey);
+    };
+  });
+
   if (!ready) return null;
   if (!valid) return <main className="p-6 text-sm">That story does not exist.</main>;
 

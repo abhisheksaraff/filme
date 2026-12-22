@@ -6,7 +6,11 @@
 
 import PageHeader from "@/components/PageHeader";
 import { keepIfSame } from "@/lib/same";
-import RatingSlider from "@/components/ui/RatingSlider";
+import ListFilterPanel from "@/components/ListFilterPanel";
+import { passes } from "@/lib/domain/listFilter";
+import { sortList } from "@/lib/domain/listSort";
+import { toTimeInput } from "@/lib/domain/time";
+import { useListFilter } from "@/hooks/useListFilter";
 import ProblemPopup from "@/components/ProblemPopup";
 import Link from "next/link";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -20,7 +24,7 @@ import { loadStatRows } from "@/lib/home/rows";
 import { groupByShow, scopeLabel } from "@/lib/domain/tv";
 import { services } from "@/lib/services";
 import { formatScore } from "@/lib/domain/score";
-import { spokenDay } from "@/lib/domain/dates";
+import { localDay, spokenDay } from "@/lib/domain/dates";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /** Most posters drawn in a day's deck; any more show as +N. */
@@ -28,7 +32,6 @@ const DECK = 4;
 /** How far each card behind sits to the right and lower, as a share of the day's square. */
 const STEP = 12;
 const CARD = 100 - STEP * (DECK - 1);
-const CATEGORIES = ["Movie", "TV Show", "Concert", "Live Event"];
 const pad = (n: number) => String(n).padStart(2, "0");
 /** "Wednesday, Oct 16": the year is already on the page, with the month. */
 const dayLabel = (date: string) => `${new Date(`${date}T00:00:00`).toLocaleDateString("en-US", { weekday: "long" })}, ${spokenDay(date, false)}`;
@@ -67,9 +70,9 @@ const MonthGrid = memo(function MonthGrid({ index, byDay, picked, onPick }: Grid
       {cells.map((day, i) => {
         if (day === null) return <div key={i} />;
         const date = `${prefix}-${pad(day)}`;
-        // Newest first, so the latest viewing of the day is the card on top.
+        // The latest viewing of the day is the card on top.
         // Several viewings of one show on a day (episodes, a season) share one card.
-        const list = groupByShow([...(byDay.get(date) ?? [])].reverse());
+        const list = groupByShow(byDay.get(date) ?? []);
         const deck = list.slice(0, DECK);
         const single = list.length === 1;
         return (
@@ -110,12 +113,10 @@ export default function CalendarPage() {
   const [month, setMonth] = usePageState("calendar.month", today.getMonth());
   const [rows, setRows] = useState<StatRow[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // Several kinds can be chosen together; none chosen means all.
-  const [categories, setCategories] = usePageState<string[]>("calendar.categories", []);
+  const [filter, setFilter] = useListFilter("calendar", ready);
   // IMDb scores (the catalogue's when there is none) by title, which the rating filter and the list use.
   const [scores, setScores] = useState<Map<string, number>>(new Map());
-  const [minRating, setMinRating] = usePageState("calendar.minRating", 0);
-  const [filterOpen, setFilterOpen] = usePageState("calendar.filterOpen", false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [picked, setPicked] = usePageState<string | null>("calendar.picked", null);
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -152,14 +153,17 @@ export default function CalendarPage() {
 
   const byDay = useMemo(() => {
     const map = new Map<string, StatRow[]>();
-    for (const row of rows ?? []) {
-      if (row.watchedOn?.length !== 10) continue;
-      if (categories.length > 0 && !categories.includes(row.category)) continue;
-      if (minRating > 0 && (scores.get(row.mediaId) ?? row.score ?? 0) < minRating) continue;
-      map.set(row.watchedOn, [...(map.get(row.watchedOn) ?? []), row]);
+    const today = localDay();
+    const kept = (rows ?? []).filter((row) => row.watchedOn?.length === 10 && passes(filter, { type: row.category, place: row.place, date: row.watchedOn, score: scores.get(row.mediaId) ?? row.score }, today));
+    // A day's latest viewing comes first and the ones without a time last; the rows arrive oldest first, so they are turned round.
+    for (const row of sortList(kept.reverse(), "new", { date: (r) => r.watchedOn, time: (r) => toTimeInput(r.time), score: () => null, release: () => null })) {
+      map.set(row.watchedOn as string, [...(map.get(row.watchedOn as string) ?? []), row]);
     }
     return map;
-  }, [rows, categories, minRating, scores]);
+  }, [rows, filter, scores]);
+  const shown = useMemo(() => [...byDay.values()].reduce((n, list) => n + list.length, 0), [byDay]);
+  /** Only dated viewings have a place in the calendar. */
+  const dated = useMemo(() => (rows ?? []).filter((row) => row.watchedOn?.length === 10), [rows]);
 
   const current = abs(year, month);
   const first = middle - HALF;
@@ -256,29 +260,15 @@ export default function CalendarPage() {
         {/* A tap anywhere outside the panel closes it; this sits behind the header's own buttons. */}
         {filterOpen && <button type="button" aria-label="Close filter" onClick={() => setFilterOpen(false)} className="fixed inset-0 -z-10 cursor-default" />}
         {filterOpen && (
-          <div className="absolute inset-x-0 top-full mt-2 flex flex-col gap-3 rounded-2xl bg-white p-4 text-sm shadow-[0_14px_36px_-8px_rgba(0,0,0,0.4),0_2px_8px_rgba(0,0,0,0.12)] dark:bg-neutral-900">
-            <div className="flex flex-wrap gap-2">
-              {[null, ...CATEGORIES].map((c) => {
-                const on = c === null ? categories.length === 0 : categories.includes(c);
-                // All clears the others; each kind can be tapped on and off, and with none left it is All again.
-                return (
-                  <button key={c ?? "all"} type="button" aria-pressed={on} onClick={() => setCategories(c === null ? [] : on ? categories.filter((x) => x !== c) : [...categories, c])}
-                    className={`rounded-full px-3 py-1 ${on ? "bg-neutral-950 text-white dark:bg-white dark:text-neutral-950" : "bg-neutral-100 dark:bg-neutral-800"}`}>
-                    {c ?? "All"}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="flex flex-col gap-1">
-              <span>IMDb rating at least</span>
-              <RatingSlider label="IMDb rating at least" value={minRating > 0 ? minRating : null} onChange={(v) => setMinRating(v ?? 0)} />
-            </div>
-          </div>
+          <ListFilterPanel page="calendar" filter={filter} onChange={setFilter} shown={shown} total={dated.length} places={dated.map((r) => r.place)}
+            className="inset-x-0 top-full mt-2 max-h-[calc(100dvh_-_max(0.75rem,env(safe-area-inset-top))_-_14.5rem)]" />
         )}
       </header>
 
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
       {!rows && !problem && <div className="skeleton h-96 rounded-2xl" />}
+
+      {dated.length > 0 && shown === 0 && <p className="px-1 text-sm text-neutral-500">No items.</p>}
 
       {rows && (
         // One long strip of months: dragging moves the strip itself, and it settles on the nearest month when you let go.

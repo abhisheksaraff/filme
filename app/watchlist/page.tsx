@@ -1,17 +1,20 @@
 // app/watchlist/page.tsx
-// Entry point for logging a viewing, with the most recent ones listed below.
+// Watched: everything you have logged, with its own filter and order, which are kept on the account.
 "use client";
 
 import PageHeader from "@/components/PageHeader";
 import ProblemPopup from "@/components/ProblemPopup";
 import { toast } from "@/components/Toast";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import WatchedCard from "@/components/WatchedCard";
 import Icon from "@/components/Icon";
 import RoundButton from "@/components/RoundButton";
 import ScopeSearchButton from "@/components/ScopeSearchButton";
-import SortButton from "@/components/SortButton";
-import { LIST_SORTS, sortList, type ListSort } from "@/lib/domain/listSort";
+import ListFilterPanel, { FilterShade, PANEL } from "@/components/ListFilterPanel";
+import { sortList } from "@/lib/domain/listSort";
+import { passes } from "@/lib/domain/listFilter";
+import { toTimeInput } from "@/lib/domain/time";
+import { useListFilter } from "@/hooks/useListFilter";
 import { scoreKey } from "@/lib/ports/ratings";
 import { usePageState } from "@/lib/pageMemory";
 import { useRequireSession } from "@/hooks/useRequireSession";
@@ -27,6 +30,9 @@ import type { Completion, StackEdit } from "@/lib/ports/passes";
 import type { CollectionViewing } from "@/lib/ports/log";
 import { localDay, spokenDay } from "@/lib/domain/dates";
 
+/** How many more cards are drawn each time the end of the list comes near. */
+const STEP = 30;
+
 /** A stored completion card with what its first paint needs. */
 interface WatchedStack {
   completion: Completion;
@@ -35,6 +41,8 @@ interface WatchedStack {
   edits: StackEdit[];
   date: string | null;
 }
+
+type Item = { entry: RecentEntry } | { card: WatchedStack };
 
 export default function WatchlistPage() {
   const ready = useRequireSession();
@@ -45,7 +53,11 @@ export default function WatchlistPage() {
   const [problem, setProblem] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [showDeleted, setShowDeleted] = useState(false);
-  const [sort, setSort] = usePageState<ListSort>("watched.sort", "new");
+  const [filter, setFilter] = useListFilter("watched", ready);
+  const [filterOpen, setFilterOpen] = useState(false);
+  // Cards are drawn a screenful at a time as you scroll, so a long log stays quick.
+  const [drawn, setDrawn] = usePageState("watched.drawn", STEP);
+  const more = useRef<HTMLLIElement>(null);
   // IMDb scores by title (the catalogue's when there is none), looked up in the background for titles without one.
   const [scores, setScores] = useState<Map<string, number>>(new Map());
   // Seasons, series and collections finished, stored, so they are in place from the first paint.
@@ -103,7 +115,7 @@ export default function WatchlistPage() {
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
-    Promise.all([services.log.recent(60), services.log.deleted(10)]).then(([recentRes, deletedRes]) => {
+    Promise.all([services.log.recent(), services.log.deleted(10)]).then(([recentRes, deletedRes]) => {
       if (cancelled) return;
       if (recentRes.ok) {
         setRecent(recentRes.value);
@@ -132,43 +144,79 @@ export default function WatchlistPage() {
     toast(asking.action === "restore" ? "Viewing restored" : "Deleted for good");
   }
 
+  const merged = useMemo(() => {
+    const today = localDay();
+    const scoreOf = (r: RecentEntry) => scores.get(scoreKey({ mediaId: r.mediaId, kind: r.category as "Movie", tmdbId: r.tmdbId })) ?? r.score;
+    const { sort } = filter;
+    // Newest and oldest go by the day watched (a month or a year alone counts from its start), and within a day by the time; the
+    // rest by score or release date.
+    const ordered = sortList((recent ?? []).filter((r) => passes(filter, { type: r.category, place: r.venueType, date: r.watchedOn, score: scoreOf(r) }, today)), sort, {
+      date: (r) => r.watchedOn,
+      time: (r) => toTimeInput(r.watchedAt),
+      score: scoreOf,
+      release: (r) => r.releaseDate,
+    });
+    const cards = stored.filter((card) => {
+      const last = card.viewings.get(card.node.last.viewingId);
+      // A show's card has the show's score; a collection has none of its own.
+      const score = card.completion.mediaId ? scores.get(card.completion.mediaId) ?? null : null;
+      return passes(filter, { type: "Completed", place: last?.venueType, date: card.date, score }, today);
+    });
+
+    // Completion cards sit right next to the viewing that completed them (above it newest first, below it oldest first), so they
+    // land in the right place even when nothing is dated. When that viewing is not in the list they go by the day they were
+    // completed; under a sort that is not by date they go last.
+    const list: Item[] = ordered.map((entry) => ({ entry }));
+    const dayOf = (item: Item) => ("entry" in item ? item.entry.watchedOn : item.card.date) ?? "";
+    const byDay = sort === "new" || sort === "old";
+    for (const card of sortList(cards, byDay ? sort : "new", { date: (c) => c.date, score: () => null, release: () => null })) {
+      const own = byDay ? list.findIndex((m) => "entry" in m && m.entry.id === card.completion.lastViewingId) : -1;
+      if (own >= 0) {
+        list.splice(sort === "new" ? own : own + 1, 0, { card });
+        continue;
+      }
+      const day = card.date ?? "";
+      const at = !byDay || !day ? -1 : list.findIndex((m) => (sort === "new" ? dayOf(m) < day : dayOf(m) > day || dayOf(m) === ""));
+      list.splice(at < 0 ? list.length : at, 0, { card });
+    }
+    return list;
+  }, [recent, stored, scores, filter]);
+
+  // The next cards are drawn once the end of the ones on screen comes near.
+  const left = merged.length - drawn;
+  useEffect(() => {
+    const el = more.current;
+    if (!el || left <= 0) return;
+    const watcher = new IntersectionObserver((hits) => {
+      if (hits.some((h) => h.isIntersecting)) setDrawn((n) => n + STEP);
+    }, { rootMargin: "1200px 0px" });
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [left, setDrawn]);
+
   if (!ready) return null;
 
-  // Newest and oldest go by the day watched (a month or a year alone counts from its start); the rest by score or release date.
-  const ordered = sortList(recent ?? [], sort, {
-    date: (r) => r.watchedOn,
-    score: (r) => scores.get(scoreKey({ mediaId: r.mediaId, kind: r.category as "Movie", tmdbId: r.tmdbId })) ?? r.score,
-    release: (r) => r.releaseDate,
-  });
-
-  // Completion cards sit right next to the viewing that completed them (above it newest first, below it oldest first), so they
-  // land in the right place even when nothing is dated. When that viewing is not in the list they go by the day they were
-  // completed; under a sort that is not by date they go last.
-  type Item = { entry: RecentEntry } | { card: WatchedStack };
-  const merged: Item[] = ordered.map((entry) => ({ entry }));
-  for (const card of stored) {
-    const lastId = card.completion.lastViewingId;
-    const own = sort === "new" || sort === "old" ? merged.findIndex((m) => "entry" in m && m.entry.id === lastId) : -1;
-    if (own >= 0) {
-      merged.splice(sort === "new" ? own : own + 1, 0, { card });
-      continue;
-    }
-    const day = card.date ?? "";
-    const at = sort === "new" ? merged.findIndex((m) => "entry" in m && (m.entry.watchedOn ?? "") <= day) : sort === "old" ? merged.findIndex((m) => "entry" in m && (m.entry.watchedOn ?? "") >= day) : -1;
-    merged.splice(at < 0 ? merged.length : at, 0, { card });
-  }
+  const total = (recent?.length ?? 0) + stored.length;
 
   return (
     <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl min-[1800px]:max-w-[1760px] flex-col gap-5 px-6 pb-4 pt-0">
       <PageHeader title="Watched">
         <ScopeSearchButton scope="watched" />
-        <SortButton value={sort} options={LIST_SORTS} onChange={setSort} />
+        <RoundButton icon="filter" label="Filter" pressed={filterOpen} onClick={() => setFilterOpen((o) => !o)} />
       </PageHeader>
+      {filterOpen && (
+        <>
+          <FilterShade onClose={() => setFilterOpen(false)} />
+          <div className="relative z-50 -mt-3">
+            <ListFilterPanel page="watched" filter={filter} onChange={setFilter} shown={merged.length} total={total} places={[...(recent ?? []), ...stored.map((c) => c.viewings.get(c.node.last.viewingId))].map((v) => v?.venueType)} className={PANEL} />
+          </div>
+        </>
+      )}
 
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
 
       <ul className="flex flex-col gap-5 md:grid md:grid-cols-2 md:items-start lg:grid-cols-3 min-[1800px]:grid-cols-5">
-        {merged.map((item, i) => "card" in item ? (
+        {merged.slice(0, drawn).map((item, i) => "card" in item ? (
           <StackCard key={item.card.node.id} node={item.card.node} viewings={item.card.viewings} edits={item.card.edits} showTitle index={i}
             completions={[item.card.completion]} collectionId={item.card.completion.collectionId ?? undefined}
             label={item.card.completion.collectionId !== null ? item.card.completion.collectionName ?? "Collection" : undefined}
@@ -178,6 +226,8 @@ export default function WatchlistPage() {
         {recent === null && !failed && Array.from({ length: 3 }, (_, i) => <li key={i} className="skeleton h-64 rounded-2xl" />)}
         {failed && <li className="text-sm text-neutral-500">We&apos;re having some trouble loading your viewings. Please check back later.</li>}
         {recent !== null && recent.length === 0 && <li className="text-sm text-neutral-500">Nothing logged yet.</li>}
+        {recent !== null && total > 0 && merged.length === 0 && <li className="text-sm text-neutral-500">No items.</li>}
+        {left > 0 && <li key={`more-${drawn}`} ref={more} aria-hidden className="h-px" />}
       </ul>
 
       {deleted.length > 0 && (

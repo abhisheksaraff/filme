@@ -44,8 +44,14 @@ export const supabaseRatingsRepository: RatingsRepository = {
     // Saved titles keep their score on the title; everything else is in the scores table.
     const mediaIds = [...new Set(items.flatMap((i) => (i.mediaId ? [i.mediaId] : [])))];
     const loose = items.filter((i) => !i.mediaId && i.tmdbId !== null);
+    // Asked for in parts, as a whole log's ids are too long for one address.
+    const savedTitles = async () => {
+      const parts = Array.from({ length: Math.ceil(mediaIds.length / 150) }, (_, n) => mediaIds.slice(n * 150, (n + 1) * 150));
+      const answers = await Promise.all(parts.map((ids) => db.from("media_items").select("id, tmdb_id, imdb_id, imdb_rating, imdb_rating_at, vote_average").in("id", ids)));
+      return { data: answers.flatMap((a) => (a.data ?? []) as Record<string, unknown>[]) };
+    };
     const [media, saved] = await Promise.all([
-      mediaIds.length ? db.from("media_items").select("id, tmdb_id, imdb_id, imdb_rating, imdb_rating_at, vote_average").in("id", mediaIds) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+      savedTitles(),
       loose.length ? db.from("title_scores").select("category, tmdb_id, imdb_id, imdb_rating, tmdb_rating, imdb_checked_at").in("tmdb_id", [...new Set(loose.map((i) => i.tmdbId as number))]) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     ]);
     for (const r of media.data ?? []) {

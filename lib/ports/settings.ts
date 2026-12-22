@@ -1,5 +1,6 @@
 // lib/ports/settings.ts
 import type { Appearance } from "@/lib/domain/appearance";
+import type { FilterPage, ListFilter } from "@/lib/domain/listFilter";
 import type { MovingDates } from "@/lib/domain/holidays";
 import type { WatchLinks } from "@/lib/domain/watchLinks";
 import type { Result } from "./result";
@@ -29,6 +30,9 @@ export interface SettingsRepository {
   /** The link templates the Watch button uses. */
   watchLinks(): Promise<Result<WatchLinks>>;
   saveWatchLinks(links: WatchLinks): Promise<Result<void>>;
+  /** What a list page is filtered and sorted by; null when that was never changed. */
+  listFilter(page: FilterPage): Promise<Result<ListFilter | null>>;
+  saveListFilter(page: FilterPage, filter: ListFilter): Promise<Result<void>>;
   movingDates(year: number): Promise<Result<MovingDates>>;
   saveMovingDates(year: number, dates: MovingDates): Promise<Result<void>>;
 }

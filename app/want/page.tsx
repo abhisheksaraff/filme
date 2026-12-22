@@ -8,10 +8,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import RoundButton from "@/components/RoundButton";
 import ScopeSearchButton from "@/components/ScopeSearchButton";
-import SortButton from "@/components/SortButton";
-import { LIST_SORTS, sortList, type ListSort } from "@/lib/domain/listSort";
+import ListFilterPanel, { FilterShade, PANEL } from "@/components/ListFilterPanel";
+import { sortList } from "@/lib/domain/listSort";
+import { passes } from "@/lib/domain/listFilter";
+import { useListFilter } from "@/hooks/useListFilter";
 import { scoreKey } from "@/lib/ports/ratings";
-import { usePageState } from "@/lib/pageMemory";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import type { CatalogHit } from "@/lib/ports/catalog";
@@ -21,7 +22,7 @@ import { previewHref } from "@/lib/home/rows";
 import { withShow } from "@/lib/domain/tv";
 import { services } from "@/lib/services";
 import { formatScore } from "@/lib/domain/score";
-import { spokenDay } from "@/lib/domain/dates";
+import { localDay, spokenDay } from "@/lib/domain/dates";
 
 export default function WantPage() {
   const ready = useRequireSession();
@@ -29,7 +30,8 @@ export default function WantPage() {
   const [now, setNow] = useState<CatalogHit[]>([]);
   const [soon, setSoon] = useState<CatalogHit[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
-  const [sort, setSort] = usePageState<ListSort>("want.sort", "new");
+  const [filter, setFilter] = useListFilter("watchlist", ready);
+  const [filterOpen, setFilterOpen] = useState(false);
   // IMDb scores by title (the catalogue's when there is none), looked up in the background for titles without one.
   const [scores, setScores] = useState<Map<string, number>>(new Map());
 
@@ -62,9 +64,11 @@ export default function WantPage() {
   if (!ready) return null;
 
   // The list arrives newest-added first, so the position stands in for the date added. Titles missing a score or release date go last.
-  const shownWanted = sortList(wanted ?? [], sort, {
+  const today = localDay();
+  const scoreOf = (w: WantedItem) => scores.get(scoreKey({ mediaId: w.mediaId, kind: w.category as "Movie", tmdbId: w.tmdbId })) ?? null;
+  const shownWanted = sortList((wanted ?? []).filter((w) => passes(filter, { type: w.category, date: w.releaseDate, released: w.releaseDate, score: scoreOf(w) }, today)), filter.sort, {
     date: (_w, i) => String(1_000_000 - i).padStart(7, "0"),
-    score: (w) => scores.get(scoreKey({ mediaId: w.mediaId, kind: w.category as "Movie", tmdbId: w.tmdbId })) ?? null,
+    score: scoreOf,
     release: (w) => w.releaseDate,
   });
 
@@ -84,8 +88,16 @@ export default function WantPage() {
     <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl wide:max-w-[min(94vw,88rem)] flex-col gap-5 px-5 pb-4 pt-0">
       <PageHeader title="Watchlist">
         <ScopeSearchButton scope="watchlist" />
-        <SortButton value={sort} options={LIST_SORTS} onChange={setSort} />
+        <RoundButton icon="filter" label="Filter" pressed={filterOpen} onClick={() => setFilterOpen((o) => !o)} />
       </PageHeader>
+      {filterOpen && (
+        <>
+          <FilterShade onClose={() => setFilterOpen(false)} />
+          <div className="relative z-50 -mt-3">
+            <ListFilterPanel page="watchlist" filter={filter} onChange={setFilter} shown={shownWanted.length} total={wanted?.length ?? 0} className={PANEL} />
+          </div>
+        </>
+      )}
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
 
       {inTheatres.length > 0 && (
@@ -117,6 +129,7 @@ export default function WantPage() {
 
       {!wanted && <div className="skeleton h-40 rounded-2xl" />}
       {wanted?.length === 0 && <p className="text-sm text-neutral-500">Nothing here yet.</p>}
+      {wanted !== null && wanted.length > 0 && shownWanted.length === 0 && <p className="text-sm text-neutral-500">No items.</p>}
       <ul className="grid grid-cols-3 gap-3 md:grid-cols-5 lg:grid-cols-7">
         {wanted && shownWanted.map((item) => {
           const poster = tmdbImageUrl(item.posterPath, "w342");

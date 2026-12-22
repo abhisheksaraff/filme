@@ -894,9 +894,9 @@ function SearchView() {
           />
           {(askOn ? question : query) !== "" && <ClearX label="search" onClear={() => { if (askOn) setQuestion(""); else setQuery(""); inputRef.current?.focus(); }} />}
         </form>
-        <SearchArrow form="search-form" filled={(askOn ? question : query).trim() !== ""} />
         <RoundButton icon="sparkle" label="Ask AI" pressed={askOn} onClick={toggleAsk} />
         <RoundButton icon="filter" label={filtersOpen ? "Hide filters" : "Filters"} pressed={filtersOpen} onClick={() => setFiltersOpen((o) => !o)} />
+        <SearchArrow form="search-form" filled={(askOn ? question : query).trim() !== ""} />
       </div>
       <ProblemPopup message={askProblem} onClose={() => setAskProblem(null)} />
 

@@ -9,15 +9,20 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { usePageState } from "@/lib/pageMemory";
 import FlatMap, { KIND_ICON, type View } from "@/components/FlatMap";
 import Icon from "@/components/Icon";
+import RoundButton from "@/components/RoundButton";
 import OpenInMaps from "@/components/OpenInMaps";
+import ListFilterPanel, { FilterShade } from "@/components/ListFilterPanel";
 import { LIST_SORTS, sortList, type ListSort } from "@/lib/domain/listSort";
+import { passes } from "@/lib/domain/listFilter";
+import { toTimeInput } from "@/lib/domain/time";
+import { useListFilter } from "@/hooks/useListFilter";
 import { formatScore } from "@/lib/domain/score";
 import { placeQueries } from "@/lib/domain/venues";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import type { VenueDetail, VenuePoint } from "@/lib/ports/browse";
 import { services } from "@/lib/services";
-import { spokenDay } from "@/lib/domain/dates";
+import { localDay, spokenDay } from "@/lib/domain/dates";
 
 /** Text tabs; one only shows when something of that kind was seen at the venue. */
 const TABS: { id: string; label: string }[] = [
@@ -41,7 +46,9 @@ function MapView() {
   // Where the map was left, so Back from another page returns to the same spot with the same pop-up open.
   const [view, setView] = usePageState<View | null>("map.view", null);
   const returning = useRef(view !== null || open !== null);
-  const [sort, setSort] = usePageState<ListSort>("map.sort", "new");
+  const [filter, setFilter] = useListFilter("map", ready);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const { sort } = filter;
 
   // Opened from the menu, the map starts where you are, a little zoomed out; without permission it frames all the pins.
   useEffect(() => {
@@ -95,29 +102,56 @@ function MapView() {
     });
   }
 
+  // Each pin counts only the viewings that pass the filter; one with none left is not drawn.
+  const pins = useMemo(() => {
+    const today = localDay();
+    return points.flatMap((point): VenuePoint[] => {
+      if (!point.visits) return [point];
+      const visits = point.visits.filter((v) => passes(filter, { type: v.category, place: v.place, date: v.watchedOn, score: v.score }, today));
+      if (visits.length === 0) return [];
+      const count = (of: (v: (typeof visits)[number]) => string) => [...new Set(visits.map(of))].map((category) => ({ category, count: visits.filter((v) => of(v) === category).length }));
+      return [{ ...point, count: visits.length, kinds: count((v) => v.category), types: count((v) => v.place) }];
+    });
+  }, [points, filter]);
+  const sum = (list: VenuePoint[]) => list.reduce((n, p) => n + p.count, 0);
+
+  /** The viewings of the pin that is open, without the ones the filter leaves out. */
+  const ofPin = useMemo(() => {
+    const today = localDay();
+    return (open?.detail?.viewings ?? []).filter((v) => (!open?.venueType || v.venueType === open.venueType) && passes(filter, { type: v.category, place: v.venueType, date: v.watchedOn, score: v.publicScore }, today));
+  }, [open, filter]);
+
   const shown = useMemo(() => {
-    const viewings = (open?.detail?.viewings ?? []).filter((v) => !open?.venueType || v.venueType === open.venueType);
-    const list = open && open.tab !== "all" ? viewings.filter((v) => v.category === open.tab) : viewings;
+    const list = open && open.tab !== "all" ? ofPin.filter((v) => v.category === open.tab) : ofPin;
     // Newest and oldest go by the day watched; the rest by IMDb score (TMDB's when there is none) or release date. Anything missing goes last.
-    return sortList(list, sort, { date: (v) => v.watchedOn, score: (v) => v.publicScore, release: (v) => v.releaseDate });
-  }, [open, sort]);
+    return sortList(list, sort, { date: (v) => v.watchedOn, time: (v) => toTimeInput(v.watchedAt), score: (v) => v.publicScore, release: (v) => v.releaseDate });
+  }, [open, ofPin, sort]);
 
   if (!ready) return null;
 
   const counts = new Map<string, number>();
-  const ofPin = (open?.detail?.viewings ?? []).filter((v) => !open?.venueType || v.venueType === open.venueType);
   for (const v of ofPin) counts.set(v.category, (counts.get(v.category) ?? 0) + 1);
 
   return (
     <main className="fixed inset-0 z-10">
-      <FlatMap points={points} onPick={pick} fullScreen focus={focus} initialView={view} onViewChange={setView} className="h-full" />
+      <FlatMap points={pins} onPick={pick} fullScreen focus={focus} initialView={view} onViewChange={setView} className="h-full" />
       {/* Same spot and size as the other pages' titles, just under the back button; no panel, only a shadow so it reads over the map. */}
       <div className="pointer-events-none absolute inset-x-0 top-[calc(max(0.75rem,env(safe-area-inset-top))+4.75rem)] homeapp:top-[calc(max(0.75rem,env(safe-area-inset-top))+4.75rem+12px)] z-20 wide:top-[max(0.75rem,env(safe-area-inset-top))] wide:flex wide:h-10 wide:items-center">
         <div className="mx-auto flex w-full max-w-md flex-col gap-1 px-6 md:max-w-3xl lg:max-w-5xl wide:max-w-5xl wide:flex-row wide:items-center wide:gap-3 wide:pl-[5.75rem] wide:pr-4">
           <h1 className="font-serif text-3xl tracking-tight text-neutral-950 [text-shadow:0_1px_6px_rgba(255,255,255,0.9),0_1px_3px_rgba(0,0,0,0.25)] dark:text-white dark:[text-shadow:0_1px_6px_rgba(0,0,0,0.8)]">Map</h1>
+          {points.length > 0 && pins.length === 0 && <span className="px-1 text-sm text-neutral-800 [text-shadow:0_1px_4px_rgba(255,255,255,0.9)] dark:text-neutral-200 dark:[text-shadow:0_1px_4px_rgba(0,0,0,0.8)]">No items.</span>}
           {finding && <span className="px-1 text-xs text-neutral-800 [text-shadow:0_1px_4px_rgba(255,255,255,0.9)] dark:text-neutral-200 dark:[text-shadow:0_1px_4px_rgba(0,0,0,0.8)]">Finding venues…</span>}
         </div>
       </div>
+      {/* Under the zoom buttons, in the same column and with the same gap. */}
+      {filterOpen && <FilterShade onClose={() => setFilterOpen(false)} className="z-30" />}
+      <div className="absolute right-3 top-[calc(max(0.25rem,env(safe-area-inset-top))+7.75rem)] z-30 wide:right-[max(1rem,calc(50vw_-_31rem))]">
+        <RoundButton icon="filter" label="Filter" pressed={filterOpen} onClick={() => setFilterOpen((o) => !o)} />
+      </div>
+      {filterOpen && (
+        <ListFilterPanel page="map" filter={filter} onChange={setFilter} shown={sum(pins)} total={sum(points)} places={points.flatMap((p) => p.types.map((t) => t.category))}
+          className="inset-x-4 top-[calc(max(0.25rem,env(safe-area-inset-top))+11rem)] z-30 max-h-[calc(100dvh_-_max(0.25rem,env(safe-area-inset-top))_-_17.5rem)] md:left-auto md:w-96 wide:right-[max(1rem,calc(50vw_-_31rem))]" />
+      )}
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
 
       {/* A tap anywhere outside the pop-up closes it. */}
@@ -153,7 +187,7 @@ function MapView() {
                 </button>
               ))}
             </div>
-            <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as ListSort)} className="shrink-0 rounded-full bg-neutral-200 px-3 py-1.5 text-sm outline-none dark:bg-white/15">
+            <select aria-label="Sort" value={sort} onChange={(e) => setFilter({ ...filter, sort: e.target.value as ListSort })} className="shrink-0 rounded-full bg-neutral-200 px-3 py-1.5 text-sm outline-none dark:bg-white/15">
               {LIST_SORTS.map((s) => <option key={s.id} value={s.id} className="text-black">{s.label}</option>)}
             </select>
           </div>

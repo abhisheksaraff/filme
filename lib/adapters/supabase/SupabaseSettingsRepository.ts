@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { addNewRows, ALL_ROW_IDS } from "@/lib/domain/home";
 import { DEFAULT_APPEARANCE, appearanceSchema } from "@/lib/domain/appearance";
+import { listFilterSchema } from "@/lib/domain/listFilter";
 import type { MovingDates } from "@/lib/domain/holidays";
 import { EMPTY_WATCH_LINKS, watchLinksSchema } from "@/lib/domain/watchLinks";
 import type { SettingsRepository } from "@/lib/ports/settings";
@@ -135,6 +136,17 @@ export const supabaseSettingsRepository: SettingsRepository = {
   async saveWatchLinks(links) {
     return upsertSettings({ watch_links: links }, "Could not save your Watch links.");
   },
+
+  async listFilter(page) {
+    const column = `filter_${page}`;
+    const { data, error } = await getSupabase().from("user_settings").select(column).maybeSingle();
+    if (error) return fail("Could not load your filter.");
+    const saved = (data as Record<string, unknown> | null)?.[column];
+    const parsed = listFilterSchema.safeParse(saved);
+    return ok(saved && parsed.success ? parsed.data : null);
+  },
+
+  saveListFilter: (page, filter) => upsertSettings({ [`filter_${page}`]: filter }, "Could not save your filter."),
 
   async movingDates(year) {
     const db = getSupabase();

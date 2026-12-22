@@ -332,14 +332,25 @@ export const supabaseLogRepository: LogRepository = {
     return ok({ sessionId, mediaId: media.value, clearedWatchlist });
   },
 
-  async recent(limit) {
-    const { data, error } = await getSupabase()
+  async recent() {
+    // Supabase returns at most 1000 rows per request, so the log is read in pages.
+    const PAGE = 1000;
+    const page = (from: number) => getSupabase()
       .from("watch_sessions")
       .select("id, display_title, media_id, watched_on, watched_at, primary_format, addons, auditorium, seats, total_tickets, rating, notes, scope, season_number, episode_number, created_at, venue_type, media:media_items(title, category, poster_path, tmdb_id, release_date, imdb_rating, vote_average), venue:venues(id, name, type, latitude, longitude)")
       .is("deleted_at", null)
       .order("created_at", { ascending: false })
-      .limit(limit);
-    if (error) return fail("Could not load your viewings.");
+      .order("id")
+      .range(from, from + PAGE - 1);
+    const first = await page(0);
+    if (first.error) return fail("Could not load your viewings.");
+    const data = [...first.data];
+    for (let last = first.data.length; last === PAGE; ) {
+      const more = await page(data.length);
+      if (more.error) return fail("Could not load your viewings.");
+      data.push(...more.data);
+      last = more.data.length;
+    }
 
     const rows: RecentEntry[] = data.map((row) => {
       const media = (Array.isArray(row.media) ? row.media[0] : row.media) as
