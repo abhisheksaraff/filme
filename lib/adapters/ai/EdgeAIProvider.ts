@@ -62,6 +62,7 @@ export const edgeAiProvider: AiProvider = {
       festival: input.festival,
       season: input.season,
       facts: input.facts,
+      stickers: input.stickers,
       recentMusic: input.recentMusic.map((t) => t.slice(0, 80)),
       recentPictures: input.recentPictures.map((t) => t.slice(0, 40)),
       today: new Date().toISOString(),
@@ -71,11 +72,16 @@ export const edgeAiProvider: AiProvider = {
     const strings = (v: unknown, max: number) => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim().slice(0, 80)).slice(0, max);
     const objects = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is Record<string, unknown> => !!x && typeof x === "object");
     const lines: Record<string, string> = {};
-    for (const line of objects(res.value.data?.lines)) if (typeof line.id === "string" && typeof line.text === "string") lines[line.id] = line.text.trim().slice(0, 160);
+    const picks: Record<string, string[]> = {};
+    for (const line of objects(res.value.data?.lines)) {
+      if (typeof line.id !== "string") continue;
+      if (typeof line.text === "string") lines[line.id] = line.text.trim().slice(0, 240);
+      picks[line.id] = strings(line.stickers, 2).map((x) => x.toLowerCase());
+    }
     const pictures = objects(res.value.data?.pictures).flatMap((p) => (typeof p.word === "string" && p.word.trim() ? [{ word: p.word.trim().slice(0, 40), parts: strings(p.parts, 2) }] : [])).slice(0, 8);
     const music = strings(res.value.data?.music, 4);
     if (pictures.length === 0 || music.length === 0) return fail("The AI gave no story theme.");
-    return ok({ lines, pictures, music });
+    return ok({ lines, picks, pictures, music });
   },
 
   async askLog(question) {

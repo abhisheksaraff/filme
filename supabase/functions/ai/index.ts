@@ -140,7 +140,7 @@ const ASK_SCHEMA = {
 const STORY_SCHEMA = {
   type: "OBJECT",
   properties: {
-    lines: { type: "ARRAY", items: { type: "OBJECT", properties: { id: { type: "STRING" }, text: { type: "STRING" } }, required: ["id", "text"] } },
+    lines: { type: "ARRAY", items: { type: "OBJECT", properties: { id: { type: "STRING" }, text: { type: "STRING" }, stickers: { type: "ARRAY", items: { type: "STRING" } } }, required: ["id", "text", "stickers"] } },
     pictures: {
       type: "ARRAY",
       items: { type: "OBJECT", properties: { word: { type: "STRING" }, parts: { type: "ARRAY", items: { type: "STRING" } } }, required: ["word", "parts"] },
@@ -158,7 +158,7 @@ interface Fact {
 
 /** The facts the app sends: short plain text, with ids of its own making. */
 function factList(value: unknown): Fact[] {
-  if (!Array.isArray(value) || value.length > 20) throw new HttpError(400, "facts must be a short list.");
+  if (!Array.isArray(value) || value.length > 40) throw new HttpError(400, "facts must be a short list.");
   return value.map((item) => {
     const { id, key, say } = (item ?? {}) as Record<string, unknown>;
     if (typeof id !== "string" || !/^[a-z0-9-]{1,60}$/i.test(id) || typeof key !== "string" || typeof say !== "string") throw new HttpError(400, "facts contains an invalid entry.");
@@ -180,8 +180,9 @@ function validateStory(data: unknown, facts: Fact[]): unknown {
   const ids = new Set(facts.map((f) => f.id));
   const lines = objects(raw.lines).flatMap((line) => {
     // deno-lint-ignore no-control-regex
-    const text = typeof line.text === "string" ? line.text.replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 160) : "";
-    return typeof line.id === "string" && ids.has(line.id) && text ? [{ id: line.id, text }] : [];
+    const text = typeof line.text === "string" ? line.text.replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 240) : "";
+    const stickers = (Array.isArray(line.stickers) ? line.stickers : []).map((x) => words(x, 30)).filter(Boolean).slice(0, 2);
+    return typeof line.id === "string" && ids.has(line.id) && text ? [{ id: line.id, text, stickers }] : [];
   });
   const pictures = objects(raw.pictures).flatMap((p) => {
     const word = words(p.word, 30);
@@ -305,12 +306,13 @@ serve(async (req) => {
     const recentMusic = stringList(body.recentMusic, "recentMusic", 12);
     const recentPictures = stringList(body.recentPictures, "recentPictures", 24);
     const facts = factList(body.facts);
+    const stickers = stringList(body.stickers, "stickers", 20);
     const label = typeof body.label === "string" ? body.label.slice(0, 60) : "";
     const festival = typeof body.festival === "string" ? body.festival.slice(0, 60) : "none";
     const season = typeof body.season === "string" ? body.season.slice(0, 20) : "";
     request = {
       system: STORY_SYSTEM,
-      user: `Current date: ${today}\nStory: ${label}\nFacts:\n${facts.map((f) => `- id: ${f.id} | KEY: ${f.key} | ${f.say}`).join("\n") || "none"}\nTitles watched: ${titles.join("; ") || "none"}\nGenres: ${genres.join("; ") || "none"}\nDecades released: ${decades.join("; ") || "none"}\nOriginal languages: ${languages.join("; ") || "none"}\nPlaces watched: ${places.join("; ") || "none"}\nFormats: ${formats.join("; ") || "none"}\nFestival: ${festival}\nSeason: ${season}\nLetters for the pictures: ${randomLetters()}\nRecent pictures (do not repeat): ${recentPictures.join("; ") || "none"}\nRecent music (do not repeat): ${recentMusic.join("; ") || "none"}`,
+      user: `Current date: ${today}\nStory: ${label}\nFacts:\n${facts.map((f) => `- id: ${f.id} | KEY: ${f.key} | ${f.say}`).join("\n") || "none"}\nTitles watched: ${titles.join("; ") || "none"}\nGenres: ${genres.join("; ") || "none"}\nDecades released: ${decades.join("; ") || "none"}\nOriginal languages: ${languages.join("; ") || "none"}\nPlaces watched: ${places.join("; ") || "none"}\nFormats: ${formats.join("; ") || "none"}\nFestival: ${festival}\nSeason: ${season}\nStickers always available: ${stickers.join("; ") || "none"}\nLetters for the pictures: ${randomLetters()}\nRecent pictures (do not repeat): ${recentPictures.join("; ") || "none"}\nRecent music (do not repeat): ${recentMusic.join("; ") || "none"}`,
       geminiSchema: STORY_SCHEMA,
       jsonShape: STORY_SHAPE,
     };

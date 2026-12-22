@@ -1,13 +1,14 @@
 // components/StoryDesign.tsx
-// The designed layouts for story slides: a podium of posters, a map with a poster mosaic, drawn symbols, a scrolling grid,
-// a spiral of tickets, a week of bars, a streak, a person, a quiz and the summary card. Each part sits either behind the slide's text or in its place. Still when animations are off.
+// The picture on each story slide: a podium of posters, a map, a fan of posters or tickets, a scrolling wall, a week of bars, a
+// calendar, a person, a gold-framed collection, a quiz. It fills the upper part of the screen; the words sit below it.
 "use client";
 
 import { useEffect, useState } from "react";
 import FlatMap from "@/components/FlatMap";
-import Icon, { type IconName } from "@/components/Icon";
+import Icon from "@/components/Icon";
 import type { Memory } from "@/hooks/useStoryMemories";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
+import { MONTH_NAMES } from "@/lib/domain/stats";
 import type { SlideDesign } from "@/lib/domain/stories";
 import type { VenuePoint } from "@/lib/ports/browse";
 import { services } from "@/lib/services";
@@ -15,61 +16,62 @@ import { services } from "@/lib/services";
 /** A picture that will not load is hidden rather than shown as a broken box. */
 const hideBroken = (e: { currentTarget: HTMLImageElement }) => { e.currentTarget.style.visibility = "hidden"; };
 
-interface Tile {
-  url: string;
-  kind: "poster" | "stub" | "photo";
-}
-
-const rad = (deg: number) => (deg * Math.PI) / 180;
-/** The back layer: sits behind the text and the stickers' own layer's content, never takes taps. */
-const BACK = "pointer-events-none absolute inset-0 -z-10 overflow-hidden";
-
-function posterTiles(posters: string[]): Tile[] {
-  return posters.flatMap((path) => {
-    const url = tmdbImageUrl(path, "w185");
-    return url ? [{ url, kind: "poster" as const }] : [];
-  });
-}
+const postersAt = (paths: string[], size: "w185" | "w342"): string[] => paths.flatMap((path) => tmdbImageUrl(path, size) ?? []);
 
 /** The favourite big, with the runners-up smaller and tucked behind, marked #2 and #3. */
 function Podium({ ranked }: { ranked: { title: string; posterPath: string | null }[] }) {
   const [first, second, third] = ranked;
   const url = (p?: { posterPath: string | null }) => tmdbImageUrl(p?.posterPath ?? null, "w342");
-  const badge = (n: number) => (
-    <span className="absolute -right-2 -top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm font-bold text-neutral-950 shadow-lg">#{n}</span>
+  const badge = (n: number, side: string) => (
+    <span className={`absolute -top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm font-bold text-neutral-950 shadow-lg ${side}`}>#{n}</span>
   );
   return (
-    <>
-      {/* Faded, blurred posters of the runners-up behind everything. */}
-      <div className={BACK}>
-        {[second, third].map((p, i) => p && url(p) && (
-          <div key={p.title} className={`absolute w-36 opacity-25 ${i === 0 ? "-left-8 top-[18%] -rotate-6" : "-right-8 bottom-[16%] rotate-6"}`}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={url(p) as string} alt="" className="w-full rounded-lg blur-[1.5px]" />
-          </div>
+    <div className="relative h-72 w-72">
+      {third && url(third) && (
+        <div className="absolute right-0 top-14 z-10 w-32 rotate-[7deg]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url(third) as string} alt="" className="w-full rounded-xl shadow-xl" />
+          {badge(3, "-right-2")}
+        </div>
+      )}
+      {second && url(second) && (
+        <div className="absolute left-0 top-12 z-20 w-32 -rotate-[8deg]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url(second) as string} alt="" className="w-full rounded-xl shadow-xl" />
+          {badge(2, "-left-2")}
+        </div>
+      )}
+      {first && url(first) && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url(first) as string} alt="" className="absolute left-1/2 top-2 z-30 w-44 -translate-x-1/2 rounded-xl shadow-2xl" />
+      )}
+    </div>
+  );
+}
+
+/** Posters or ticket stubs held like a hand of cards, big, the middle one in front. */
+function Fan({ urls, tickets = false }: { urls: string[]; tickets?: boolean }) {
+  const mid = (urls.length - 1) / 2;
+  if (tickets) {
+    return (
+      <div className="relative h-72 w-80">
+        {urls.map((url, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={url} src={url} alt="" onError={hideBroken} className="absolute left-1/2 top-1/2 max-h-44 w-56 rounded-lg object-contain drop-shadow-2xl"
+            style={{ transform: `translate(-50%, -50%) translate(${(i % 2 ? 1 : -1) * (urls.length > 1 ? 18 : 0)}px, ${(i - mid) * 62}px) rotate(${(i % 2 ? 1 : -1) * (urls.length > 1 ? 7 : 3)}deg)`, zIndex: i }} />
         ))}
       </div>
-      <div className="relative h-72 w-64">
-        {third && url(third) && (
-          <div className="absolute right-0 top-14 z-10 w-28 rotate-[7deg]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={url(third) as string} alt="" className="w-full rounded-xl shadow-xl" />
-            {badge(3)}
-          </div>
-        )}
-        {second && url(second) && (
-          <div className="absolute left-0 top-12 z-20 w-32 -rotate-[8deg]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={url(second) as string} alt="" className="w-full rounded-xl shadow-xl" />
-            {badge(2)}
-          </div>
-        )}
-        {first && url(first) && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={url(first) as string} alt="" className="absolute left-1/2 top-2 z-30 w-44 -translate-x-1/2 rounded-xl shadow-2xl" />
-        )}
-      </div>
-    </>
+    );
+  }
+  const step = urls.length > 3 ? 50 : 76;
+  return (
+    <div className="relative h-64 w-80">
+      {urls.map((url, i) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={url} src={url} alt="" onError={hideBroken} className={`absolute left-1/2 top-1/2 rounded-xl shadow-2xl ${urls.length > 3 ? "w-28" : "w-36"}`}
+          style={{ transform: `translate(-50%, -50%) translate(${(i - mid) * step}px, ${Math.abs(i - mid) * 12}px) rotate(${(i - mid) * 7}deg)`, zIndex: 10 - Math.round(Math.abs(i - mid) * 2) }} />
+      ))}
+    </div>
   );
 }
 
@@ -85,54 +87,18 @@ function Place({ name, posters }: { name: string; posters: string[] }) {
       cancelled = true;
     };
   }, [name]);
-  const tiles = posterTiles(posters);
-  return (
-    <>
-      <div className={BACK}>
-        {tiles.slice(0, 3).map((t, i) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img key={t.url} src={t.url} alt="" className={`absolute w-32 rounded-lg opacity-20 blur-[1.5px] ${["-left-6 top-[14%] -rotate-6", "-right-8 top-[40%] rotate-6", "-left-4 bottom-[10%] rotate-3"][i]}`} />
-        ))}
-      </div>
-      <div className="flex flex-col items-center">
-        {point && (
-          <div className="pointer-events-none relative isolate h-52 w-52 overflow-hidden rounded-3xl shadow-2xl">
-            <FlatMap points={[point]} focus={{ lon: point.longitude, lat: point.latitude, zoom: 14 }} still pinIcon="film" className="h-full" />
-          </div>
-        )}
-        <div className={`flex justify-center ${point ? "-mt-6" : ""}`}>
-          {tiles.slice(0, 6).map((t, i) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={t.url} src={t.url} alt="" className={`relative w-16 rounded-md shadow-lg ${i > 0 ? "-ml-3" : ""}`} style={{ transform: `rotate(${(i % 2 ? 1 : -1) * (4 + i)}deg)`, zIndex: i }} />
-          ))}
-        </div>
-      </div>
-    </>
-  );
-}
-
-const SYMBOLS: IconName[] = ["film", "ticket", "tv", "mic", "masks", "star", "image", "sparkle"];
-
-/** Drawn symbols in a ring, turning slowly. */
-function Formats({ animate }: { animate: boolean }) {
   return (
     <div className="flex flex-col items-center">
-      <div className="relative h-56 w-56">
-        <div className={`absolute inset-0 ${animate ? "story-spin" : ""}`} style={animate ? { animationDuration: "90s" } : undefined}>
-          {SYMBOLS.map((name, i) => {
-            const angle = -90 + i * (360 / SYMBOLS.length);
-            return (
-              <span
-                key={name}
-                className="absolute text-white/85 drop-shadow-lg"
-                style={{ left: `calc(50% + ${Math.cos(rad(angle)) * 88}px)`, top: `calc(50% + ${Math.sin(rad(angle)) * 88}px)`, transform: `translate(-50%, -50%) rotate(${i % 2 ? 12 : -12}deg)` }}
-              >
-                <Icon name={name} size={i % 3 === 0 ? 46 : 36} />
-              </span>
-            );
-          })}
+      {point && (
+        <div className="pointer-events-none relative isolate h-52 w-60 overflow-hidden rounded-3xl shadow-2xl">
+          <FlatMap points={[point]} focus={{ lon: point.longitude, lat: point.latitude, zoom: 14 }} still pinIcon="film" className="h-full" />
         </div>
-        <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white"><Icon name="film" size={72} /></span>
+      )}
+      <div className={`flex justify-center ${point ? "-mt-10" : ""}`}>
+        {postersAt(posters, "w185").slice(0, point ? 4 : 3).map((url, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={url} src={url} alt="" className={`relative rounded-lg shadow-xl ${point ? "w-[4.5rem]" : "w-28"} ${i > 0 ? "-ml-3" : ""}`} style={{ transform: `rotate(${(i % 2 ? 1 : -1) * (3 + i)}deg)`, zIndex: i }} />
+        ))}
       </div>
     </div>
   );
@@ -140,12 +106,19 @@ function Formats({ animate }: { animate: boolean }) {
 
 const COLUMN_SECONDS = [46, 62, 54, 70];
 
-/** A tilted grid of everything from a busy stretch, each column slowly scrolling the other way. */
-function Busy({ tiles, animate }: { tiles: Tile[]; animate: boolean }) {
+/**
+ * A tilted wall of posters and episode pictures filling the screen, each column slowly scrolling the other way. It darkens
+ * towards the bottom, where the words are.
+ */
+export function StoryWall({ posters, stills = [], animate }: { posters: string[]; stills?: string[]; animate: boolean }) {
+  const tiles = [
+    ...postersAt(posters, "w185").map((url) => ({ url, wide: false })),
+    ...stills.flatMap((path) => { const url = tmdbImageUrl(path, "w342"); return url ? [{ url, wide: true }] : []; }),
+  ].sort((a, b) => a.url.localeCompare(b.url));
   if (tiles.length === 0) return null;
   return (
-    <div className={BACK}>
-      <div className="absolute -inset-[25%] grid -rotate-12 grid-cols-4 gap-3 opacity-60">
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="absolute -inset-[25%] grid -rotate-12 grid-cols-4 gap-3 opacity-75">
         {COLUMN_SECONDS.map((seconds, c) => {
           // Six pictures per column, shown twice in a row so the scroll can loop without a jump.
           const column = Array.from({ length: 6 }, (_, k) => tiles[(c * 3 + k) % tiles.length]);
@@ -153,32 +126,62 @@ function Busy({ tiles, animate }: { tiles: Tile[]; animate: boolean }) {
             <div key={c} className="flex flex-col gap-3" style={animate ? { animation: `${c % 2 ? "story-col-down" : "story-col-up"} ${seconds}s linear infinite` } : undefined}>
               {[...column, ...column].map((t, i) => (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img key={`${t.url}-${i}`} src={t.url} alt="" onError={hideBroken} className={`w-full rounded-lg object-cover shadow-md ${t.kind === "poster" ? "aspect-[2/3]" : t.kind === "stub" ? "aspect-[4/3]" : "aspect-square"}`} />
+                <img key={`${t.url}-${i}`} src={t.url} alt="" onError={hideBroken} className={`w-full rounded-lg object-cover shadow-md ${t.wide ? "aspect-video" : "aspect-[2/3]"}`} />
               ))}
             </div>
           );
         })}
       </div>
-      <div className="absolute inset-0 bg-black/35" />
+      <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.45)_0%,rgba(0,0,0,0.12)_18%,rgba(0,0,0,0.2)_38%,rgba(0,0,0,0.86)_62%,rgba(0,0,0,0.94)_100%)]" />
     </div>
   );
 }
 
-/** Stubs and posters scattered along a spiral round the number, at different angles, circling slowly. */
-function Spiral({ tiles, animate }: { tiles: Tile[]; animate: boolean }) {
-  if (tiles.length === 0) return null;
+/** A collection like a framed card: gold all round and deeper at the foot, with a crown coin in the corner beside its name. */
+function GoldFrame({ name, posters }: { name: string; posters: string[] }) {
+  const urls = postersAt(posters, "w342").slice(0, 6);
+  // Full rows only, so the frame has no gaps: six, four, three, two or one.
+  const shown = urls.slice(0, urls.length === 5 ? 4 : urls.length);
+  const columns = shown.length === 6 || shown.length === 3 ? "grid-cols-3" : shown.length === 1 ? "grid-cols-1" : "grid-cols-2";
+  const width = shown.length === 6 || shown.length === 3 ? "w-64" : shown.length === 1 ? "w-44" : shown.length === 4 ? "w-48" : "w-60";
   return (
-    <div className={BACK}>
-      <div className={`absolute left-1/2 top-1/2 ${animate ? "story-spin" : ""}`} style={animate ? { animationDuration: "120s" } : undefined}>
-        {tiles.slice(0, 12).map((t, k) => {
-          const angle = k * 137.5;
-          const radius = 125 + k * 9;
-          return (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={`${t.url}-${k}`} src={t.url} alt="" onError={hideBroken} className="absolute rounded-md shadow-xl"
-              style={{ width: t.kind === "poster" ? 64 : 92, left: Math.cos(rad(angle)) * radius, top: Math.sin(rad(angle)) * radius, transform: `translate(-50%, -50%) rotate(${((k * 53) % 50) - 25}deg)` }} />
-          );
-        })}
+    <div className={`gold-card relative rounded-3xl p-2.5 ${width}`}>
+      <div className={`relative z-10 grid gap-1 overflow-hidden rounded-[0.9rem] ${columns}`}>
+        {shown.map((url) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={url} src={url} alt="" onError={hideBroken} className="aspect-[2/3] w-full object-cover" />
+        ))}
+      </div>
+      <div className="relative z-10 flex items-center gap-2 px-0.5 pb-1 pt-2.5">
+        <span aria-hidden className="gold-coin flex h-8 w-8 shrink-0 items-center justify-center rounded-full"><Icon name="crown" size={18} /></span>
+        <span className="gold-text-light min-w-0"><span className="line-clamp-2 text-left font-serif text-sm font-medium leading-tight">{name}</span></span>
+      </div>
+    </div>
+  );
+}
+
+/** The month as a small calendar: a check on the days something was watched, a flame on the days of the streak. */
+function Calendar({ year, month, seen, streak }: { year: number; month: number; seen: number[]; streak: number[] }) {
+  const days = new Date(year, month, 0).getDate();
+  // Monday first, like the week of bars.
+  const blanks = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+  return (
+    <div className="w-72 rounded-3xl bg-white/12 p-4 shadow-2xl">
+      <p className="mb-2 text-center font-serif text-lg text-white">{MONTH_NAMES[month - 1]}</p>
+      <div className="grid grid-cols-7 gap-y-1 text-center">
+        {WEEK.map((d, i) => <span key={i} className="pb-1 text-[11px] font-medium text-white/55">{d}</span>)}
+        {Array.from({ length: blanks }, (_, i) => <span key={`b${i}`} />)}
+        {Array.from({ length: days }, (_, i) => i + 1).map((day) => (
+          <span key={day} className="flex h-8 items-center justify-center">
+            {streak.includes(day) ? (
+              <span className="text-[22px] leading-none">🔥</span>
+            ) : seen.includes(day) ? (
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-neutral-950"><Icon name="check" size={14} /></span>
+            ) : (
+              <span className="text-xs text-white/45">{day}</span>
+            )}
+          </span>
+        ))}
       </div>
     </div>
   );
@@ -190,34 +193,14 @@ const WEEK = ["M", "T", "W", "T", "F", "S", "S"];
 function Week({ counts, top }: { counts: number[]; top: number }) {
   const most = Math.max(1, ...counts);
   return (
-    <div className="flex h-36 items-end gap-2.5">
+    <div className="flex h-56 items-end gap-3">
       {counts.map((n, i) => (
         <div key={i} className="flex flex-col items-center gap-1.5">
           {i === top && <span className="text-xs font-semibold text-white">{n}</span>}
-          <div className={`w-6 rounded-full ${i === top ? "bg-white" : "bg-white/30"}`} style={{ height: `${Math.max(6, (n / most) * 96)}px` }} />
+          <div className={`w-8 rounded-full ${i === top ? "bg-white" : "bg-white/30"}`} style={{ height: `${Math.max(6, (n / most) * 168)}px` }} />
           <span className={`text-xs ${i === top ? "font-semibold text-white" : "text-white/50"}`}>{WEEK[i]}</span>
         </div>
       ))}
-    </div>
-  );
-}
-
-/** The posters from the streak fanned out, over a row of lit dots, one for each day in a row. */
-function Streak({ days, posters }: { days: number; posters: string[] }) {
-  const tiles = posterTiles(posters);
-  return (
-    <div className="pointer-events-none flex flex-col items-center gap-4">
-      {tiles.length > 0 && (
-        <div className="flex justify-center">
-          {tiles.map((t, i) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={t.url} src={t.url} alt="" className={`relative w-16 rounded-md shadow-lg ${i > 0 ? "-ml-5" : ""}`} style={{ transform: `rotate(${(i - (tiles.length - 1) / 2) * 6}deg) translateY(${Math.abs(i - (tiles.length - 1) / 2) * 4}px)`, zIndex: i }} />
-          ))}
-        </div>
-      )}
-      <div className="flex max-w-[16rem] flex-wrap justify-center gap-1.5">
-        {Array.from({ length: Math.min(days, 21) }, (_, i) => <span key={i} className="h-3 w-3 rounded-full bg-white shadow" />)}
-      </div>
     </div>
   );
 }
@@ -235,15 +218,14 @@ function Person({ name, posters }: { name: string; posters: string[] }) {
       cancelled = true;
     };
   }, [name]);
-  const tiles = posterTiles(posters);
   return (
-    <div className="pointer-events-none relative flex h-60 w-64 items-center justify-center">
-      {tiles.slice(0, 4).map((t, i) => (
+    <div className="pointer-events-none relative flex h-72 w-72 items-center justify-center">
+      {postersAt(posters, "w185").slice(0, 4).map((url, i) => (
         // eslint-disable-next-line @next/next/no-img-element
-        <img key={t.url} src={t.url} alt="" className="absolute w-20 rounded-lg opacity-80 shadow-xl"
-          style={{ transform: `translate(${[-78, 78, -58, 58][i]}px, ${[-26, -20, 46, 52][i]}px) rotate(${[-14, 12, -6, 8][i]}deg)` }} />
+        <img key={url} src={url} alt="" className="absolute w-24 rounded-lg opacity-85 shadow-xl"
+          style={{ transform: `translate(${[-92, 92, -78, 78][i]}px, ${[-50, -44, 54, 60][i]}px) rotate(${[-14, 12, -6, 8][i]}deg)` }} />
       ))}
-      <div className="relative z-10 h-36 w-36 overflow-hidden rounded-full border-4 border-white bg-white/20 shadow-2xl">
+      <div className="relative z-10 h-44 w-44 overflow-hidden rounded-full border-4 border-white bg-white/20 shadow-2xl">
         {photo ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photo} alt="" className="h-full w-full object-cover" />
@@ -269,7 +251,7 @@ function Quiz({ choices, answer, picked, onPick }: { choices: { title: string; p
           return (
             <button key={c.title} type="button" disabled={done} aria-label={c.title}
               onClick={(e) => { e.stopPropagation(); onPick?.(i); }}
-              className={`flex w-24 flex-col items-center gap-1.5 transition ${done && i !== answer ? "opacity-40" : ""} ${done && i === answer ? "scale-105" : ""}`}>
+              className={`flex w-[6.5rem] flex-col items-center gap-1.5 transition ${done && i !== answer ? "opacity-40" : ""} ${done && i === answer ? "scale-105" : ""}`}>
               <span className={`relative block w-full overflow-hidden rounded-lg shadow-xl ${done && i === answer ? "ring-4 ring-white" : ""}`}>
                 {url ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -289,40 +271,30 @@ function Quiz({ choices, answer, picked, onPick }: { choices: { title: string; p
   );
 }
 
-/** The whole story on one card: the top three posters big, their titles, and everything else in one line. */
-function Summary({ design }: { design: Extract<SlideDesign, { type: "summary" }> }) {
-  const tiles = posterTiles(design.posters);
-  return (
-    <div className="w-72 rounded-3xl bg-black/25 p-5 shadow-2xl backdrop-blur-sm">
-      {tiles.length > 0 && (
-        <div className="mb-5 flex justify-center">
-          {tiles.map((t, i) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img key={t.url} src={t.url} alt="" className={`relative w-24 rounded-lg shadow-xl ${i > 0 ? "-ml-4" : ""}`} style={{ transform: `rotate(${(i - (tiles.length - 1) / 2) * 7}deg)`, zIndex: i === 1 ? 5 : i }} />
-          ))}
-        </div>
-      )}
-      <ol className="flex flex-col gap-1 text-base font-medium text-white">
-        {design.top.map((t) => <li key={t} className="truncate">{t}</li>)}
-      </ol>
-      {design.details.length > 0 && <p className="mt-3 text-sm text-white/70">{design.details.join(" · ")}</p>}
-    </div>
-  );
+/** The picture for a slide's design. Walls are drawn by the page itself, under everything else. */
+export default function StoryDesign({ design, memories, picked = null, onPick }: { design: SlideDesign; memories: Memory[]; picked?: number | null; onPick?: (i: number) => void }) {
+  switch (design.type) {
+    case "podium": return <Podium ranked={design.ranked} />;
+    case "place": return <Place name={design.name} posters={design.posters} />;
+    case "format": return <Fan urls={postersAt(design.posters, "w342")} />;
+    case "summary": return <Fan urls={postersAt(design.posters, "w342")} />;
+    case "tickets": {
+      const stubs = memories.filter((m) => m.kind === "stub").slice(0, 3).map((m) => m.url);
+      return stubs.length > 0 ? <Fan urls={stubs} tickets /> : <Fan urls={postersAt(design.posters, "w342")} />;
+    }
+    case "week": return <Week counts={design.counts} top={design.top} />;
+    case "calendar": return <Calendar year={design.year} month={design.month} seen={design.seen} streak={design.streak} />;
+    case "person": return <Person name={design.name} posters={design.posters} />;
+    case "collection": return <GoldFrame name={design.name} posters={design.posters} />;
+    case "quiz": return <Quiz choices={design.choices} answer={design.answer} picked={picked} onPick={onPick} />;
+    case "busy": return null;
+  }
 }
 
-export default function StoryDesign({ design, animate, memories, picked = null, onPick }: { design: SlideDesign; animate: boolean; memories: Memory[]; picked?: number | null; onPick?: (i: number) => void }) {
-  if (design.type === "podium") return <Podium ranked={design.ranked} />;
-  if (design.type === "week") return <Week counts={design.counts} top={design.top} />;
-  if (design.type === "streak") return <Streak days={design.days} posters={design.posters} />;
-  if (design.type === "person") return <Person name={design.name} posters={design.posters} />;
-  if (design.type === "quiz") return <Quiz choices={design.choices} answer={design.answer} picked={picked} onPick={onPick} />;
-  if (design.type === "summary") return <Summary design={design} />;
-  if (design.type === "place") return <Place name={design.name} posters={design.posters} />;
-  if (design.type === "format") return <Formats animate={animate} />;
-  const posters = posterTiles(design.posters);
-  const own: Tile[] = memories.map((m) => ({ url: m.url, kind: m.kind }));
-  // Your stubs and photos lie on top of the wall instead of being mixed into it.
-  if (design.type === "busy") return <Busy tiles={posters} animate={animate} />;
-  // Stubs first, then posters, so the number is ringed by tickets.
-  return <Spiral tiles={[...own.filter((m) => m.kind === "stub"), ...posters, ...own.filter((m) => m.kind === "photo")].reduce<Tile[]>((all, t, i) => (i % 2 === 0 ? [...all, t] : [t, ...all]), [])} animate={animate} />;
+/** The posters a saved picture shows for a design, the most important first. */
+export function designPosters(design: SlideDesign): string[] {
+  if (design.type === "podium") return design.ranked.flatMap((r) => r.posterPath ?? []);
+  if (design.type === "quiz") return design.choices.flatMap((c) => c.posterPath ?? []);
+  if (design.type === "week" || design.type === "calendar") return [];
+  return design.posters;
 }

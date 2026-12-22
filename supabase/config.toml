@@ -33,3 +33,6 @@ verify_jwt = false
 
 [functions.geoapify]
 verify_jwt = false
+
+[functions.public-stats]
+verify_jwt = false

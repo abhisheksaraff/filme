@@ -9,6 +9,8 @@ import type { Result } from "./result";
 export interface StoryTheme {
   /** The AI's wording of each fact, by the fact's id. */
   lines: Record<string, string>;
+  /** The stickers that go with each fact, by the fact's id: none, one or two names from `pictures` or the app's own. */
+  picks: Record<string, string[]>;
   /** A thing to look for; `parts` are the separate things to try when a pair has one combined word that finds nothing. */
   pictures: { word: string; parts: string[] }[];
   music: string[];
@@ -28,6 +30,8 @@ export interface StoryThemeInput {
   formats: string[];
   /** The true sentences the story can show, each with the key part its rewording must keep. */
   facts: { id: string; key: string; say: string }[];
+  /** Stickers the app always has, which the AI may choose as well. */
+  stickers: string[];
   /** Music styles and pictures used for the last few stories, so the next one is different. */
   recentMusic: string[];
   recentPictures: string[];

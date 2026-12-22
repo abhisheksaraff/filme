@@ -7,6 +7,7 @@ import { checkNewEpisodes } from "@/lib/shows";
 import { dailyCompletionCheck } from "@/lib/completions";
 import { fillAllCollectionDetails, weeklyCollectionRefresh } from "@/lib/myCollections";
 import { loadStatRows } from "@/lib/home/rows";
+import { refreshPublicStats } from "@/lib/publicStats";
 import { services } from "@/lib/services";
 
 const BACKUP_EVERY_DAYS = 30;
@@ -38,6 +39,8 @@ export function runMaintenance(): void {
   if (started) return;
   started = true;
   void (async () => {
+    // On its own, so nothing here waits for it.
+    void refreshPublicStats().catch(() => undefined);
     await services.log.purgeExpired();
     await checkNewEpisodes();
     await weeklyCollectionRefresh();

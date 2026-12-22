@@ -8,8 +8,8 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import ProblemPopup from "@/components/ProblemPopup";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import StoryDesign from "@/components/StoryDesign";
-import StoryStickers, { memoriesFor, shuffleWith, stickerCount, stickersFor, type Sticker } from "@/components/StoryStickers";
+import StoryDesign, { designPosters, StoryWall } from "@/components/StoryDesign";
+import StoryStickers, { extrasFor } from "@/components/StoryStickers";
 import { ACCENTS } from "@/components/decor/art";
 import { CHARMS } from "@/components/decor/charms";
 import { useRequireSession } from "@/hooks/useRequireSession";
@@ -22,8 +22,9 @@ import { gradientFor, gradientFromPicture, type Gradient } from "@/lib/color";
 import { moodFor } from "@/lib/domain/storyMood";
 import { readCachedAppearance, readCachedMoving } from "@/lib/theme";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
-import { headlineOf } from "@/lib/domain/storyText";
-import { buildStory, storyTitle, validPeriod, type Slide, type StoryKind } from "@/lib/domain/stories";
+import { funLine, headlineOf } from "@/lib/domain/storyText";
+import { loadStorySlides } from "@/lib/storySlides";
+import { storyTitle, validPeriod, type Slide, type StoryKind } from "@/lib/domain/stories";
 import { loadStatRows } from "@/lib/home/rows";
 import { homeSnapshot } from "@/lib/home/session";
 import { services } from "@/lib/services";
@@ -103,11 +104,8 @@ function StoryView() {
   const themeState = useStoryTheme(storyKey, themeInput);
   const media = useStoryMedia(storyKey, mood, themeState.theme);
   const music = useStoryMusic(media.tracks);
-  // Real cut-outs when enough were found; otherwise a festival's own drawn charms.
-  const pool: Sticker[] = useMemo(() => {
-    if (media.stickers.length >= 2) return shuffleWith(media.stickers.map((m): Sticker => ({ kind: "picture", url: m.url })), seed);
-    return (mood?.holiday ? CHARMS[mood.holiday.slug] ?? [] : []).filter((n) => n !== "icon" && ACCENTS[n]).map((name) => ({ kind: "charm", name }));
-  }, [media.stickers, mood, seed]);
+  /** A festival's own drawn charms, for its slides where the AI chose nothing. */
+  const charms = useMemo(() => (mood?.holiday ? CHARMS[mood.holiday.slug] ?? [] : []).filter((n) => n !== "icon" && ACCENTS[n]), [mood]);
 
   useEffect(() => {
     if (!ready || !valid) return;
@@ -116,7 +114,9 @@ function StoryView() {
       if (cancelled) return;
       if (!res.ok) return setProblem(res.error);
       setRows(res.value);
-      if (isKind(kind)) setSlides(buildStory(res.value, kind, period));
+      if (isKind(kind)) void loadStorySlides(res.value, kind, period).then((built) => {
+        if (!cancelled) setSlides(built);
+      });
     });
     return () => {
       cancelled = true;
@@ -234,99 +234,66 @@ function StoryView() {
     back.addColorStop(1, grad.to);
     ctx.fillStyle = back;
     ctx.fillRect(0, 0, 1080, 1920);
-    // Stickers: only pictures that were checked as readable are drawn, so the canvas stays exportable.
-    for (const { sticker, slot } of stickersFor(pool, index, seed, stickerCount(memoriesFor(memories, index).length > 0))) {
-      if (sticker.kind !== "picture") continue;
+    /** Loads a picture that may be drawn; null when it cannot be had. */
+    const pictureAt = async (address: string): Promise<HTMLImageElement | null> => {
       try {
         const img = new Image();
         img.crossOrigin = "anonymous";
-        img.src = sticker.url;
-        await img.decode();
-        const w = slot.size * 1080;
-        const h = (img.height / img.width) * w;
-        ctx.save();
-        ctx.translate(slot.x * 1080, slot.y * 1920);
-        ctx.rotate((slot.rot * Math.PI) / 180);
-        ctx.shadowColor = "rgba(0,0,0,0.35)";
-        ctx.shadowBlur = 24;
-        ctx.shadowOffsetY = 10;
-        ctx.drawImage(img, -w / 2, -h / 2, w, h);
-        ctx.restore();
-      } catch {
-        // A sticker that fails to load is just left out of the picture.
-      }
-    }
-    // The slide's own stubs and photos, laid the same way as on screen; any that cannot be read are left out.
-    for (const { memory, slot } of memoriesFor(memories, index)) {
-      // The file itself is fetched through the server, since the store's links can be shown but not copied into a picture.
-      const file = await services.images.file(memory.id);
-      if (!file.ok) continue;
-      const address = URL.createObjectURL(file.value);
-      try {
-        const img = new Image();
         img.src = address;
         await img.decode();
-        const w = slot.size * 1080;
-        ctx.save();
-        ctx.translate(slot.x * 1080, slot.y * 1920);
-        ctx.rotate((slot.rot * Math.PI) / 180);
-        ctx.shadowColor = "rgba(0,0,0,0.4)";
-        ctx.shadowBlur = 30;
-        ctx.shadowOffsetY = 14;
-        if (memory.kind === "photo") {
-          const frame = 16;
-          const pw = w - frame * 2;
-          const ph = pw * 1.25;
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(-w / 2, -(ph + frame * 3.5) / 2, w, ph + frame * 3.5);
-          ctx.shadowColor = "transparent";
-          ctx.drawImage(img, -w / 2 + frame, -(ph + frame * 3.5) / 2 + frame, pw, ph);
-        } else {
-          ctx.drawImage(img, -w / 2, -((img.height / img.width) * w) / 2, w, (img.height / img.width) * w);
-        }
-        ctx.restore();
+        return img;
       } catch {
-        // Left out of the picture.
-      } finally {
+        return null;
+      }
+    };
+    /** Draws a picture round its centre, tilted, with a soft shadow. */
+    const place = (img: HTMLImageElement, x: number, y: number, w: number, h: number, rot: number, print = false) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate((rot * Math.PI) / 180);
+      ctx.shadowColor = "rgba(0,0,0,0.38)";
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 12;
+      if (print) {
+        const frame = 12;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(-w / 2 - frame, -h / 2 - frame, w + frame * 2, h + frame * 4.5);
+        ctx.shadowColor = "transparent";
+      }
+      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    };
+
+    // The slide's own picture first: its posters like a hand of cards, or your stubs on the tickets slide.
+    const paths = slide.design ? designPosters(slide.design).slice(0, 3) : slide.posterPath ? [slide.posterPath] : [];
+    const posters = (await Promise.all(paths.map((path) => pictureAt(tmdbImageUrl(path, "w342") ?? "")))).filter((img) => img !== null);
+    const middle = (posters.length - 1) / 2;
+    // The most important one is drawn last, in the middle and on top.
+    [...posters.keys()].sort((a, b) => b - a).forEach((k) => {
+      const at = posters.length === 3 ? [1, 0, 2][k] : k;
+      const w = k === 0 ? 400 : 330;
+      place(posters[k], 540 + (at - middle) * 250, 680 + Math.abs(at - middle) * 30, w, (posters[k].height / posters[k].width) * w, (at - middle) * 7);
+    });
+
+    // Then the extras, where they lie on screen; anything that cannot be read is left out.
+    for (const extra of extras) {
+      const x = extra.slot.x * 1080, y = extra.slot.y * 1920, w = extra.slot.size * 1080;
+      if (extra.kind === "picture") {
+        const img = await pictureAt(extra.url);
+        if (img) place(img, x, y, w, (img.height / img.width) * w, extra.slot.rot);
+      } else if (extra.kind === "memory") {
+        // The file itself is fetched through the server, since the store's links can be shown but not copied into a picture.
+        const file = await services.images.file(extra.memory.id);
+        if (!file.ok) continue;
+        const address = URL.createObjectURL(file.value);
+        const img = await pictureAt(address);
         URL.revokeObjectURL(address);
+        if (img) place(img, x, y, w, extra.memory.kind === "photo" ? w * 1.25 : (img.height / img.width) * w, extra.slot.rot, extra.memory.kind === "photo");
       }
     }
     // The same order as on screen: the picture, the sentence with its key part large, then the small fact.
     ctx.textAlign = "center";
-    let textTop = 820;
-    if (slide.design?.type === "summary") {
-      // The summary card: a soft panel with the top titles and one line for the rest.
-      const card = slide.design;
-      const fit = (text: string, width: number) => {
-        let cut = text;
-        while (ctx.measureText(cut).width > width && cut.length > 4) cut = cut.slice(0, -2);
-        return cut === text ? text : `${cut.trimEnd()}…`;
-      };
-      ctx.fillStyle = "#00000040";
-      ctx.beginPath();
-      ctx.roundRect(140, 480, 800, 180 + card.top.length * 90, 60);
-      ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "500 52px sans-serif";
-      card.top.forEach((t, i) => ctx.fillText(fit(t, 700), 540, 590 + i * 90));
-      ctx.fillStyle = "#ffffffb3";
-      ctx.font = "38px sans-serif";
-      ctx.fillText(fit(card.details.join(" · "), 700), 540, 600 + card.top.length * 90);
-      textTop = 1120;
-    } else if (poster) {
-      try {
-        const img = new Image();
-        img.crossOrigin = "anonymous";
-        img.src = poster;
-        await img.decode();
-        const w = 520;
-        const h = (img.height / img.width) * w;
-        ctx.drawImage(img, 280, 340, w, h);
-        textTop = 340 + h + 140;
-      } catch {
-        // Without the poster the text is simply placed higher.
-      }
-    }
+    const textTop = 1230;
     let below = textTop;
     if (words.before) {
       ctx.fillStyle = "#ffffffd9";
@@ -342,10 +309,11 @@ function StoryView() {
       ctx.font = "400 56px serif";
       below = wrap(ctx, words.after, 540, below, 860, 70) + 95;
     }
-    if (slide.fact) {
-      ctx.fillStyle = "#ffffffa6";
+    for (const line of [slide.fact, slide.fun ? funLine(slide.fun, themeState.theme?.lines) : null]) {
+      if (!line) continue;
+      ctx.fillStyle = "#ffffffbf";
       ctx.font = "38px sans-serif";
-      wrap(ctx, slide.fact, 540, below, 860, 52);
+      below = wrap(ctx, line, 540, below, 860, 52) + 68;
     }
     ctx.fillStyle = "#ffffff66";
     ctx.font = "36px sans-serif";
@@ -415,10 +383,24 @@ function StoryView() {
   const grad = (slide?.posterPath ? grads[slide.posterPath] : undefined) ?? gradientFor((mood?.hue ?? 220) + index * 28);
   const last = slides !== null && index === slides.length - 1;
   const words = slide ? headlineOf(slide, themeState.theme?.lines) : null;
+  const fun = slide?.fun ? funLine(slide.fun, themeState.theme?.lines) : null;
+  const wall = slide?.design?.type === "busy" || slide?.design?.type === "collection" ? slide.design : null;
+  const extras = slide
+    ? extrasFor({
+        picks: slide.topic ? themeState.theme?.picks[slide.topic] : undefined,
+        found: media.stickers,
+        charms,
+        // The tickets slide already shows its stubs big.
+        memories: slide.design?.type === "tickets" ? memories.filter((m) => m.kind === "photo") : memories,
+        index,
+        seed,
+        quiet: slide.design?.type === "week" || slide.design?.type === "calendar",
+      })
+    : [];
   // Whatever is on screen from Openverse is credited on the last slide, unless its licence asks for no credit.
   const credits = [
     ...(music.playing ? [music.playing.credit] : []),
-    ...(pool.length > 0 && pool[0].kind === "picture" ? media.stickers.map((m) => m.credit) : []),
+    ...media.stickers.map((m) => m.credit),
   ].filter((c) => !noCreditNeeded(c.license)).map((c) => `${c.title}${c.creator ? ` by ${c.creator}` : ""}, ${c.license}`);
 
   return (
@@ -462,11 +444,8 @@ function StoryView() {
       }}
     >
       {/* The wall of posters goes under everything, so your tickets and the stickers lie on top of it. */}
-      {slide?.design?.type === "busy" && (
-        <div key={index} className="absolute inset-0 isolate"><StoryDesign design={slide.design} animate={animate} memories={memories} /></div>
-      )}
-      {/* The tickets slide has its own spiral of them. */}
-      <StoryStickers pool={pool} index={index} seed={seed} animate={animate} memories={slide?.design?.type === "tickets" ? [] : memories} />
+      {wall && <StoryWall key={index} posters={wall.posters} stills={wall.type === "busy" ? wall.stills : undefined} animate={animate} />}
+      <StoryStickers extras={extras} index={index} animate={animate} />
       {/* The bars, title and buttons appear once the story is started; until then they only keep their place. */}
       <div className={`relative z-10 flex gap-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] ${started ? "" : "invisible"}`}>
         {slides?.map((_, i) => (
@@ -501,7 +480,7 @@ function StoryView() {
         </span>
       </div>
 
-      <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
+      <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-8 text-center">
         <button type="button" aria-label="Previous" className="absolute inset-y-0 left-0 w-1/3" onClick={() => step(-1)} />
         <button type="button" aria-label="Next" className="absolute inset-y-0 right-0 w-2/3" onClick={() => step(1)} />
 
@@ -511,25 +490,37 @@ function StoryView() {
 
         {slide && (
           <>
-            {slide.design && slide.design.type !== "busy" ? (
-              <StoryDesign design={slide.design} animate={animate} memories={memories} picked={picks[index] ?? null}
-                onPick={(i) => { setPicks((p) => ({ ...p, [index]: i })); setTaps((n) => n + 1); music.touch(); }} />
-            ) : !slide.design && poster && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={poster} alt="" className="w-40 rounded-xl shadow-lg" />
-            )}
-            {/* One sentence said to you, with its key part huge so it is read first. */}
-            {words && (
-              <p className="pointer-events-none max-w-sm text-balance font-serif text-xl leading-snug text-white/85 [text-shadow:0_1px_10px_rgba(0,0,0,0.35)]">
-                {words.before && <span className="block">{words.before}</span>}
-                <span className={`my-1 line-clamp-3 block leading-[1.08] text-white ${keySize(words.key)}`}>{words.key}</span>
-                {words.after && <span className="block">{words.after}</span>}
-              </p>
-            )}
-            {slide.fact && <p className="pointer-events-none max-w-xs text-sm text-white/65 [text-shadow:0_1px_8px_rgba(0,0,0,0.35)]">{slide.fact}</p>}
-            {last && credits.length > 0 && (
-              <p className="absolute inset-x-6 bottom-4 text-[10px] leading-snug text-white/45">{credits.join(" · ")}</p>
-            )}
+            {/* The picture always fills the same upper part of the screen and the words always start at the same height, on every slide. */}
+            <div className="pointer-events-none fixed inset-x-0 bottom-[42dvh] top-[calc(max(1rem,env(safe-area-inset-top))+3.5rem)] flex items-center justify-center">
+              <div className={`[@media(max-height:740px)]:scale-[0.82] ${slide.design?.type === "quiz" ? "pointer-events-auto" : ""}`}>
+                {slide.design ? (
+                  <StoryDesign design={slide.design} memories={memories} picked={picks[index] ?? null}
+                    onPick={(i) => { setPicks((p) => ({ ...p, [index]: i })); setTaps((n) => n + 1); music.touch(); }} />
+                ) : poster && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={poster} alt="" className="w-48 rounded-xl shadow-2xl" />
+                )}
+              </div>
+            </div>
+            <div className="pointer-events-none fixed inset-x-0 bottom-0 top-[60dvh] flex flex-col items-center gap-2.5 px-7">
+              {/* One sentence said to you, with its key part huge so it is read first. */}
+              {words && (
+                <p className="max-w-sm text-balance font-serif text-xl leading-snug text-white/90">
+                  {words.before && <span className="block">{words.before}</span>}
+                  <span className={`line-clamp-3 block pb-[0.18em] leading-[1.1] text-white ${keySize(words.key)}`}>{words.key}</span>
+                  {words.after && <span className="block">{words.after}</span>}
+                </p>
+              )}
+              {(slide.fact || fun) && (
+                <div className="flex max-w-[19rem] flex-col gap-1.5 text-balance text-[0.95rem] leading-snug text-white/75">
+                  {slide.fact && <p>{slide.fact}</p>}
+                  {fun && <p>{fun}</p>}
+                </div>
+              )}
+              {last && credits.length > 0 && (
+                <p className="absolute inset-x-6 bottom-[max(0.75rem,env(safe-area-inset-bottom))] text-[10px] leading-snug text-white/45">{credits.join(" · ")}</p>
+              )}
+            </div>
           </>
         )}
       </div>

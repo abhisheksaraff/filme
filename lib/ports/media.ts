@@ -11,6 +11,8 @@ export interface MediaCredit {
 
 export interface MediaPicture {
   url: string;
+  /** The thing it was found for, so it goes on the slides that ask for that. */
+  word?: string;
   /** The picture has a see-through pattern painted on as its background, which is cleared before it is shown. */
   painted?: boolean;
   credit: MediaCredit;

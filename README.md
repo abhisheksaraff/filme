@@ -101,6 +101,7 @@ pages and components  →  lib/services.ts  →  lib/ports/*     (what the app n
 | `omdb` | Looks up an IMDb rating with your saved OMDb keys |
 | `imdb-file` | Looks up IMDb ratings in IMDb's published ratings file when OMDb does not have them yet |
 | `geoapify` | Finds addresses OpenStreetMap does not have, with your saved Geoapify key |
+| `public-stats` | Fetches yearly public averages (TV, sleep, meals, free time) for the fun facts in stories; needs no key |
 | `keys` | Saves and tests your API keys in Vault |
 | `files` | Uploads and serves ticket stubs and photos from your S3 bucket |
 | `link-check` | Checks whether a page on another site exists |
@@ -207,5 +208,6 @@ public/                  icons and static files
 - This product uses the TMDB API but is not endorsed or certified by TMDB.
 - IMDb ratings come from [OMDb](https://www.omdbapi.com/) and IMDb's [non-commercial datasets](https://developer.imdb.com/non-commercial-datasets/), used for personal, non-commercial purposes.
 - Maps © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors © [CARTO](https://carto.com/attributions).
+- Fun facts in stories use figures from the [American Time Use Survey](https://www.bls.gov/tus/), [Telefilm Canada](https://telefilm.ca/en/study-on-moviegoing-in-canada-in-2024), Statistics Canada and Pew Research Center.
 - Artist data from [MusicBrainz](https://musicbrainz.org/). Images from [Openverse](https://openverse.org/). Places from [Nominatim](https://nominatim.org/), and powered by [Geoapify](https://www.geoapify.com/).
 

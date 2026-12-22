@@ -12,8 +12,6 @@ export interface Mood {
   season: string;
   /** The festival's own phrases to search for cut-out pictures, best first; empty with no festival. */
   stickers: string[];
-  /** Things that suit any story, used when the other searches find too little. */
-  spareStickers: string[];
   /** The festival's own phrases to search for music, best first; empty with no festival. */
   music: string[];
 }
@@ -37,18 +35,8 @@ const FESTIVAL: Record<string, { stickers: string[]; music: string[] }> = {
   christmas: { stickers: ["christmas ornament", "candy cane", "snowman"], music: ["christmas bells instrumental", "festive piano instrumental"] },
 };
 
-/** Things that suit a film log on any day. */
-const GENERAL_STICKERS = ["disco ball", "popcorn", "film reel", "3d glasses", "movie ticket", "clapperboard", "microphone", "vinyl record", "cinema camera"];
-
 function seasonOf(month: number): keyof typeof SEASON_HUE {
   return month === 12 || month <= 2 ? "winter" : month <= 5 ? "spring" : month <= 8 ? "summer" : "autumn";
-}
-
-/** A number from a string, so the same story always picks the same stickers. */
-function hash(text: string): number {
-  let h = 0;
-  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
-  return h;
 }
 
 /** The festival on a given day, or null. It does not depend on the user's theme settings. */
@@ -63,16 +51,11 @@ export function moodFor(kind: StoryKind, period: string, moving: MovingDates): M
   const holiday = kind === "day" ? festivalOn(new Date(Number(period.slice(0, 4)), month - 1, Number(period.slice(8, 10))), moving) : null;
   const festival = holiday ? FESTIVAL[holiday.slug] : undefined;
 
-  // Rotate the general list by the period so each story gets its own picks.
-  const start = hash(period) % GENERAL_STICKERS.length;
-  const general = [...GENERAL_STICKERS.slice(start), ...GENERAL_STICKERS.slice(0, start)];
-
   return {
     hue: holiday ? holiday.hue : SEASON_HUE[season],
     holiday,
     season,
     stickers: festival?.stickers ?? [],
-    spareStickers: general,
     music: festival?.music ?? [],
   };
 }

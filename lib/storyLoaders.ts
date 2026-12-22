@@ -2,13 +2,16 @@
 // Everything a story needs before it can open: the AI's theme, the sticker pictures and the music. The story page asks for
 // these when opened, and Home asks ahead of time for the stories it shows, so they are usually ready by the first tap.
 import { moodFor, type Mood } from "@/lib/domain/storyMood";
-import { buildStory, storyFacts, storyTitle, type Slide, type StoryKind } from "@/lib/domain/stories";
+import { ART_NAMES, isArt } from "@/lib/domain/storyArt";
+import { storyFacts, storyTitle, type Slide, type StoryKind } from "@/lib/domain/stories";
 import { clearStored, readStored, writeStored } from "@/lib/persistentCache";
 import type { StoryTheme, StoryThemeInput } from "@/lib/ports/ai";
 import type { MediaPicture, MediaTrack } from "@/lib/ports/media";
 import { fail, type Result } from "@/lib/ports/result";
 import type { StatRow } from "@/lib/domain/stats";
 import { clearedPicture, stickerKind } from "@/lib/stickerPicture";
+import { publicHours } from "@/lib/publicStats";
+import { loadStorySlides } from "@/lib/storySlides";
 import { saveFirstTrack } from "@/lib/storyAudio";
 import { readCachedMoving } from "@/lib/theme";
 import { services } from "@/lib/services";
@@ -25,8 +28,8 @@ const MEDIA_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 /** Stories saved without stickers look for them again, but not more than once a day. */
 const RETRY_MS = 24 * 60 * 60 * 1000;
 // The number in each key goes up when what is saved changes shape or an older answer should not be used again.
-const themeKey = (storyKey: string) => `story-theme3:${storyKey}`;
-const mediaKey = (storyKey: string) => `story-media3:${storyKey}`;
+const themeKey = (storyKey: string) => `story-theme4:${storyKey}`;
+const mediaKey = (storyKey: string) => `story-media4:${storyKey}`;
 /** What the last few stories used, so the next one is told to pick something else. */
 const RECENT_MUSIC = { key: "filme-story-music2", max: 12 };
 const RECENT_PICTURES = { key: "filme-story-pictures", max: 24 };
@@ -98,7 +101,8 @@ export function storyThemeInput(rows: StatRow[], slides: Slide[], mood: Mood, ki
   const these = rows.filter((row) => ids.has(row.id));
   return {
     label: storyTitle(kind, period),
-    facts: storyFacts(rows, kind, period),
+    facts: storyFacts(rows, kind, period, slides, publicHours()),
+    stickers: [...ART_NAMES, ...mood.stickers],
     titles: mostCommon(these.map((row) => row.title), 25),
     genres: mostCommon(these.flatMap((row) => row.genres), 8),
     decades: mostCommon(these.map((row) => (row.releaseYear ? `${Math.floor(row.releaseYear / 10) * 10}s` : null)), 8),
@@ -196,7 +200,8 @@ async function findStickers(things: { word: string; parts: string[] }[], festiva
       if (!query) continue;
       searches++;
       const good = await stickersNamed(query, festival);
-      for (const picture of good) found.set(picture.url, picture);
+      // Filed under the word the AI used, whichever search found it.
+      for (const picture of good) found.set(picture.url, { ...picture, word });
       if (i === 0 && good.length > 0) break;
     }
   }
@@ -231,7 +236,9 @@ async function findMedia(storyKey: string, mood: Mood, theme: StoryTheme): Promi
     return kept;
   }
   const plain = (list: string[]) => list.map((word) => ({ word, parts: [] as string[] }));
-  const things = [...interleave(plain(mood.stickers), theme.pictures), ...plain(mood.spareStickers)];
+  // Only what the AI put on a slide is looked for; the app's own stickers need no search.
+  const wanted = new Set(Object.values(theme.picks).flat().filter((name) => !isArt(name)));
+  const things = interleave(plain(mood.stickers), theme.pictures.map((p) => ({ ...p, word: p.word.toLowerCase() }))).filter((t) => wanted.has(t.word));
   // A festival gets one song of its own among the lively ones.
   const styles = [...mood.music.slice(0, 1), ...theme.music];
   const [stickers, tracks] = await Promise.all([
@@ -297,7 +304,7 @@ export async function prepareStories(rows: StatRow[], stories: { kind: StoryKind
     if (prepared.has(storyKey)) continue;
     prepared.add(storyKey);
     try {
-      const slides = buildStory(rows, kind, period);
+      const slides = await loadStorySlides(rows, kind, period);
       if (slides.length === 0) continue;
       const mood = moodFor(kind, period, readCachedMoving());
       const theme = await loadStoryTheme(storyKey, storyThemeInput(rows, slides, mood, kind, period));

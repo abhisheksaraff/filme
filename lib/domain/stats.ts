@@ -17,6 +17,11 @@ export interface StatRow {
   /** The year the title came out. */
   releaseYear: number | null;
   venue: string | null;
+  /** The kind of place it was watched at ("cinema", "home"…); null when no place was logged. */
+  place?: string | null;
+  /** The title's TMDB id and the TMDB collection it belongs to, when it has them. */
+  tmdbId?: number | null;
+  collectionId?: number | null;
   format: string | null;
   /** Extras such as IMAX or D-BOX. */
   addons: string[];

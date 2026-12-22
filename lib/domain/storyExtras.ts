@@ -5,7 +5,7 @@
 // summary card made for saving and sharing.
 import { computeStats, formatDuration, type StatRow } from "./stats";
 import { spokenDay } from "./dates";
-import { whenOf, type Slide, type StoryKind } from "./stories";
+import { nounFor, whenOf, type Slide, type StoryKind } from "./stories";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -34,15 +34,13 @@ function byTitle(rows: StatRow[]): { title: string; posterPath: string | null; r
   return [...map.values()];
 }
 
-/** Ordinary things to measure the time against: how long one takes, in minutes, and what several are called. */
-const COMPARISONS: [number, string][] = [
-  [45, "loads of laundry"],
-  [90, "football matches"],
-  [270, "marathons at an easy pace"],
-  [420, "flights from Toronto to London"],
-  [480, "full nights of sleep"],
-  [1440, "whole days"],
-  [10080, "whole weeks"],
+/** Ordinary things to measure the time against: how long one takes, in minutes, and the sentence for several. */
+const COMPARISONS: [number, (n: number) => string][] = [
+  [45, (n) => `You could have done ${n} loads of laundry in this time frame.`],
+  [90, (n) => `You could have watched ${n} football matches in this time frame.`],
+  [270, (n) => `You could have run ${n} marathons in this time frame.`],
+  [420, (n) => `You could have flown from Toronto to London ${n} times in this time frame.`],
+  [1440, (n) => `You could have stayed up for ${n} whole days.`],
 ];
 
 /** A slow wall of posters behind a slide with no picture of its own; nothing when there are too few to fill it. */
@@ -54,7 +52,7 @@ function backdrop(rows: StatRow[]): Slide["design"] {
 function timeSlide(rows: StatRow[], kind: StoryKind, period: string, random: () => number): Slide | null {
   const minutes = computeStats(rows, null).minutes;
   if (minutes < 60) return null;
-  const fits = COMPARISONS.map(([each, what]) => ({ n: Math.round(minutes / each), what })).filter((c) => c.n >= 2 && c.n <= 40);
+  const fits = COMPARISONS.map(([each, say]) => ({ n: Math.round(minutes / each), say })).filter((c) => c.n >= 2 && c.n <= 40);
   if (fits.length === 0) return null;
   const pick = fits[Math.floor(random() * fits.length)];
   const time = minutes >= 120 ? `${Math.round(minutes / 60)} hours` : `${minutes} minutes`;
@@ -63,7 +61,7 @@ function timeSlide(rows: StatRow[], kind: StoryKind, period: string, random: () 
     topic: "time",
     big: time,
     say: `You spent ${time} watching${whenOf(kind, period)}`,
-    fact: `As long as ${pick.n} ${pick.what}`,
+    fact: pick.say(pick.n),
     posterPath: null,
     sessionIds: rows.map((r) => r.id),
     design: backdrop(rows),
@@ -80,7 +78,7 @@ function eraSlide(rows: StatRow[]): Slide | null {
     topic: "era",
     big: String(average),
     say: `Your titles come from around ${average} on average`,
-    fact: oldest.year < average ? `The oldest was ${oldest.title}, from ${oldest.year}` : null,
+    fact: oldest.year < average ? `The oldest was ${oldest.title}, from ${oldest.year}.` : null,
     posterPath: oldest.posterPath,
     sessionIds: oldest.rows.map((r) => r.id),
   };
@@ -104,11 +102,21 @@ function weekSlide(rows: StatRow[]): Slide | null {
     topic: "week",
     big: `${DAY_NAMES[top]}s`,
     say: `${DAY_NAMES[top]}s are your favourite day to watch`,
-    fact: `${most} of your ${dated.length} viewings`,
+    fact: `You watched ${most} of your ${dated.length} ${nounFor(dated, dated.length)} on a ${DAY_NAMES[top]}.`,
     posterPath: null,
     sessionIds: dated.filter((r) => new Date(`${r.watchedOn}T12:00`).getDay() === top).map((r) => r.id),
     design: { type: "week", counts: week, top: (top + 6) % 7 },
   };
+}
+
+/** The month that holds most of the streak, with the days something was watched and the days of the streak. */
+function calendarOf(days: string[], start: string, end: string): Slide["design"] {
+  const inStreak = days.filter((d) => d >= start && d <= end);
+  const months = [...new Set(inStreak.map((d) => d.slice(0, 7)))];
+  const count = (m: string) => inStreak.filter((d) => d.startsWith(m)).length;
+  const month = months.sort((a, b) => count(b) - count(a))[0];
+  const numbers = (list: string[]) => list.filter((d) => d.startsWith(month)).map((d) => Number(d.slice(8, 10)));
+  return { type: "calendar", year: Number(month.slice(0, 4)), month: Number(month.slice(5, 7)), seen: numbers(days), streak: numbers(inStreak) };
 }
 
 function streakSlide(rows: StatRow[]): Slide | null {
@@ -128,10 +136,10 @@ function streakSlide(rows: StatRow[]): Slide | null {
     big: `${best.length} days in a row`,
     topic: "streak",
     say: `You watched something ${best.length} days in a row`,
-    fact: `${shortDay(start)} to ${shortDay(end)}`,
+    fact: `You kept it going from ${shortDay(start)} to ${shortDay(end)}.`,
     posterPath: null,
     sessionIds: during.map((r) => r.id),
-    design: { type: "streak", days: best.length, posters: postersOf(during, 7) },
+    design: calendarOf(days, start, end),
   };
 }
 
@@ -147,7 +155,7 @@ function personSlide(rows: StatRow[]): Slide | null {
     topic: "person",
     big: top[0],
     say: `${top[0]} was part of ${top[1].size} of your titles`,
-    fact: names.length === 2 ? `${names[0]} and ${names[1]}` : `Including ${names[0]} and ${names[1]}`,
+    fact: `You saw their work in ${names[0]} and ${names[1]}.`,
     posterPath: null,
     sessionIds: theirs.map((r) => r.id),
     design: { type: "person", name: top[0], posters: postersOf(theirs, 5) },
@@ -222,31 +230,26 @@ function clockSlide(rows: StatRow[]): Slide | null {
     topic: "clock",
     big: top.name,
     say: `You're ${top.name}`,
-    fact: `${top.count} of ${timed.length} started ${top.when}`,
+    fact: `You started ${top.count} of your ${timed.length} ${nounFor(timed.map((t) => t.row), timed.length)} ${top.when}.`,
     posterPath: null,
     sessionIds: timed.filter((t) => top.has(t.hour)).map((t) => t.row.id),
     design: backdrop(rows),
   };
 }
 
-/** The last slide of a month or year: the top three with their posters, and the rest in one line. */
+/** The last slide of a month or year: the top three posters, big, and the total time. */
 export function summarySlide(rows: StatRow[], label: string, when: string): Slide | null {
   const stats = computeStats(rows, null);
   if (stats.viewings < 2) return null;
-  const top = stats.topTitles.slice(0, 3).map((t) => t.label);
+  const posters = stats.topTitles.map((t) => rows.find((r) => r.title === t.label)?.posterPath ?? null).filter((p): p is string => p !== null);
   return {
     heading: label,
     big: "That's a wrap",
     say: `That's a wrap${when.replace(" in ", " on ")}`,
-    fact: null,
+    fact: stats.minutes > 0 ? `You spent ${formatDuration(stats.minutes)} watching.` : null,
     posterPath: null,
     sessionIds: rows.map((r) => r.id),
-    design: {
-      type: "summary",
-      top,
-      posters: top.map((title) => rows.find((r) => r.title === title)?.posterPath ?? null).filter((p): p is string => p !== null).slice(0, 3),
-      details: [stats.minutes > 0 ? formatDuration(stats.minutes) : null, stats.genres[0]?.label, stats.venues[0]?.label].filter((x): x is string => !!x),
-    },
+    design: { type: "summary", posters: [...new Set(posters)].slice(0, 3) },
   };
 }
 
