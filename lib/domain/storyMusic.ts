@@ -22,8 +22,11 @@ const HOLIDAY = /\b(christmas\w*|x-?mas|santa|jingle|no[e\u00eb]l|carols?|caroli
 /** Belongs to a holiday, so it would sound out of place on any other day. */
 export const isHolidaySong = (about: string): boolean => HOLIDAY.test(about);
 
-/** How often a story made on a festival's day, or for a month or year during December, plays a holiday song. */
-export const FESTIVE_CHANCE = { onTheDay: 0.25, inDecember: 0.1 };
+/**
+ * How often one of a story's four songs is a holiday one: always on a festival's day, and now and then for a month or year made in
+ * December. It takes a random place among the four, so it plays about 1 time in 4 on the day and 1 in 10 in December.
+ */
+export const FESTIVE_CHANCE = { onTheDay: 1, inDecember: 0.4 };
 
 /** One of the list at random, by weight; undefined when nothing has any. */
 export function pickWeighted<T>(list: readonly T[], weight: (item: T) => number, random: () => number): T | undefined {

@@ -27,6 +27,8 @@ import { pageMs, pagesOf } from "@/lib/story/pages";
 import { readyPictures, type StoryPictures as Pictures } from "@/lib/story/ready";
 import { savePicture } from "@/lib/story/savePicture";
 import { moodFor } from "@/lib/domain/storyMood";
+import { isFaithful, remarkOf } from "@/lib/domain/storyText";
+import { devLog, logging } from "@/lib/devLog";
 import { readCachedAppearance, readCachedMoving } from "@/lib/theme";
 import { openLook, restartLook } from "@/lib/storyLook";
 import { loadStorySlides } from "@/lib/storySlides";
@@ -135,6 +137,16 @@ function StoryView() {
   const theme = themeState.theme;
   const style = themeState.style;
   const pages = useMemo(() => (slides && theme ? pagesOf(slides, theme.lines, theme.remarks) : []), [slides, theme]);
+  // Which of the AI's sentences and remarks were turned down, for developer mode.
+  useEffect(() => {
+    if (!slides || !theme || !logging("storyAi")) return;
+    for (const slide of slides) {
+      const line = slide.topic ? theme.lines[slide.topic] : undefined;
+      if (line && !isFaithful(line, slide)) devLog("storyAi", `wording turned down: "${line}"`, `shown instead: "${slide.say}"`);
+      const remark = slide.topic ? theme.remarks?.[slide.topic] : undefined;
+      if (remark && !remarkOf(slide, theme.remarks ?? {})) devLog("storyAi", `remark turned down: "${remark}"`, `the card says: "${slide.say}"`);
+    }
+  }, [slides, theme]);
   const scenes = useMemo(
     () => (style && pictures ? scenesFor({ pages, style, seed, posterOf, hasMap: (name) => name in pictures.points }) : []),
     [pages, style, seed, posterOf, pictures],

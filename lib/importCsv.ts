@@ -6,6 +6,7 @@ import { logEntrySchema } from "@/lib/domain/entry";
 import { syncCredits } from "@/lib/credits";
 import { fail, ok, type Result } from "@/lib/ports/result";
 import { services } from "@/lib/services";
+import { devLog } from "@/lib/devLog";
 
 const MAX_ROWS = 400;
 
@@ -85,26 +86,33 @@ export async function importCsv(file: File, onProgress: (done: number, total: nu
 
   let saved = 0;
   let skipped = 0;
+  const skip = (item: Item, why: string) => {
+    skipped++;
+    devLog("data", `skipped ${item.title}${item.year ? ` (${item.year})` : ""}: ${why}`);
+  };
+  devLog("data", `${items.length} rows read from ${file.name}`);
   for (const [i, item] of items.entries()) {
     onProgress(i, items.length);
     const kind = item.show ? "TV Show" : "Movie";
     const hits = await services.catalog.search(item.title, kind);
     const hit = hits.ok ? (hits.value.find((h) => !item.year || h.year === item.year) ?? hits.value[0]) : undefined;
-    if (!hit) { skipped++; continue; }
+    if (!hit) { skip(item, hits.ok ? "no match on TMDB" : hits.error); continue; }
     const details = await services.catalog.details({ kind, tmdbId: hit.tmdbId });
-    if (!details.ok) { skipped++; continue; }
+    if (!details.ok) { skip(item, details.error); continue; }
     const entry = logEntrySchema.safeParse({
       category: kind, title: details.value.title, season: item.season, episode: item.episode, episodeTitle: null,
       location: null, address: null, auditorium: null, date: item.date, time: null, seats: [], totalTickets: null,
       primaryFormat: null, addons: [], rating: item.rating, notes: null, media: mediaFromCatalog(details.value),
     });
-    if (!entry.success) { skipped++; continue; }
+    if (!entry.success) { skip(item, entry.error.issues.map((x) => `${x.path.join(".")}: ${x.message}`).join("; ")); continue; }
     const res = await services.log.saveEntry(entry.data, []);
     if (res.ok) {
       saved++;
+      if (item.year && hit.year !== item.year) devLog("data", `${item.title} (${item.year}) was matched to ${hit.title} (${hit.year})`);
       void syncCredits(res.value.mediaId, kind, hit.tmdbId);
-    } else skipped++;
+    } else skip(item, res.error);
   }
   onProgress(items.length, items.length);
+  devLog("data", `import finished: ${saved} saved, ${skipped} skipped`);
   return ok({ saved, skipped });
 }

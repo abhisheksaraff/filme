@@ -9,6 +9,7 @@ import type { CompletionDraft } from "@/lib/ports/passes";
 import { services } from "@/lib/services";
 import { buildPasses } from "@/lib/showPasses";
 import { localDay } from "@/lib/domain/dates";
+import { devLog } from "@/lib/devLog";
 
 const draftOf = (node: StackNode): CompletionDraft => ({ season: node.season, passKey: node.passKey, lastViewingId: node.last.viewingId, completedOn: node.last.date });
 
@@ -55,8 +56,9 @@ export async function syncAfterChange(mediaId: string): Promise<void> {
       }
       if (id !== null) await syncCollection(id);
     }
-  } catch {
+  } catch (err) {
     // Quiet by design.
+    devLog("jobs", "completion cards could not be updated", err);
   }
 }
 
@@ -76,7 +78,7 @@ const CHECKED_KEY = "filme_collections_checked_2";
 export async function dailyCompletionCheck(): Promise<void> {
   try {
     const today = localDay();
-    if (localStorage.getItem(CHECKED_KEY) === today) return;
+    if (localStorage.getItem(CHECKED_KEY) === today) return devLog("jobs", "completion cards: already checked today");
     const unchecked = await services.passes.uncheckedMovies(25);
     if (unchecked.ok) {
       for (let i = 0; i < unchecked.value.length; i += 5) {
@@ -95,7 +97,8 @@ export async function dailyCompletionCheck(): Promise<void> {
     // Another pass tomorrow while films are still unchecked.
     // A failed lookup (such as before the migration has run) leaves today open to try again.
     if (unchecked.ok && unchecked.value.length < 25) localStorage.setItem(CHECKED_KEY, today);
-  } catch {
+  } catch (err) {
     // Quiet by design.
+    devLog("jobs", "completion cards could not be updated", err);
   }
 }

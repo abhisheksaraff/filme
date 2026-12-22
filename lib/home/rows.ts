@@ -19,6 +19,7 @@ import { isOut, loadCollection, partHref, partId, partSeenKey, partsNoun } from 
 import type { CollectionDetail } from "@/lib/ports/catalog";
 import { normalize } from "@/lib/domain/search";
 import { localDay } from "@/lib/domain/dates";
+import { devLog, logging } from "@/lib/devLog";
 
 export interface RowItem {
   key: string;
@@ -88,6 +89,7 @@ function cached<T>(key: string, make: () => Promise<Result<T>>, ttl = CACHE_MS, 
   if (persist) {
     const stored = readStored<T>(key, ROW_KEEP_MS);
     if (stored !== undefined) {
+      devLog("home", `${key}: saved on this device`);
       const value = Promise.resolve(ok(stored));
       cache.set(key, { at: Date.now(), value });
       return value;
@@ -690,6 +692,7 @@ async function arrivingRow(): Promise<Result<RowResult>> {
 export function loadRow(id: string): Promise<Result<RowResult>> {
   // Rows are kept until the app reopens or Home is refreshed; the watchlist and Continue watching are always read fresh
   // so a title saved or an episode logged a moment ago shows up.
+  const from = Date.now();
   const result = cached(`row:${id}`, () => {
     if (id === "like-movie") return likeRow("Movie");
     if (id === "like-tv") return likeRow("TV Show");
@@ -713,6 +716,7 @@ export function loadRow(id: string): Promise<Result<RowResult>> {
   // Whatever is hidden never shows on Home, whichever row built the list.
   const visible = result.then(withoutHidden);
   visible.then((res) => {
+    if (logging("home")) devLog("home", `row ${id}: ${res.ok ? `${res.value.items.length} titles` : `failed, ${res.error}`}, ${Date.now() - from} ms`);
     if (res.ok) resolved.set(id, res);
   });
   return visible;
@@ -731,6 +735,7 @@ async function withoutHidden(res: Result<RowResult>): Promise<Result<RowResult>>
   };
   const items = res.value.items.filter(keep);
   const rest = res.value.rest?.filter(keep);
+  if (items.length < res.value.items.length) devLog("home", `"${res.value.title}": ${res.value.items.length - items.length} left out because you hid them`);
   if (items.length === res.value.items.length && rest?.length === res.value.rest?.length) return res;
   return ok({ ...res.value, items, ...(rest ? { rest } : {}) });
 }

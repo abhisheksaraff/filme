@@ -3,7 +3,7 @@
 // these when opened, and Home asks ahead of time for the stories it shows, so they are usually ready by the first tap.
 import { CHRISTMAS_MUSIC, moodFor, type Mood } from "@/lib/domain/storyMood";
 import { ART_NAMES, isArt } from "@/lib/domain/storyArt";
-import { FESTIVE_CHANCE, freshness, isHolidaySong, LIVELY_STYLES, orderedByChance, pickWeighted, songChance } from "@/lib/domain/storyMusic";
+import { FESTIVE_CHANCE, freshness, isDowner, isHolidaySong, LIVELY_STYLES, orderedByChance, pickWeighted, songChance } from "@/lib/domain/storyMusic";
 import { STORY_STYLES, styleById, type StoryStyle } from "@/lib/domain/storyStyles";
 import { storyFacts, storyTitle, type Slide, type StoryKind } from "@/lib/domain/stories";
 import { readStored, writeStored } from "@/lib/persistentCache";
@@ -18,6 +18,7 @@ import { loadStorySlides } from "@/lib/storySlides";
 import { keptTracks, saveFirstTrack } from "@/lib/storyAudio";
 import { readCachedMoving } from "@/lib/theme";
 import { services } from "@/lib/services";
+import { devLog, logging } from "@/lib/devLog";
 
 export interface StoryMediaFound {
   stickers: MediaPicture[];
@@ -26,6 +27,8 @@ export interface StoryMediaFound {
 
 /** With no reply by then the story opens without the AI; a late answer is still kept for the next time. */
 const GIVE_UP_MS = 30_000;
+/** How long it is remembered which of a story's songs plays next. */
+const SONG_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
 /** Stories saved without stickers look for them again, but not more than once a day. */
 const RETRY_MS = 24 * 60 * 60 * 1000;
 /** The styles and songs heard in the last few stories, so they come up less often. */
@@ -159,18 +162,18 @@ export function loadStoryTheme(storyKey: string, input: StoryInput): Promise<Res
 async function askTheme(storyKey: string, input: StoryInput): Promise<Result<StoryTheme>> {
   const kept = keptTheme(storyKey);
   if (kept) {
-    console.info("[story ai]", `${storyKey}: using the theme saved before (refresh the story to ask again)`, kept);
+    devLog("storyAi", `${storyKey}: using the theme saved before (refresh the story to ask again)`, kept);
     return { ok: true, value: kept };
   }
   const asked = { ...input, musicStyles: [...LIVELY_STYLES], recentPictures: recent(RECENT_PICTURES), styles: STORY_STYLES.map((s) => `${s.id}: ${s.about}`), recentStyles: recent(RECENT_STYLES) };
   // What the AI is sent and what it answers, for looking into a story's stickers and music.
-  console.info("[story ai]", `${storyKey}: asking the AI`, asked);
+  devLog("storyAi", `${storyKey}: asking the AI`, asked);
   const answer = services.ai.storyTheme(asked).then(async (res) => {
     if (!res.ok) {
-      console.info("[story ai]", `${storyKey}: the AI did not answer: ${res.error}`);
+      devLog("storyAi", `${storyKey}: the AI did not answer: ${res.error}`);
       return res;
     }
-    console.info("[story ai]", `${storyKey}: the AI answered`, res.value);
+    devLog("storyAi", `${storyKey}: the AI answered`, res.value);
     // An answer without asides came from a server not yet updated; it is used but asked for again next time.
     const theme = res.value.remarks ? await keepTheme(storyKey, res.value) : res.value;
     rememberRecent(RECENT_PICTURES, theme.pictures.map((p) => p.word));
@@ -198,6 +201,7 @@ export async function storyStyle(storyKey: string, theme: StoryTheme): Promise<S
   const wanted = styleById(theme.style);
   const picked = wanted && !used.includes(wanted.id) ? wanted : others[0];
   const settled = styleById(await keepStyle(storyKey, picked.id)) ?? picked;
+  devLog("storyPictures", `${storyKey}: background style ${settled.id}`, { aiWanted: theme.style ?? "none", usedLately: used });
   rememberRecent(RECENT_STYLES, [settled.id]);
   return settled;
 }
@@ -211,7 +215,7 @@ async function stickersNamed(query: string, festival: boolean, random: () => num
   reject(pool.filter((_, i) => kinds[i] === "unusable").map((c) => c.url));
   const good = pool.flatMap((c, i): MediaPicture[] => (kinds[i] === "cutout" ? [c] : kinds[i] === "painted" ? [{ ...c, painted: true }] : []));
   const count = (kind: string) => kinds.filter((k) => k === kind).length;
-  console.info("[story pictures]", `"${query}": ${pool.length} checked, ${count("cutout")} cut-outs, ${count("painted")} with a painted background to clear, ${count("failed")} did not load; keeping ${Math.min(KEEP_EACH, good.length)}`);
+  devLog("storyPictures", `"${query}": ${pool.length} checked, ${count("cutout")} cut-outs, ${count("painted")} with a painted background to clear, ${count("failed")} did not load; keeping ${Math.min(KEEP_EACH, good.length)}`);
   return good.slice(0, KEEP_EACH);
 }
 
@@ -245,27 +249,58 @@ function festiveSearch(mood: Mood, storyKey: string, random: () => number): stri
   return december && roll < FESTIVE_CHANCE.inDecember ? CHRISTMAS_MUSIC : null;
 }
 
-/** One song from each of a few styles, the one to play first. Only when its chance comes up is that a holiday song; none of the others are. */
+/** Four songs, one from each of a few styles. Only when its chance comes up is one of them a holiday song, in a random place among them. */
 async function findTracks(mood: Mood, storyKey: string, suited: string[], heard: { styles: string[]; songs: string[] }): Promise<MediaTrack[]> {
   const random = chancesOf(storyKey, 3);
   const found = new Map<string, MediaTrack>();
   const add = async (style: string, holiday: boolean) => {
     const songs = (await services.media.music(shortSearch(style))).filter((t) => !found.has(t.url) && (holiday || !isHolidaySong(aboutSong(t))));
+    if (logging("storyMusic")) {
+      const all = (await services.media.music(shortSearch(style))).map(aboutSong);
+      devLog("storyMusic", `"${style}": ${all.length} songs, ${all.filter(isDowner).length} sad and ${holiday ? 0 : all.filter(isHolidaySong).length} holiday ones skipped, ${songs.filter((t) => heard.songs.includes(t.url)).length} heard lately and less likely`);
+    }
     const song = pickWeighted(songs, (t) => songChance(aboutSong(t), freshness(t.url, heard.songs, RECENT_SONGS.max)), random);
     if (!song) return;
     found.set(song.url, { ...song, style });
-    console.info("[story music]", `"${style}": picked ${song.credit.title}`);
+    devLog("storyMusic", `"${style}": picked ${song.credit.title}`);
   };
   const festive = festiveSearch(mood, storyKey, random);
-  console.info("[story music]", `${storyKey}: ${festive ? "a holiday song this time" : "no holiday song this time"}`);
+  devLog("storyMusic", `${storyKey}: ${festive ? "one of the songs is a holiday one this time" : "no holiday song this time"}`);
   for (const phrase of festive ?? []) if (found.size === 0) await add(phrase, true);
   const styles = orderedByChance(LIVELY_STYLES, (s) => freshness(s, heard.styles, RECENT_MUSIC.max) * (suited.includes(s) ? SUITS : 1), random);
+  devLog("storyMusic", "styles in the order drawn", { drawn: styles.slice(0, MAX_MUSIC_SEARCHES), suited, heardLately: heard.styles });
   for (const style of styles.slice(0, MAX_MUSIC_SEARCHES)) {
     if (found.size >= WANT_TRACKS) break;
     await add(style, false);
   }
-  if (found.size === 0) console.info("[story music]", "no music found");
-  return [...found.values()];
+  if (found.size === 0) devLog("storyMusic", "no music found");
+  const [first, ...others] = [...found.values()];
+  if (!festive || !first || festive.every((phrase) => phrase !== first.style)) return [...found.values()];
+  others.splice(Math.floor(random() * (others.length + 1)), 0, first);
+  return others;
+}
+
+/** Remembers a song as heard, so it and its style come up less often in the next stories. */
+export function heardSong(track: MediaTrack | undefined): void {
+  if (!track) return;
+  rememberRecent(RECENT_SONGS, [track.url]);
+  if (track.style) rememberRecent(RECENT_MUSIC, [track.style]);
+}
+
+/**
+ * A story's songs starting with the next one to play. The songs are the same on every device, and each time the story is opened
+ * (`opening`) it moves on to the next of them.
+ */
+export function nextSong(storyKey: string, tracks: MediaTrack[], opening: boolean): MediaTrack[] {
+  if (tracks.length < 2) return tracks;
+  const key = `story-song:${storyKey}`;
+  const seed = seedOf(storyKey);
+  const kept = readStored<{ seed: number; opened: number }>(key, SONG_KEEP_MS);
+  // A story made again has a new number, so it starts from its first song.
+  const opened = kept?.seed === seed ? kept.opened : 0;
+  if (opening) writeStored(key, { seed, opened: opened + 1 });
+  const from = opened % tracks.length;
+  return [...tracks.slice(from), ...tracks.slice(0, from)];
 }
 
 /**
@@ -277,9 +312,6 @@ export function loadStoryMedia(storyKey: string, mood: Mood, theme: StoryTheme, 
     const found = await findMedia(storyKey, mood, theme, keep);
     // No song could be found: ones other stories kept on the phone are played instead.
     if (found.tracks.length === 0) return { ...found, tracks: shuffled((await keptTracks()).filter((t) => !isHolidaySong(aboutSong(t))), chancesOf(storyKey, 4)) };
-    // The first is the one that is heard; the others are there in case it will not play.
-    rememberRecent(RECENT_SONGS, [found.tracks[0].url]);
-    if (found.tracks[0].style) rememberRecent(RECENT_MUSIC, [found.tracks[0].style]);
     return found;
   });
 }
@@ -290,7 +322,7 @@ async function findMedia(storyKey: string, mood: Mood, theme: StoryTheme, keep: 
   // Songs saved without their style were picked before holiday ones were kept rare, so they are picked again.
   const songsKept = kept?.tracks.every((t) => t.style) ? kept.tracks : [];
   if (kept && songsKept.length === kept.tracks.length && ((kept.stickers.length > 0 && kept.tracks.length > 0) || Date.now() - kept.lookedAt < RETRY_MS)) {
-    console.info("[story media]", `${storyKey}: using what was saved before, ${kept.stickers.length} stickers and ${kept.tracks.length} tracks`);
+    devLog("storyMusic", `${storyKey}: using what was saved before, ${kept.stickers.length} stickers and ${kept.tracks.length} tracks`);
     return kept;
   }
   const plain = (list: string[]) => list.map((word) => ({ word, parts: [] as string[] }));
@@ -303,7 +335,7 @@ async function findMedia(storyKey: string, mood: Mood, theme: StoryTheme, keep: 
     kept?.stickers.length ? kept.stickers : findStickers(things, mood.holiday !== null, chancesOf(storyKey, 2)),
     songsKept.length > 0 ? songsKept : findTracks(mood, storyKey, theme.music, heard),
   ]);
-  console.info("[story pictures]", `${storyKey}: ${stickers.length} stickers found`);
+  devLog("storyPictures", `${storyKey}: ${stickers.length} stickers found`);
   // The song that can be downloaded goes first, before the list is shared, so every device plays the same one.
   const tracks = await saveFirstTrack(songs);
   const found = { stickers, tracks, lookedAt: Date.now() };
@@ -357,7 +389,7 @@ export async function prepareStories(rows: StatRow[], stories: { kind: StoryKind
       const media = await loadStoryMedia(storyKey, mood, theme.value);
       await warmPictures(media.stickers.map((s) => s.url));
       // Kept on this device, so opening the story plays from its own copy.
-      await saveFirstTrack(media.tracks);
+      await saveFirstTrack(nextSong(storyKey, media.tracks, false));
     } catch {
       prepared.delete(storyKey);
     }

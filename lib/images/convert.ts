@@ -1,6 +1,7 @@
 // lib/images/convert.ts
 // Shrinks and re-encodes images in the browser before upload, so storage holds WebP (or JPEG
 // where the browser cannot encode WebP) instead of whatever the phone produced.
+import { devLog } from "@/lib/devLog";
 
 export interface ImagePreset {
   /** Longest side in pixels; smaller images are never enlarged. */
@@ -46,10 +47,18 @@ export async function convertImage(source: Blob | string, preset: ImagePreset): 
 
     // Safari cannot encode WebP and silently returns PNG, so check what actually came back.
     const webp = await encode(canvas, "image/webp", preset.quality);
-    if (webp && webp.type === "image/webp") return webp;
+    const shrunk = (blob: Blob) => devLog("pictures", `converted ${img.naturalWidth}×${img.naturalHeight} to ${canvas.width}×${canvas.height} ${blob.type.slice(6)}, ${Math.round(blob.size / 1024)} KB`);
+    if (webp && webp.type === "image/webp") {
+      shrunk(webp);
+      return webp;
+    }
     const jpeg = await encode(canvas, "image/jpeg", preset.quality);
     if (!jpeg) throw new Error("Could not convert this image.");
+    shrunk(jpeg);
     return jpeg;
+  } catch (err) {
+    devLog("pictures", "a picture could not be converted", err);
+    throw err;
   } finally {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }

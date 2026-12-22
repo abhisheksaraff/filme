@@ -6,6 +6,7 @@ import type { ExportBundle } from "@/lib/ports/data";
 import { activeStore, storeFor } from "@/lib/files";
 import { services } from "@/lib/services";
 import { readZip, createZip, type ZipFile } from "@/lib/zip";
+import { devLog } from "@/lib/devLog";
 
 const encoder = new TextEncoder();
 
@@ -43,6 +44,7 @@ export async function uploadData(file: File): Promise<Result<string>> {
   }
   if (bundle?.version !== 1 || typeof bundle.tables !== "object") return fail("That is not a filmè data file.");
   const res = await services.data.importTables(bundle);
+  devLog("data", `data file: ${res.ok ? `${res.value} rows synced` : `failed, ${res.error}`}`, Object.fromEntries(Object.entries(bundle.tables).map(([name, rows]) => [name, rows?.length ?? 0])));
   return res.ok ? ok(`Synced ${res.value} rows.`) : res;
 }
 
@@ -71,10 +73,14 @@ export async function downloadImages(onProgress: (done: number, total: number) =
       manifest.push({ id: row.id, kind: row.kind, path: row.path });
       bytes += blob.value.size;
       if (bytes >= PART_BYTES) flush();
-    } else missing++;
+    } else {
+      missing++;
+      devLog("data", `a ${row.kind} could not be downloaded: ${blob.error}`);
+    }
     onProgress(i + 1, rows.value.length);
   }
   flush();
+  devLog("data", `pictures downloaded: ${rows.value.length - missing} in ${parts.length} files, ${missing} missing`);
   return ok({ parts, missing });
 }
 
@@ -103,6 +109,7 @@ export async function uploadImages(zips: File[], onProgress: (done: number, tota
       const row = known.get(item.id);
       const data = entries.find((f) => f.name === `images/${item.id}.${extOf(item.path)}`);
       if (!row || !data) {
+        devLog("data", `a ${item.kind} was skipped: ${row ? "its file is not in the ZIP" : "its viewing is not in your log"}`);
         unmatched++;
         continue;
       }
@@ -119,6 +126,7 @@ export async function uploadImages(zips: File[], onProgress: (done: number, tota
       if (row.store !== activeStore.id) await services.data.setImageStore(row.id, activeStore.id);
     }
   }
+  devLog("data", `pictures uploaded: ${uploaded}, already there ${already}, unmatched ${unmatched}`);
   const parts = [`Uploaded ${uploaded}`, `${already} already there`];
   if (unmatched > 0) parts.push(`${unmatched} belong to viewings that are not in your log yet (upload your data first)`);
   return ok(`${parts.join(", ")}.`);

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MediaTrack } from "@/lib/ports/media";
 import { clearPreloaded, takePreloaded } from "@/lib/storyAudio";
+import { devLog } from "@/lib/devLog";
 
 const PREF = "filme-story-sound";
 /** A fraction of full volume. */
@@ -42,7 +43,7 @@ export function useStoryMusic(tracks: MediaTrack[]) {
     const attempt = (i: number): void => {
       if (closed.current) return;
       if (i >= tracks.length) {
-        console.info("[story music]", "none of the tracks could play");
+        devLog("storyMusic", "none of the tracks could play");
         return;
       }
       const host = (() => {
@@ -52,11 +53,11 @@ export function useStoryMusic(tracks: MediaTrack[]) {
           return "?";
         }
       })();
-      console.info("[story music]", `trying track ${i + 1} of ${tracks.length} from ${host}`, tracks[i].url);
+      devLog("storyMusic", `trying track ${i + 1} of ${tracks.length} from ${host}`, tracks[i].url);
       if (preSrc.current !== tracks[i].url) el.src = tracks[i].url;
       el.onerror = () => {
         // A site that does not allow playing its file here shows as a load error (MEDIA_ERR_SRC_NOT_SUPPORTED, code 4).
-        console.info("[story music]", `track ${i + 1} failed to load`, el.error ? `code ${el.error.code}: ${el.error.message || "no message"}` : "", "(often the site does not allow playing its files from another website)");
+        devLog("storyMusic", `track ${i + 1} failed to load`, el.error ? `code ${el.error.code}: ${el.error.message || "no message"}` : "", "(often the site does not allow playing its files from another website)");
         attempt(i + 1);
       };
       el.play().then(() => {
@@ -72,12 +73,12 @@ export function useStoryMusic(tracks: MediaTrack[]) {
         }
         const ctx = context.current;
         if (ctx && gain.current) gain.current.gain.setTargetAtTime(VOLUME, ctx.currentTime, 1.2);
-        console.info("[story music]", `playing: ${tracks[i].credit.title}`);
+        devLog("storyMusic", `playing: ${tracks[i].credit.title}`);
         setPlaying(tracks[i]);
       }).catch((err: unknown) => {
         // Pausing stops a play that had not begun; that is not a failed track.
         if (paused.current && err instanceof Error && err.name === "AbortError") return setPlaying(tracks[i]);
-        console.info("[story music]", `track ${i + 1} would not play`, err instanceof Error ? `${err.name}: ${err.message}` : err);
+        devLog("storyMusic", `track ${i + 1} would not play`, err instanceof Error ? `${err.name}: ${err.message}` : err);
         attempt(i + 1);
       });
     };
@@ -85,7 +86,7 @@ export function useStoryMusic(tracks: MediaTrack[]) {
   }, [tracks]);
 
   const start = useCallback(() => {
-    if (tracks.length === 0) console.info("[story music]", "nothing to play: no music was found for this story");
+    if (tracks.length === 0) devLog("storyMusic", "nothing to play: no music was found for this story");
     if (tracks.length === 0 || started.current) return;
     started.current = true;
     if (!audio.current) {

@@ -5,6 +5,7 @@
 import type { StoryStyle } from "@/lib/domain/storyStyles";
 import { drawFlat } from "@/lib/story/flat";
 import { fragmentFor, VERTEX, type ShaderLook } from "@/lib/story/shaders";
+import { devLog } from "@/lib/devLog";
 
 export interface SceneView {
   style: StoryStyle;
@@ -69,7 +70,7 @@ export class StoryRenderer {
     }
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      console.info("[story background]", `"${look}" could not be set up`, gl.getProgramInfoLog(program));
+      devLog("storyPictures", `"${look}" could not be set up`, gl.getProgramInfoLog(program));
       return null;
     }
     // One triangle that covers the whole canvas.

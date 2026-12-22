@@ -5,6 +5,7 @@ import { edgeFileStore } from "@/lib/adapters/files/EdgeFileStore";
 import { supabaseFileStore } from "@/lib/adapters/supabase/SupabaseFileStore";
 import type { FileStore, StoreId } from "@/lib/ports/files";
 import { fail, ok, type Result } from "@/lib/ports/result";
+import { devLog } from "@/lib/devLog";
 
 /** New ticket stubs, photos and profile pictures are written here. */
 export const activeStore: FileStore = edgeFileStore;
@@ -23,8 +24,10 @@ export const allStores: FileStore[] = [supabaseFileStore, edgeFileStore];
  */
 export async function putWithFallback(path: string, blob: Blob): Promise<Result<FileStore>> {
   const first = await activeStore.put(path, blob);
+  devLog("pictures", `upload to the main storage, ${Math.round(blob.size / 1024)} KB: ${first.ok ? "ok" : `failed, ${first.error}`}`);
   if (first.ok) return ok(activeStore);
   if (activeStore.id === "supabase") return fail(first.error);
   const second = await supabaseFileStore.put(path, blob);
+  devLog("pictures", `upload to the backup storage: ${second.ok ? "ok, it is moved over later" : `failed, ${second.error}`}`);
   return second.ok ? ok(supabaseFileStore) : fail(first.error);
 }

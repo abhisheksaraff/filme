@@ -5,6 +5,7 @@ import { isCovered, isFollowing, isNewSince } from "@/lib/domain/tv";
 import type { TrackedShow } from "@/lib/ports/follows";
 import { services } from "@/lib/services";
 import { localDay } from "@/lib/domain/dates";
+import { devLog } from "@/lib/devLog";
 
 const CHECKED_KEY = "filme_shows_checked";
 /** Shows looked up per run, so a long watch history cannot use up the day's TMDB calls. */
@@ -42,7 +43,7 @@ export function checkNewEpisodes(): Promise<void> {
   if (running) return running;
   running = (async () => {
     try {
-      if (localStorage.getItem(CHECKED_KEY) === today()) return;
+      if (localStorage.getItem(CHECKED_KEY) === today()) return devLog("jobs", "new episodes: already checked today");
       const tracked = await services.follows.tracked();
       if (!tracked.ok) return;
 
@@ -51,7 +52,7 @@ export function checkNewEpisodes(): Promise<void> {
         await Promise.all(
           due.slice(i, i + 5).map(async (show) => {
             const status = await services.catalog.showStatus(show.tmdbId);
-            if (!status.ok) return;
+            if (!status.ok) return devLog("jobs", `new episodes: show ${show.tmdbId} could not be checked, ${status.error}`);
             const last = status.value.last;
             show.running = status.value.running;
             show.aired = last ? { season: last.season, episode: last.episode, airDate: last.airDate, name: last.name } : null;
@@ -61,8 +62,10 @@ export function checkNewEpisodes(): Promise<void> {
         );
       }
 
+      devLog("jobs", `new episodes: ${due.length} of ${tracked.value.length} shows checked`);
       localStorage.setItem(CHECKED_KEY, today());
-    } catch {
+    } catch (err) {
+      devLog("jobs", "new episodes could not be checked", err);
       // Nothing here is worth interrupting the user; the next open tries again.
     }
   })();

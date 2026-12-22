@@ -7,6 +7,7 @@ import type { StoryTheme } from "@/lib/ports/ai";
 import type { SavedMedia, StoryLook } from "@/lib/ports/storyLooks";
 import type { Result } from "@/lib/ports/result";
 import { services } from "@/lib/services";
+import { devLog } from "@/lib/devLog";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Goes up when what is saved changes shape or an older look should not be used again. */
@@ -43,7 +44,12 @@ export async function openLook(storyKey: string): Promise<StoryLook> {
   const mine: StoryLook = { seed: seedOf(storyKey), style: readPart("style", storyKey), theme: readPart("theme", storyKey), media: readPart("media", storyKey), fact: readPart("fact", storyKey) };
   const [kind, period] = partsOf(storyKey);
   const shared = await inTime(services.storyLooks.open(kind, period, VERSION, mine));
-  if (!shared) return mine;
+  if (!shared) {
+    devLog("storySync", `${storyKey}: the shared story could not be read, so this device's own is used`);
+    return mine;
+  }
+  const has = (look: StoryLook) => (["style", "theme", "media", "fact"] as const).filter((part) => look[part]).join(", ") || "nothing yet";
+  devLog("storySync", `${storyKey}: ${shared.seed === mine.seed ? "this device already had the shared story" : "took the shared story, made on another device"}`, { shared: has(shared), here: has(mine) });
   // Made again on another device: nothing of the old look is kept.
   if (shared.seed !== mine.seed) {
     clearLook(storyKey);
@@ -72,6 +78,7 @@ async function keepPart<K extends "style" | "theme" | "media" | "fact">(storyKey
   const [kind, period] = partsOf(storyKey);
   const shared = await inTime(services.storyLooks.fill(kind, period, seed, part, value, replace));
   const settled = (shared && shared.seed === seed ? shared[part] : null) ?? value;
+  devLog("storySync", `${storyKey}: ${part} ${!shared ? "kept on this device only, as it could not be shared" : shared.seed !== seed ? "not shared, as the story was made again meanwhile" : JSON.stringify(shared[part]) === JSON.stringify(value) ? "shared" : "taken from another device, which was first"}`);
   // The story may have been made again while this was being found.
   if (seedOf(storyKey) === seed) writePart(part, storyKey, settled);
   return settled;
@@ -95,5 +102,6 @@ export async function restartLook(storyKey: string): Promise<void> {
   clearLook(storyKey);
   const seed = seedOf(storyKey);
   const [kind, period] = partsOf(storyKey);
-  await inTime(services.storyLooks.restart(kind, period, VERSION, seed));
+  const done = await inTime(services.storyLooks.restart(kind, period, VERSION, seed).then((res) => (res.ok ? { ok: true as const, value: true } : res)));
+  devLog("storySync", `${storyKey}: made again${done ? " for every device" : " on this device only, as the others could not be told"}`);
 }

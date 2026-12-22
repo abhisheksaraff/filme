@@ -8,6 +8,7 @@ import type { Appearance } from "@/lib/domain/appearance";
 import { services } from "@/lib/services";
 import { MOVING_SLUGS, fallbackMovingDates } from "@/lib/domain/holidays";
 import { APPEARANCE_EVENT, appearancePending, applyAppearance, cacheAppearance, cacheMoving, readCachedAppearance, readCachedMoving, setAppearancePending } from "@/lib/theme";
+import { devLog } from "@/lib/devLog";
 
 export default function ThemeApplier() {
   const pathname = usePathname();
@@ -87,6 +88,7 @@ async function refreshMovingDates(): Promise<void> {
   const missing = MOVING_SLUGS.filter((slug) => !saved.value[slug]);
   const found = await services.ai.holidayDates(year, [...missing]);
   const merged = { ...known, ...(found.ok ? found.value : {}) };
+  devLog("theme", `dates of moving holidays for ${year}: ${found.ok ? "looked up" : `not found, ${found.error}`}`, merged);
   if (found.ok) await services.settings.saveMovingDates(year, found.value);
   cacheMoving(merged);
 }

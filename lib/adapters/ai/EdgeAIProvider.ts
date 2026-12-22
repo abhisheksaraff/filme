@@ -9,6 +9,7 @@ import { FORMAT_ADDONS, PRIMARY_FORMATS } from "@/lib/domain/formats";
 import type { AiProvider } from "@/lib/ports/ai";
 import { fail, ok, type Result } from "@/lib/ports/result";
 import { callFunction } from "../supabase/functions";
+import { devLog } from "@/lib/devLog";
 
 // Remembers answers by text so re-opening or re-rendering a scan never spends another AI request.
 const cache = new Map<string, Promise<Result<ExtractedData>>>();
@@ -22,14 +23,20 @@ async function request(text: string): Promise<Result<ExtractedData>> {
   });
   if (!res.ok) return fail(res.error);
   // SECURITY: the reply is model output, so it is validated and cleaned before the app trusts it.
-  return ok(normalizeExtraction(res.value.data ?? DEFAULT_EXTRACTED_DATA));
+  const read = normalizeExtraction(res.value.data ?? DEFAULT_EXTRACTED_DATA);
+  devLog("scan", "the AI answered", res.value.data);
+  devLog("scan", "used after checking", read);
+  return ok(read);
 }
 
 export const edgeAiProvider: AiProvider = {
   extractTicket(text, fresh) {
     if (fresh) cache.delete(text);
     const cached = cache.get(text);
-    if (cached) return cached;
+    if (cached) {
+      devLog("scan", "the same ticket as before, so its earlier answer is used");
+      return cached;
+    }
     const pending = request(text).then((result) => {
       if (!result.ok) cache.delete(text); // let a failed attempt be retried
       return result;
@@ -96,6 +103,8 @@ export const edgeAiProvider: AiProvider = {
     // SECURITY: model output again, so it is validated into a filter before the app uses it.
     if (!res.ok) return fail(res.error);
     const plan = normalizePlan((res.value.data as { plan?: unknown } | null)?.plan);
-    return ok({ filter: normalizeFilter(res.value.data), plan });
+    const filter = normalizeFilter(res.value.data);
+    devLog("search", `Ask: "${question}"`, { answered: res.value.data, filter, plan });
+    return ok({ filter, plan });
   },
 };

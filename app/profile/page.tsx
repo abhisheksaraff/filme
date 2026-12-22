@@ -28,6 +28,7 @@ const LINKS: { href: string; label: string; note: string; icon: IconName }[] = [
   { href: "/profile/hidden/", icon: "eyeOff", label: "Hidden", note: "Everything you've hidden" },
   { href: "/profile/watch/", icon: "watch", label: "Watch link", note: "Which website the Watch button opens" },
   { href: "/profile/keys/", icon: "key", label: "API keys", note: "AI and TMDB keys, models and order" },
+  { href: "/profile/developer/", icon: "code", label: "Developer mode", note: "Logs for finding out what went wrong" },
 ];
 
 const ROW = "flex items-center gap-4 rounded-full bg-neutral-100 py-2 pl-2 pr-5 dark:bg-neutral-900";

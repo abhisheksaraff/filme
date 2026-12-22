@@ -8,6 +8,7 @@ import type { ItemDetails, MyCollection, MyCollectionDraft, MyCollectionItem, My
 import { fail, ok, type Result } from "@/lib/ports/result";
 import { services } from "@/lib/services";
 import { searchMemory } from "@/lib/searchMemory";
+import { devLog } from "@/lib/devLog";
 
 /** What every failed read of a link or file says, whatever the reason. */
 export const UNABLE = "Unable to read link";
@@ -102,7 +103,8 @@ export async function readCollectionLink(text: string): Promise<Result<ReadColle
   try {
     const res = await readParsed(link, text.trim());
     return res.ok && res.value.titles.length === 0 ? fail(UNABLE) : res;
-  } catch {
+  } catch (err) {
+    devLog("data", "a collection link could not be read", err);
     return fail(UNABLE);
   }
 }
@@ -160,14 +162,16 @@ export async function weeklyCollectionRefresh(): Promise<void> {
     const { syncCollection } = await import("@/lib/completions");
     for (const c of due) {
       const res = await refreshMyCollection(c);
+      devLog("jobs", `collection ${c.name}: ${res.ok ? `${res.value.items.length} titles` : res.error}`);
       if (res.ok) {
         await syncCollection(c.id);
         const fresh = await services.myCollections.get(c.id);
         if (fresh.ok) await fillCollectionDetails(fresh.value);
       }
     }
-  } catch {
+  } catch (err) {
     // Quiet by design.
+    devLog("jobs", "a collection could not be refreshed", err);
   }
 }
 
@@ -198,8 +202,9 @@ export async function fillCollectionDetails(c: MyCollection): Promise<void> {
       out.push({ kind: i.kind, tmdbId: i.tmdbId, mediaId: null, details: { genres: d.genres, cast: d.cast.slice(0, CAST_KEPT), crew } });
     }
     if (out.length > 0) await services.myCollections.saveDetails(c.id, out);
-  } catch {
+  } catch (err) {
     // Quiet by design.
+    devLog("jobs", `the titles of ${c.name} could not be looked up`, err);
   }
 }
 

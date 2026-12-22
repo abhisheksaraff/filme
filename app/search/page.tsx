@@ -45,6 +45,7 @@ import ClearX from "@/components/ui/ClearX";
 import PickSelect from "@/components/ui/PickSelect";
 import { FORMAT_ADDONS, PRIMARY_FORMATS } from "@/lib/domain/formats";
 import { spokenDay } from "@/lib/domain/dates";
+import { devLog } from "@/lib/devLog";
 
 const DEBOUNCE_MS = 350;
 /** Merges lists by taking one from each in turn. */
@@ -359,6 +360,7 @@ function SearchView() {
     // The same search again shows what it found before, with no new requests.
     const kept = searchMemory.results<Found>(searchKey);
     if (kept) {
+      devLog("search", `"${q}": the same search as before, so its ${kept.hits.length} titles are shown again`);
       Promise.resolve().then(() => setFound(kept));
       return;
     }
@@ -414,6 +416,7 @@ function SearchView() {
           isSeen: (h) => seen.has(seenKey(h.kind, h.tmdbId)),
         });
         if (cancelled) return;
+        devLog("search", `${out.hits.length} titles and ${out.collections.length} collections for the question`, { people: out.people.map((p) => p.name), notFound: out.missing, loosened: out.notice, plan, filter });
         const result: Found = { key: searchKey, hits: out.hits, groups: out.groups, collections: out.collections, people: [], plan: { people: out.people, missing: out.missing, notice: out.notice }, problem: null };
         setFound(result);
         searchMemory.keepResults(searchKey, result);
@@ -460,6 +463,7 @@ function SearchView() {
         people: people.slice(0, 12),
         problem: failed && !failed.ok ? failed.error : null,
       };
+      devLog("search", `"${q}": ${result.hits.length} titles, ${result.people.length} people, ${result.collections?.length ?? 0} collections`, { filter, problem: result.problem });
       setFound(result);
       // A search that failed is not kept, so it is simply tried again.
       if (!result.problem) searchMemory.keepResults(searchKey, result);

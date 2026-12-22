@@ -1,5 +1,6 @@
 // lib/ocrClient.ts
 import { createWorker } from "tesseract.js";
+import { devLog } from "@/lib/devLog";
 
 export interface OcrExtractionResult {
   text: string;
@@ -24,8 +25,9 @@ export const OcrClient = {
           const { data } = await worker.recognize(images[i]);
           const cleanedText = data.text ? data.text.trim() : "";
           extractedTexts.push(cleanedText);
+          devLog("scan", `picture ${i + 1} of ${images.length}: read ${cleanedText.length} letters, ${Math.round(data.confidence)}% sure`, cleanedText);
         } catch (imageError) {
-          console.error(`OCR processing failed for image index ${i}:`, imageError);
+          devLog("scan", `picture ${i + 1} of ${images.length}: could not be read`, imageError);
           extractedTexts.push("");
         }
       }

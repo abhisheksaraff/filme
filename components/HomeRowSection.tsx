@@ -12,6 +12,7 @@ import { HOME_ROWS } from "@/lib/domain/home";
 import Icon from "./Icon";
 import PosterRow from "./PosterRow";
 import ThemeIcon from "./ThemeIcon";
+import { devLog } from "@/lib/devLog";
 
 interface Props {
   rowId: string;
@@ -92,6 +93,12 @@ export default function HomeRowSection({ rowId, nonce, load, index, onNear, bloc
   useEffect(() => {
     if (ready) onSettled(rowId, claims === "" ? [] : claims.split("|"));
   }, [ready, claims, rowId, onSettled]);
+
+  // Said once, when it is known.
+  const hiddenWhy = !empty ? null : !done?.ok ? "it could not be loaded" : done.value.items.length === 0 ? "it has nothing to show" : `all ${done.value.items.length} of its titles are in rows above it`;
+  useEffect(() => {
+    if (hiddenWhy) devLog("home", `row ${rowId} is hidden: ${hiddenWhy}`);
+  }, [hiddenWhy, rowId]);
 
   // A row with nothing to show (or that failed) is left out, but only once the rows above it have settled.
   if (empty) return null;

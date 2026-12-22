@@ -2,6 +2,7 @@
 // Applies the look (light or dark, theme tint, decorations) to the page and remembers it for the next visit.
 import { DEFAULT_APPEARANCE, appearanceSchema, wantsDark, type Appearance } from "@/lib/domain/appearance";
 import { THEMES, activeHoliday, themeVars, type MovingDates } from "@/lib/domain/holidays";
+import { devLog } from "@/lib/devLog";
 
 const KEY = "filme-appearance";
 const MOVING_KEY = "filme-moving-dates";
@@ -79,6 +80,8 @@ export function applyAppearance(appearance: Appearance): void {
 
   for (const name of ALL_VARS) root.style.removeProperty(name);
   const theme = currentTheme(appearance);
+  const why = !appearance.holidayThemeEnabled ? "themes are off" : appearance.holidayTheme ? "you chose it" : "by the calendar";
+  devLog("theme", `${theme?.name ?? "plain"} (${why}), ${dark ? "dark" : "light"} (mode: ${appearance.themeMode})`);
   if (theme) {
     root.dataset.holiday = theme.slug;
     for (const [name, value] of Object.entries(themeVars(theme, dark))) root.style.setProperty(name, value);

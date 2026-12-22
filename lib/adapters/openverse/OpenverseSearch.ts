@@ -4,15 +4,13 @@
 import { readStored, writeStored } from "@/lib/persistentCache";
 import { callFunction } from "@/lib/adapters/supabase/functions";
 import type { MediaCredit, MediaPicture, MediaSearch, MediaTrack } from "@/lib/ports/media";
+import { devLog } from "@/lib/devLog";
 
 const BASE = "https://api.openverse.org/v1";
 const TIMEOUT_MS = 8_000;
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** Every search for a story's music and stickers is written to the browser's console, under "[story music]" or "[story pictures]". */
-const logMusic = (path: string, ...parts: unknown[]) => {
-  console.info(path === "audio" ? "[story music]" : "[story pictures]", ...parts);
-};
+const logSearch = (path: "images" | "audio", message: string, ...details: unknown[]) => devLog(path === "audio" ? "storyMusic" : "storyPictures", message, ...details);
 
 interface Row {
   url: string;
@@ -60,11 +58,11 @@ async function search(path: "images" | "audio", query: string, extra: string): P
   const kept = readStored<Row[]>(key, KEEP_MS);
   // A search that found nothing is never reused: it is asked again, since the library or the limit may have changed.
   if (kept && kept.length > 0) {
-    logMusic(path, `search "${query}": cached, ${kept.length} results`);
+    logSearch(path, `search "${query}": cached, ${kept.length} results`);
     return kept;
   }
   if (waiting()) {
-    logMusic(path, `search "${query}": skipped, Openverse said too many searches less than an hour ago`);
+    logSearch(path, `search "${query}": skipped, Openverse said too many searches less than an hour ago`);
     return [];
   }
   // The registered search on the server first, which Openverse allows more of; the phone's own search when it is not set up.
@@ -72,35 +70,35 @@ async function search(path: "images" | "audio", query: string, extra: string): P
     const res = await callFunction<{ results?: Row[]; notSetUp?: boolean; limited?: boolean }>("media", { kind: path, q: query });
     if (res.ok && res.value.notSetUp) {
       viaServer = false;
-      logMusic(path, "the app's own Openverse sign-in is not set up yet; searching from this device");
+      logSearch(path, "the app's own Openverse sign-in is not set up yet; searching from this device");
     } else if (res.ok && res.value.limited) {
       backOff();
-      logMusic(path, `search "${query}": Openverse said too many searches (via the server); pausing for an hour`);
+      logSearch(path, `search "${query}": Openverse said too many searches (via the server); pausing for an hour`);
       return [];
     } else if (res.ok) {
       viaServer = true;
       const rows = (res.value.results ?? []).filter((r) => typeof r.url === "string" && r.url.startsWith("https://"));
-      logMusic(path, `search "${query}": ${rows.length} results (via the server)`, rows.map((r) => ({ source: (r as Row & { source?: string }).source, seconds: Math.round((r.duration ?? 0) / 1000), url: r.url })));
+      logSearch(path, `search "${query}": ${rows.length} results (via the server)`, rows.map((r) => ({ source: (r as Row & { source?: string }).source, seconds: Math.round((r.duration ?? 0) / 1000), url: r.url })));
       if (rows.length > 0) writeStored(key, rows);
       return rows;
     } else {
-      logMusic(path, `search "${query}": the server search failed (${res.error}); trying from this device`);
+      logSearch(path, `search "${query}": the server search failed (${res.error}); trying from this device`);
     }
   }
   try {
     const res = await fetch(`${BASE}/${path}/?q=${encodeURIComponent(query)}&page_size=20&mature=false&${extra}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) {
-      logMusic(path, `search "${query}": Openverse answered ${res.status}${res.status === 429 ? " (too many searches; pausing for an hour)" : ""}`);
+      logSearch(path, `search "${query}": Openverse answered ${res.status}${res.status === 429 ? " (too many searches; pausing for an hour)" : ""}`);
       if (res.status === 429) backOff();
       return [];
     }
     const body = (await res.json()) as { results?: Row[] };
     const rows = (body.results ?? []).filter((r) => typeof r.url === "string" && r.url.startsWith("https://"));
-    logMusic(path, `search "${query}": ${res.status}, ${rows.length} results`, rows.map((r) => ({ source: (r as Row & { source?: string }).source, seconds: Math.round((r.duration ?? 0) / 1000), url: r.url })));
+    logSearch(path, `search "${query}": ${res.status}, ${rows.length} results`, rows.map((r) => ({ source: (r as Row & { source?: string }).source, seconds: Math.round((r.duration ?? 0) / 1000), url: r.url })));
     if (rows.length > 0) writeStored(key, rows);
     return rows;
   } catch (err) {
-    logMusic(path, `search "${query}": failed`, err);
+    logSearch(path, `search "${query}": failed`, err);
     return [];
   }
 }
@@ -117,7 +115,7 @@ export const openverseSearch: MediaSearch = {
       .map((r): MediaTrack => ({ url: r.url, seconds: Math.round((r.duration ?? 0) / 1000), credit: creditOf(r), about: aboutOf(r) }))
       // A minute to five minutes loops without feeling abrupt and does not download a whole album.
       .filter((t) => t.seconds >= 60 && t.seconds <= 300);
-    console.info("[story music]", `search "${query}": ${tracks.length} of ${rows.length} are 1 to 5 minutes long`);
+    devLog("storyMusic", `search "${query}": ${tracks.length} of ${rows.length} are 1 to 5 minutes long`);
     return tracks;
   },
 };

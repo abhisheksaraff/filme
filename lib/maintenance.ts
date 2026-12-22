@@ -9,6 +9,7 @@ import { fillAllCollectionDetails, weeklyCollectionRefresh } from "@/lib/myColle
 import { loadStatRows } from "@/lib/home/rows";
 import { refreshPublicStats } from "@/lib/publicStats";
 import { services } from "@/lib/services";
+import { timed } from "@/lib/devLog";
 
 const BACKUP_EVERY_DAYS = 30;
 
@@ -40,14 +41,14 @@ export function runMaintenance(): void {
   started = true;
   void (async () => {
     // On its own, so nothing here waits for it.
-    void refreshPublicStats().catch(() => undefined);
-    await services.log.purgeExpired();
-    await checkNewEpisodes();
-    await weeklyCollectionRefresh();
-    await fillAllCollectionDetails();
-    await dailyCompletionCheck();
-    await ensureBanners();
-    await backfillCredits();
-    await moveLegacyImages();
+    void timed("jobs", "public averages for stories", refreshPublicStats).catch(() => undefined);
+    await timed("jobs", "emptying the bin", () => services.log.purgeExpired());
+    await timed("jobs", "new episodes", checkNewEpisodes);
+    await timed("jobs", "refreshing linked collections", weeklyCollectionRefresh);
+    await timed("jobs", "details of collection titles", fillAllCollectionDetails);
+    await timed("jobs", "completion cards", dailyCompletionCheck);
+    await timed("jobs", "reminders", ensureBanners);
+    await timed("jobs", "credits", backfillCredits);
+    await timed("jobs", "moving pictures", moveLegacyImages, (moved) => `${moved} moved`);
   })().catch(() => undefined);
 }

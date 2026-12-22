@@ -2,6 +2,7 @@
 // Finds artists on MusicBrainz, which has musicians and bands that TMDB does not.
 import type { ArtistSearch } from "@/lib/ports/artists";
 import { fail, ok } from "@/lib/ports/result";
+import { devLog } from "@/lib/devLog";
 
 const TIMEOUT_MS = 10_000;
 
@@ -22,6 +23,7 @@ export const musicBrainzArtists: ArtistSearch = {
         signal: AbortSignal.timeout(TIMEOUT_MS),
         headers: { Accept: "application/json" },
       });
+      devLog("movies", `artist search "${q}": answered ${res.status}`);
       if (!res.ok) return fail("Could not search for artists right now.");
       const body = (await res.json()) as { artists?: ArtistRow[] };
       return ok(
@@ -31,7 +33,8 @@ export const musicBrainzArtists: ArtistSearch = {
           note: [a.disambiguation, a.type, a.country].filter(Boolean).join(" · ") || null,
         })),
       );
-    } catch {
+    } catch (err) {
+      devLog("movies", `artist search "${q}": no answer`, err);
       return fail("Could not reach the artist search.");
     }
   },

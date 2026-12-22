@@ -7,7 +7,7 @@ export type IconName =
   | "note" | "trash" | "edit" | "filter" | "shuffle" | "refresh" | "database" | "watch" | "sliders" | "image" | "bell" | "archive"
   | "calendarPlus" | "check" | "back" | "search" | "user" | "undo" | "open" | "sparkle" | "globe" | "chart"
   | "map" | "film" | "mic" | "masks" | "tv" | "stubUpload" | "clock" | "sortNew" | "sortOld" | "sortHigh" | "sortLow" | "minus" | "palette" | "key" | "folder" | "logout" | "left" | "right" | "layers" | "fan" | "posterFrame" | "coverFrame" | "none" | "eye" | "sound" | "mute"
-  | "dancer" | "comedy" | "stadium" | "tent" | "car" | "people" | "plane" | "pin" | "chevronDown" | "grip" | "link" | "trophy" | "eyeOff" | "arrowRight" | "save" | "pause" | "play" | "crown";
+  | "dancer" | "comedy" | "stadium" | "tent" | "car" | "people" | "plane" | "pin" | "chevronDown" | "grip" | "link" | "trophy" | "eyeOff" | "arrowRight" | "save" | "pause" | "play" | "crown" | "code" | "copy";
 
 interface Props {
   name: IconName;
@@ -53,6 +53,8 @@ export default function Icon({ name, size = 20, filled = false }: Props) {
         <path d="M16 9.5l5 5M21 9.5l-5 5" />
       </>
     ),
+    code: <path d="M8.500 7l-5 5 5 5M15.500 7l5 5-5 5" />,
+    copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" /></>,
     crown: <path fill={fill} d="M4 17.500V8l4.300 3.800L12 5.500l3.700 6.300L20 8v9.500zM4 20h16" />,
     pause: <path d="M9 5.500v13M15 5.500v13" />,
     play: <path fill={fill} d="M8 5l11 7-11 7z" />,

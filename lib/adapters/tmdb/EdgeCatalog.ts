@@ -6,6 +6,7 @@ import { callFunction } from "../supabase/functions";
 import { readStored, writeStored } from "@/lib/persistentCache";
 import { tmdbImageUrl } from "./images";
 import { localDay } from "@/lib/domain/dates";
+import { devLog } from "@/lib/devLog";
 
 interface Named {
   name: string;
@@ -514,10 +515,14 @@ const answers = new Map<string, { at: number; value: Promise<Result<unknown>> }>
  */
 function remember<T>(key: string, run: () => Promise<Result<T>>, ttl = SHORT_MS, persist = false): Promise<Result<T>> {
   const hit = answers.get(key);
-  if (hit && Date.now() - hit.at < ttl) return hit.value as Promise<Result<T>>;
+  if (hit && Date.now() - hit.at < ttl) {
+    devLog("movies", `${key}: already asked this visit`);
+    return hit.value as Promise<Result<T>>;
+  }
   if (persist) {
     const stored = readStored<T>(key, ttl);
     if (stored !== undefined) {
+      devLog("movies", `${key}: saved on this device`);
       const value = Promise.resolve(ok(stored));
       answers.set(key, { at: Date.now(), value });
       return value;

@@ -1,5 +1,6 @@
 // lib/adapters/supabase/client.ts
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { loggedFetch } from "./loggedFetch";
 
 let client: SupabaseClient | null = null;
 
@@ -16,6 +17,7 @@ export function getSupabase(): SupabaseClient {
   }
   client = createClient(url, key, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    global: { fetch: loggedFetch },
   });
   return client;
 }

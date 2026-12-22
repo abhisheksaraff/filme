@@ -9,6 +9,7 @@ import Icon, { type IconName } from "@/components/Icon";
 import { downloadData, downloadImages, uploadData, uploadImages } from "@/lib/backup";
 import { downloadBlob } from "@/lib/ics";
 import { localDay } from "@/lib/domain/dates";
+import { devLog } from "@/lib/devLog";
 
 type Job = "download-data" | "upload-data" | "download-images" | "upload-images";
 
@@ -61,7 +62,10 @@ export default function DataSync() {
     setProgress(null);
     setProblem(null);
     setMessage(null);
-    const failure = await task().catch(() => "Something went wrong. Try again.");
+    const failure = await task().catch((err: unknown) => {
+      devLog("data", `${name} stopped`, err);
+      return "Something went wrong. Try again.";
+    });
     // A task returns an error message, or null when it set its own success message.
     if (failure) setProblem(failure);
     setJob(null);

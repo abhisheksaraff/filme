@@ -5,6 +5,7 @@ import Decorations from "@/components/Decorations";
 import PageAccents from "@/components/decor/PageAccents";
 import Shell from "@/components/Shell";
 import ToastHost from "@/components/Toast";
+import CrashLogger from "@/components/CrashLogger";
 import ThemeApplier from "@/components/ThemeApplier";
 import "./globals.css";
 import PressFeedback from "@/components/PressFeedback";
@@ -87,6 +88,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-full flex flex-col">
+        <CrashLogger />
         <ThemeApplier />
         <Decorations />
         <Shell>{children}</Shell>
