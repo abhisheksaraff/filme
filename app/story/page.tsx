@@ -15,7 +15,7 @@ import { CHARMS } from "@/components/decor/charms";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import { useStoryMedia } from "@/hooks/useStoryMedia";
 import { useStoryMemories } from "@/hooks/useStoryMemories";
-import { useStoryMusic } from "@/hooks/useStoryMusic";
+import { storyMusicWanted, useStoryMusic } from "@/hooks/useStoryMusic";
 import { useStoryTheme } from "@/hooks/useStoryTheme";
 import { forgetStory, storyThemeInput } from "@/lib/storyLoaders";
 import { gradientFor, gradientFromPicture, type Gradient } from "@/lib/color";
@@ -79,8 +79,8 @@ function StoryView() {
   // Set once the loading circle has closed completely, so the story never appears over a half-filled circle.
   const [revealed, setRevealed] = useState(false);
   const [pulling, setPulling] = useState(false);
-  /** False until the first tap on the "Tap to play" screen, which also lets the phone start the sound. */
-  const [started, setStarted] = useState(() => params.get("go") === "1");
+  /** False until the first tap on the "Tap to play" screen, which lets the phone start the sound; with the music off there is no need for it. */
+  const [started, setStarted] = useState(() => params.get("go") === "1" || !storyMusicWanted());
   /** Each poster's main colour as a gradient, filled in as the pictures are read. */
   const [grads, setGrads] = useState<Record<string, Gradient>>({});
   const [animate] = useState(() => readCachedAppearance().animationsEnabled);
@@ -151,6 +151,8 @@ function StoryView() {
   /** Counts taps so a tap starts the slide's time again. */
   const [taps, setTaps] = useState(0);
   const lastIndex = slides ? slides.length - 1 : 0;
+  /** The story is on screen and going, not still behind its loading circle. */
+  const running = started && revealed && themeState.theme !== null && media.ready;
   // A quiz waits for its answer before the story goes on.
   const waiting = slides?.[index]?.design?.type === "quiz" && picks[index] === undefined;
   /** Paused with the button, until it is pressed again or you move to another slide. */
@@ -165,7 +167,7 @@ function StoryView() {
   const time = useRef({ slide: "", left: SLIDE_MS });
   // Goes on by itself; stops on the last slide.
   useEffect(() => {
-    if (!slides || !started || index >= lastIndex || waiting || still) return;
+    if (!slides || !running || index >= lastIndex || waiting || still) return;
     const slideKey = `${index}-${taps}`;
     if (time.current.slide !== slideKey) time.current = { slide: slideKey, left: SLIDE_MS };
     const from = Date.now();
@@ -174,7 +176,7 @@ function StoryView() {
       clearTimeout(timer);
       if (time.current.slide === slideKey) time.current.left = Math.max(0, time.current.left - (Date.now() - from));
     };
-  }, [slides, started, index, lastIndex, taps, waiting, still]);
+  }, [slides, running, index, lastIndex, taps, waiting, still]);
   // The music stops and goes on with the story.
   const holdMusic = music.hold;
   useEffect(() => holdMusic(still), [holdMusic, still]);
@@ -198,12 +200,12 @@ function StoryView() {
   // Reaching the last slide counts as watching it to the end: it leaves the row under the search and joins the replay circle.
   const finishedMark = useRef<string | null>(null);
   useEffect(() => {
-    if (!slides || !started || !isKind(kind) || index < lastIndex || finishedMark.current === `${kind}:${period}`) return;
+    if (!slides || !running || !isKind(kind) || index < lastIndex || finishedMark.current === `${kind}:${period}`) return;
     finishedMark.current = `${kind}:${period}`;
     const at = new Date().toISOString();
     homeSnapshot.stories = homeSnapshot.stories.map((s) => (s.kind === kind && s.period === period && !s.seen ? { ...s, seen: true, finishedAt: at } : s));
     void services.storyViews.markFinished(kind, period);
-  }, [slides, started, kind, period, index, lastIndex]);
+  }, [slides, running, kind, period, index, lastIndex]);
 
   function step(by: 1 | -1) {
     if (!slides) return;
@@ -465,7 +467,8 @@ function StoryView() {
       )}
       {/* The tickets slide has its own spiral of them. */}
       <StoryStickers pool={pool} index={index} seed={seed} animate={animate} memories={slide?.design?.type === "tickets" ? [] : memories} />
-      <div className="relative z-10 flex gap-1 px-4 pt-[max(1rem,env(safe-area-inset-top))]">
+      {/* The bars, title and buttons appear once the story is started; until then they only keep their place. */}
+      <div className={`relative z-10 flex gap-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] ${started ? "" : "invisible"}`}>
         {slides?.map((_, i) => (
           <div key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-white/30">
             {i < index || (i === index && started && !waiting && (!animate || last)) ? (
@@ -476,7 +479,7 @@ function StoryView() {
           </div>
         ))}
       </div>
-      <div data-nohold className="relative z-50 flex items-center justify-between px-4 py-3 text-sm text-white/70">
+      <div data-nohold className={`relative z-50 flex items-center justify-between px-4 py-3 text-sm text-white/70 ${started ? "" : "invisible"}`}>
         <span>{isKind(kind) ? storyTitle(kind, period) : ""}{mood?.holiday ? ` · ${mood.holiday.name}` : ""}</span>
         <span className="flex items-center gap-3">
           {started && (
@@ -532,8 +535,8 @@ function StoryView() {
       </div>
       {slide && !started && (
         // Its own top layer over the whole story, so nothing drawn on a slide can sit above it. The tap lets the phone play sound and reaches the page's own tap handler, which starts the music.
-        <button type="button" aria-label="Tap to play" onClick={() => setStarted(true)} className="absolute inset-0 z-40 flex items-end justify-center bg-black/30 pb-[max(4rem,env(safe-area-inset-bottom))] backdrop-blur-[2px]">
-          <span className="rounded-full border border-white/60 px-6 py-2 text-sm tracking-wide text-white">Tap to play</span>
+        <button type="button" aria-label="Tap to play" onClick={() => setStarted(true)} className="absolute inset-0 z-40 flex items-center justify-center bg-black/35 backdrop-blur-2xl">
+          <span className="font-serif text-4xl text-white">Tap to play</span>
         </button>
       )}
     </main>

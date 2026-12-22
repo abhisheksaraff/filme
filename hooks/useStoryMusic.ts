@@ -12,7 +12,8 @@ const PREF = "filme-story-sound";
 /** A fraction of full volume. */
 const VOLUME = 0.16;
 
-const wanted = () => {
+/** Whether you left story music on. */
+export const storyMusicWanted = () => {
   try {
     return localStorage.getItem(PREF) === "on";
   } catch {
@@ -21,7 +22,7 @@ const wanted = () => {
 };
 
 export function useStoryMusic(tracks: MediaTrack[]) {
-  const [on, setOn] = useState(wanted);
+  const [on, setOn] = useState(storyMusicWanted);
   const [playing, setPlaying] = useState<MediaTrack | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const context = useRef<AudioContext | null>(null);
