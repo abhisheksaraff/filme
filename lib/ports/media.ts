@@ -24,6 +24,8 @@ export interface MediaTrack {
   credit: MediaCredit;
   /** Its title, tags and genres in small letters, for telling a cheerful song from a sad one. */
   about?: string;
+  /** The style it was found for. */
+  style?: string;
 }
 
 export interface MediaSearch {

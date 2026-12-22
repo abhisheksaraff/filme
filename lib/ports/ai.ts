@@ -15,6 +15,7 @@ export interface StoryTheme {
   picks: Record<string, string[]>;
   /** A thing to look for; `parts` are the separate things to try when a pair has one combined word that finds nothing. */
   pictures: { word: string; parts: string[] }[];
+  /** The music styles that suit the story, from the ones given; these get a better chance. */
   music: string[];
   /** The id of the background look it chose; null or missing when it chose none the app has. */
   style?: string | null;
@@ -38,8 +39,9 @@ export interface StoryThemeInput {
   remarkOn: string[];
   /** Stickers the app always has, which the AI may choose as well. */
   stickers: string[];
-  /** Music styles and pictures used for the last few stories, so the next one is different. */
-  recentMusic: string[];
+  /** The music styles to choose from. */
+  musicStyles: string[];
+  /** Pictures used for the last few stories, so the next one is different. */
   recentPictures: string[];
   /** The background looks to choose from, each "id: what it is", and the ids of the last few used. */
   styles: string[];

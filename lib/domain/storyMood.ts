@@ -31,6 +31,9 @@ const FESTIVAL: Record<string, { stickers: string[]; music: string[] }> = {
   christmas: { stickers: ["christmas ornament", "candy cane", "snowman"], music: ["jingle bells", "upbeat christmas"] },
 };
 
+/** Phrases to search for Christmas music, for the odd song in December. */
+export const CHRISTMAS_MUSIC = FESTIVAL.christmas.music;
+
 function seasonOf(month: number): "winter" | "spring" | "summer" | "autumn" {
   return month === 12 || month <= 2 ? "winter" : month <= 5 ? "spring" : month <= 8 ? "summer" : "autumn";
 }

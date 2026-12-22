@@ -65,7 +65,7 @@ export const edgeAiProvider: AiProvider = {
       facts: input.facts,
       stickers: input.stickers,
       remarkOn: input.remarkOn,
-      recentMusic: input.recentMusic.map((t) => t.slice(0, 80)),
+      musicStyles: input.musicStyles,
       recentPictures: input.recentPictures.map((t) => t.slice(0, 40)),
       styles: input.styles,
       recentStyles: input.recentStyles,
@@ -83,8 +83,8 @@ export const edgeAiProvider: AiProvider = {
       picks[line.id] = strings(line.stickers, 3).map((x) => x.toLowerCase());
     }
     const pictures = objects(res.value.data?.pictures).flatMap((p) => (typeof p.word === "string" && p.word.trim() ? [{ word: p.word.trim().slice(0, 40), parts: strings(p.parts, 2) }] : [])).slice(0, 8);
-    const music = strings(res.value.data?.music, 4);
-    if (pictures.length === 0 || music.length === 0) return fail("The AI gave no story theme.");
+    const music = strings(res.value.data?.music, 8).map((m) => m.toLowerCase()).filter((m) => input.musicStyles.includes(m));
+    if (pictures.length === 0) return fail("The AI gave no story theme.");
     const style = styleById(typeof res.value.data?.style === "string" ? res.value.data.style : null)?.id ?? null;
     // Left out when the server is an older one, so the story asks again later.
     const remarks = Array.isArray(res.value.data?.remarks) ? Object.fromEntries(objects(res.value.data.remarks).flatMap((x) => (typeof x.id === "string" && typeof x.text === "string" ? [[x.id, x.text.trim().slice(0, 160)]] : []))) : undefined;

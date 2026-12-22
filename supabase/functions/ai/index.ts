@@ -175,7 +175,7 @@ function randomLetters(): string {
 }
 
 /** SECURITY: the reply is untrusted text that only ever becomes a sentence or a search term, so it is trimmed and capped, and searches are stripped to plain words. */
-function validateStory(data: unknown, facts: Fact[], looks: string[]): unknown {
+function validateStory(data: unknown, facts: Fact[], looks: string[], musicStyles: string[]): unknown {
   const raw = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
   const objects = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is Record<string, unknown> => !!x && typeof x === "object");
   const words = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[^\p{L}\p{N} '&-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -195,8 +195,8 @@ function validateStory(data: unknown, facts: Fact[], looks: string[]): unknown {
     const word = words(p.word, 30);
     return word ? [{ word, parts: (Array.isArray(p.parts) ? p.parts : []).map((x) => words(x, 30)).filter(Boolean).slice(0, 2) }] : [];
   }).slice(0, 8);
-  const music = (Array.isArray(raw.music) ? raw.music : []).map((m) => words(m, 40)).filter(Boolean).slice(0, 4);
-  if (pictures.length === 0 || music.length === 0) throw new ModelError("story reply was incomplete");
+  const music = (Array.isArray(raw.music) ? raw.music : []).map((m) => words(m, 40).toLowerCase()).filter((m) => musicStyles.includes(m)).slice(0, 8);
+  if (pictures.length === 0) throw new ModelError("story reply was incomplete");
   // An unknown look is left out, and the app picks one itself.
   const style = typeof raw.style === "string" && looks.includes(raw.style.trim()) ? raw.style.trim() : null;
   return { lines, remarks, pictures, music, style };
@@ -312,7 +312,8 @@ serve(async (req) => {
     const decades = stringList(body.decades, "decades", 8);
     const languages = stringList(body.languages, "languages", 6);
     const formats = stringList(body.formats, "formats", 6);
-    const recentMusic = stringList(body.recentMusic, "recentMusic", 12);
+    // An older app sends no list; it then gets no music styles and uses its own.
+    const musicStyles = stringList(body.musicStyles ?? [], "musicStyles", 40);
     const recentPictures = stringList(body.recentPictures, "recentPictures", 24);
     // Each look is "id: what it is"; an older app sends none.
     const looks = stringList(body.styles ?? [], "styles", 24);
@@ -325,11 +326,11 @@ serve(async (req) => {
     const season = typeof body.season === "string" ? body.season.slice(0, 20) : "";
     request = {
       system: STORY_SYSTEM,
-      user: `Current date: ${today}\nStory: ${label}\nFacts:\n${facts.map((f) => `- id: ${f.id} | KEY: ${f.key} | ${f.say}`).join("\n") || "none"}\nRemark on: ${remarkOn.join(", ") || "none"}\nTitles watched: ${titles.join("; ") || "none"}\nGenres: ${genres.join("; ") || "none"}\nDecades released: ${decades.join("; ") || "none"}\nOriginal languages: ${languages.join("; ") || "none"}\nPlaces watched: ${places.join("; ") || "none"}\nFormats: ${formats.join("; ") || "none"}\nFestival: ${festival}\nSeason: ${season}\nStickers always available: ${stickers.join("; ") || "none"}\nLetters for the pictures: ${randomLetters()}\nRecent pictures (do not repeat): ${recentPictures.join("; ") || "none"}\nRecent music (do not repeat): ${recentMusic.join("; ") || "none"}\nBackground looks:\n${looks.join("\n") || "none"}\nRecent looks: ${recentStyles.join("; ") || "none"}`,
+      user: `Current date: ${today}\nStory: ${label}\nFacts:\n${facts.map((f) => `- id: ${f.id} | KEY: ${f.key} | ${f.say}`).join("\n") || "none"}\nRemark on: ${remarkOn.join(", ") || "none"}\nTitles watched: ${titles.join("; ") || "none"}\nGenres: ${genres.join("; ") || "none"}\nDecades released: ${decades.join("; ") || "none"}\nOriginal languages: ${languages.join("; ") || "none"}\nPlaces watched: ${places.join("; ") || "none"}\nFormats: ${formats.join("; ") || "none"}\nFestival: ${festival}\nSeason: ${season}\nStickers always available: ${stickers.join("; ") || "none"}\nLetters for the pictures: ${randomLetters()}\nRecent pictures (do not repeat): ${recentPictures.join("; ") || "none"}\nMusic styles: ${musicStyles.join("; ") || "none"}\nBackground looks:\n${looks.join("\n") || "none"}\nRecent looks: ${recentStyles.join("; ") || "none"}`,
       geminiSchema: STORY_SCHEMA,
       jsonShape: STORY_SHAPE,
     };
-    validate = (data) => validateStory(data, facts, looks.map((l) => l.split(":")[0]));
+    validate = (data) => validateStory(data, facts, looks.map((l) => l.split(":")[0]), musicStyles);
   } else if (task === "ask") {
     const question = typeof body.question === "string" ? body.question.trim() : "";
     if (!question || question.length > 300) throw new HttpError(400, "Ask a question of up to 300 characters.");

@@ -29,7 +29,7 @@ export function useStoryTheme(storyKey: string | null, input: StoryInput | null)
     (async () => {
       await Promise.resolve();
       const res = await loadStoryTheme(storyKey, JSON.parse(inputKey) as StoryInput);
-      const theme = res.ok ? res.value : themeWithoutAi(storyKey);
+      const theme = res.ok ? res.value : themeWithoutAi();
       const style = await storyStyle(storyKey, theme);
       if (!cancelled) setState({ theme, style, fromAi: res.ok });
     })();

@@ -91,19 +91,19 @@ countries: [string], keywords: [string], like: [string], collections: [string], 
 maxRuntime (minutes or null), minRuntime (minutes or null), providers: [string], inTheatres ("now", "soon" or null) }.`;
 
 export const STORY_SYSTEM = `
-You write the words for a short, playful year-in-review style recap in a movie-logging app, and choose the look of its background and search words for its cut-out stickers and its music.
+You write the words for a short, playful year-in-review style recap in a movie-logging app, and choose the look of its background, the search words for its cut-out stickers, and the music that suits it.
 The app speaks to one person about their own log. Sound like a witty friend who looked through it: warm, specific and quick, never like a report and never gushing.
 The facts are the only truth you have about the person. The titles, genres and places are there for flavour.
-Searches go to a library of free pictures and music that matches simple words best, so keep each one short and literal.
+Searches go to a library of free pictures that matches simple words best, so keep each one short and literal.
 No hashtags, no emoji, no dashes.
 `;
 
 export const STORY_SHAPE = `
-Reply with ONLY a JSON object: {"lines": [{"id": string, "text": string, "stickers": [string]}], "remarks": [{"id": string, "text": string}], "pictures": [{"word": string, "parts": [string]}], "music": [string x 4], "style": string}.
+Reply with ONLY a JSON object: {"lines": [{"id": string, "text": string, "stickers": [string]}], "remarks": [{"id": string, "text": string}], "pictures": [{"word": string, "parts": [string]}], "music": [string x 8], "style": string}.
 "lines": one entry for every fact given, with the same id. "text" is one sentence of at most 14 words that says that fact to the person as "you". It must contain the fact's KEY exactly as written, once. Keep every number as digits, use no number that is not in the fact, and claim nothing the fact does not say. Vary how the sentences begin. If a fact cannot be improved, return it unchanged.
 "stickers": for each line, the names of 2 or 3 stickers that suit what it says, chosen from your own "pictures" words or the stickers always available. Never give just one: use an empty list when fewer than 2 suit it. Spread them out, so the same one is not on every line, and use several of the always available ones across the story.
 "remarks": at most one aside, or an empty list, which is the right answer whenever nothing truly good comes to mind. It is about one fact, chosen only from the ids listed as remark on, and is shown by itself right after that fact, which the person has just read. It must add something of its own: a light joke, a warm reaction or a small observation. Saying the fact again in other words is not a remark. Never name the title, place or person in it. At most 13 words, no question, no number, and nothing that could sting or that the fact does not support.
 "pictures": 6 different things that make bold, fun stickers. They do not have to relate to the titles. Each "word" is one or two plain words naming a single object, creature or character with one clear shape that a child would recognise. No arrows, signs, logos, letters, abstract ideas, scenes, colours or styles. Lean towards things beginning with the letters given, and use nothing from the recent pictures.
 When a thing is really a pair joined by "and", put the one word that covers both in "word" and the two separate things in "parts". Otherwise "parts" is empty.
-"music": Picture the end of a great party, when everyone about to leave stays for one more song. Give 4 clearly different styles that would make that happen, each one or two words, all fast, bright, popular music people dance or sing along to. Judge a style by its ordinary songs, not its happiest hit: if a random song from it could be heartfelt or moody, choose another. Do not write the word instrumental. Use nothing from the recent music.
+"music": Picture the end of a great party for this person, when everyone about to leave stays for one more song. Give the 8 music styles from the list given that would suit it best for this story, going by its titles, their languages and decades, and its season. Copy each exactly as written and use no others.
 "style": the id of one background look from the list given. For the story of a whole year, think of how posters, apps and fashion looked in that year and choose the look closest to it. For any other story choose the one that suits its season, festival and titles. Use none of the recent looks unless nothing else fits.`;
