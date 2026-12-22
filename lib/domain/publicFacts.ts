@@ -29,7 +29,7 @@ const TICKET_PRICE = { year: 2024, dollars: 12.57 };
 const AMERICANS = { year: 2025, wentPercent: 53 };
 
 /** A number of days, in years once there are too many to picture. */
-const daysOf = (n: number) => (n >= 730 ? `${Math.round(n / 365)} years` : `${n} days`);
+const daysOf = (n: number) => (n >= 730 ? `${Math.round(n / 365).toLocaleString("en")} years` : `${n} days`);
 
 /** Where a fact about other people comes from, for the credits; the others are plain sums. */
 export const factSource = (id: string): string | null =>
@@ -45,13 +45,13 @@ export function funFacts(rows: StatRow[], minutes: number, kind: StoryKind, hour
   const out: FunFact[] = timeFacts(minutes, movies);
   const add = (id: string, key: string, say: string) => out.push({ id: `fact-${id}`, group: "people", key, say });
   const watched = minutes / 60;
-  const time = minutes < 120 ? `${minutes} minutes` : `${Math.round(watched)} hours`;
+  const time = minutes < 120 ? `${minutes} minutes` : `${Math.round(watched).toLocaleString("en")} hours`;
   const visits = rows.filter((row) => row.category === "Movie" && row.place === "cinema").length;
 
   const tv = Math.round(watched / hours.tv);
   if (tv >= 2) add("tv", daysOf(tv), `The average person takes ${daysOf(tv)} to watch ${time} of TV.`);
   const sleep = Math.round(watched / hours.sleep);
-  if (sleep >= 2) add("sleep", `${sleep} nights`, `The average person sleeps ${time} in ${sleep} nights.`);
+  if (sleep >= 2) add("sleep", `${sleep.toLocaleString("en")} nights`, `The average person sleeps ${time} in ${sleep.toLocaleString("en")} nights.`);
   const eating = Math.round(watched / hours.eating);
   if (eating >= 3) add("eating", daysOf(eating), `The average person takes ${daysOf(eating)} to spend ${time} eating.`);
   const leisure = Math.round(watched / hours.leisure);
@@ -60,7 +60,7 @@ export function funFacts(rows: StatRow[], minutes: number, kind: StoryKind, hour
   if (reading >= 10) add("reading", daysOf(reading), `The average person takes ${daysOf(reading)} to read for ${time}.`);
 
   if (kind === "day" || visits < 3) return out;
-  const went = `${visits} times`;
+  const went = `${visits.toLocaleString("en")} times`;
   add("tickets", went, `The average Canadian buys about ${Math.round(MOVIEGOING.ticketsEach)} movie tickets a year. You went ${went}.`);
   add("stayed-home", went, `${100 - MOVIEGOING.wentPercent}% of Canadians did not go to the movies all year. You went ${went}.`);
   add("americans", went, `Only ${AMERICANS.wentPercent}% of Americans go to the movies in a year. You went ${went}.`);

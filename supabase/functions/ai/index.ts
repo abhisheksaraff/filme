@@ -141,6 +141,7 @@ const STORY_SCHEMA = {
   type: "OBJECT",
   properties: {
     lines: { type: "ARRAY", items: { type: "OBJECT", properties: { id: { type: "STRING" }, text: { type: "STRING" }, stickers: { type: "ARRAY", items: { type: "STRING" } } }, required: ["id", "text", "stickers"] } },
+    remarks: { type: "ARRAY", items: { type: "OBJECT", properties: { id: { type: "STRING" }, text: { type: "STRING" } }, required: ["id", "text"] } },
     pictures: {
       type: "ARRAY",
       items: { type: "OBJECT", properties: { word: { type: "STRING" }, parts: { type: "ARRAY", items: { type: "STRING" } } }, required: ["word", "parts"] },
@@ -148,7 +149,7 @@ const STORY_SCHEMA = {
     music: { type: "ARRAY", items: { type: "STRING" } },
     style: { type: "STRING" },
   },
-  required: ["lines", "pictures", "music", "style"],
+  required: ["lines", "remarks", "pictures", "music", "style"],
 };
 
 interface Fact {
@@ -185,6 +186,11 @@ function validateStory(data: unknown, facts: Fact[], looks: string[]): unknown {
     const stickers = (Array.isArray(line.stickers) ? line.stickers : []).map((x) => words(x, 30)).filter(Boolean).slice(0, 3);
     return typeof line.id === "string" && ids.has(line.id) && text ? [{ id: line.id, text, stickers }] : [];
   });
+  const remarks = objects(raw.remarks).flatMap((x) => {
+    // deno-lint-ignore no-control-regex
+    const text = typeof x.text === "string" ? x.text.replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, 160) : "";
+    return typeof x.id === "string" && ids.has(x.id) && text ? [{ id: x.id, text }] : [];
+  }).slice(0, 4);
   const pictures = objects(raw.pictures).flatMap((p) => {
     const word = words(p.word, 30);
     return word ? [{ word, parts: (Array.isArray(p.parts) ? p.parts : []).map((x) => words(x, 30)).filter(Boolean).slice(0, 2) }] : [];
@@ -193,7 +199,7 @@ function validateStory(data: unknown, facts: Fact[], looks: string[]): unknown {
   if (pictures.length === 0 || music.length === 0) throw new ModelError("story reply was incomplete");
   // An unknown look is left out, and the app picks one itself.
   const style = typeof raw.style === "string" && looks.includes(raw.style.trim()) ? raw.style.trim() : null;
-  return { lines, pictures, music, style };
+  return { lines, remarks, pictures, music, style };
 }
 
 const isoDate = (value: unknown): value is string =>
@@ -311,6 +317,7 @@ serve(async (req) => {
     // Each look is "id: what it is"; an older app sends none.
     const looks = stringList(body.styles ?? [], "styles", 24);
     const recentStyles = stringList(body.recentStyles ?? [], "recentStyles", 6);
+    const remarkOn = stringList(body.remarkOn ?? [], "remarkOn", 40);
     const facts = factList(body.facts);
     const stickers = stringList(body.stickers, "stickers", 20);
     const label = typeof body.label === "string" ? body.label.slice(0, 60) : "";
@@ -318,7 +325,7 @@ serve(async (req) => {
     const season = typeof body.season === "string" ? body.season.slice(0, 20) : "";
     request = {
       system: STORY_SYSTEM,
-      user: `Current date: ${today}\nStory: ${label}\nFacts:\n${facts.map((f) => `- id: ${f.id} | KEY: ${f.key} | ${f.say}`).join("\n") || "none"}\nTitles watched: ${titles.join("; ") || "none"}\nGenres: ${genres.join("; ") || "none"}\nDecades released: ${decades.join("; ") || "none"}\nOriginal languages: ${languages.join("; ") || "none"}\nPlaces watched: ${places.join("; ") || "none"}\nFormats: ${formats.join("; ") || "none"}\nFestival: ${festival}\nSeason: ${season}\nStickers always available: ${stickers.join("; ") || "none"}\nLetters for the pictures: ${randomLetters()}\nRecent pictures (do not repeat): ${recentPictures.join("; ") || "none"}\nRecent music (do not repeat): ${recentMusic.join("; ") || "none"}\nBackground looks:\n${looks.join("\n") || "none"}\nRecent looks: ${recentStyles.join("; ") || "none"}`,
+      user: `Current date: ${today}\nStory: ${label}\nFacts:\n${facts.map((f) => `- id: ${f.id} | KEY: ${f.key} | ${f.say}`).join("\n") || "none"}\nRemark on: ${remarkOn.join(", ") || "none"}\nTitles watched: ${titles.join("; ") || "none"}\nGenres: ${genres.join("; ") || "none"}\nDecades released: ${decades.join("; ") || "none"}\nOriginal languages: ${languages.join("; ") || "none"}\nPlaces watched: ${places.join("; ") || "none"}\nFormats: ${formats.join("; ") || "none"}\nFestival: ${festival}\nSeason: ${season}\nStickers always available: ${stickers.join("; ") || "none"}\nLetters for the pictures: ${randomLetters()}\nRecent pictures (do not repeat): ${recentPictures.join("; ") || "none"}\nRecent music (do not repeat): ${recentMusic.join("; ") || "none"}\nBackground looks:\n${looks.join("\n") || "none"}\nRecent looks: ${recentStyles.join("; ") || "none"}`,
       geminiSchema: STORY_SCHEMA,
       jsonShape: STORY_SHAPE,
     };

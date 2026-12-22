@@ -24,6 +24,16 @@ export function isFaithful(line: string, slide: Pick<Slide, "big" | "say">): boo
   return !word || slide.say.toLowerCase().includes(word[0].toLowerCase());
 }
 
+const REMARK_LENGTH = 100;
+
+/** The AI's remark on a slide, when it is short and brings in no number that is not in the slide. */
+export function remarkOf(slide: Pick<Slide, "topic" | "big" | "say">, remarks: Record<string, string>): string | null {
+  const text = slide.topic ? remarks[slide.topic]?.trim().replace(/\.$/, "") : "";
+  if (!text || text.length > REMARK_LENGTH || NUMBER_WORDS.test(text)) return null;
+  const allowed = new Set(numbersIn(slide.say));
+  return numbersIn(text).every((n) => allowed.has(n)) ? text : null;
+}
+
 /** The sentence for a slide, split round its key part. The AI's wording when it is faithful, otherwise the slide's own. */
 export function headlineOf(slide: Slide, lines: Record<string, string> = {}): Headline {
   const ai = slide.topic ? lines[slide.topic] : undefined;

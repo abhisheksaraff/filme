@@ -139,12 +139,10 @@ export interface StoryPicturesProps {
   found: MediaPicture[];
   charms: string[];
   fallbackSessions: string[] | undefined;
-  /** The made-up story, which has no tickets or photos of yours. */
-  sample: boolean;
 }
 
-function StoryPictures({ slide, scene, active, clock, animate, ready, picks, found, charms, fallbackSessions, sample }: StoryPicturesProps) {
-  const memories = useStoryMemories(sample ? undefined : slide.sessionIds?.length ? slide.sessionIds : fallbackSessions);
+function StoryPictures({ slide, scene, active, clock, animate, ready, picks, found, charms, fallbackSessions }: StoryPicturesProps) {
+  const memories = useStoryMemories(slide.sessionIds?.length ? slide.sessionIds : fallbackSessions);
   // One for every ticket: the stubs you kept first, then a drawn one for each of the others.
   const tickets = useMemo((): Ticket[] | null => {
     if (slide.design?.type !== "tickets") return null;
@@ -160,7 +158,7 @@ function StoryPictures({ slide, scene, active, clock, animate, ready, picks, fou
     }
     return [...mine, ...drawn];
   }, [memories, slide.design]);
-  const shown = useMemo(() => scene.pictures.map((p): Shown => ({ url: tmdbImageUrl(p.posterPath, scene.pictures.length > MOST.cards ? "w185" : "w342"), title: p.title })), [scene.pictures]);
+  const shown = useMemo(() => scene.pictures.map((p): Shown => ({ url: (p.person ? ready.faces[p.title] : null) ?? tmdbImageUrl(p.posterPath, scene.pictures.length > MOST.cards ? "w185" : "w342"), title: p.title })), [scene.pictures, ready.faces]);
   const stills = useMemo(() => scene.stills.flatMap((path) => tmdbImageUrl(path, "w342") ?? []), [scene.stills]);
   // Nothing lies round the pictures until it is known what you have, so nothing changes places later.
   const extras = useMemo(
@@ -201,7 +199,7 @@ function StoryPictures({ slide, scene, active, clock, animate, ready, picks, fou
     <div aria-hidden className={`absolute inset-0 ${active ? (animate ? "story-arrive" : "") : "invisible"}`}>
       {(scene.layout === "wall" || scene.layout === "side") && <Run scene={scene} shown={shown} stills={stills} />}
       {scene.kind === "map" && point && (
-        <div className="absolute left-1/2 z-[3] h-[52cqw] w-[58cqw] -translate-x-1/2 -translate-y-1/2 -rotate-2" style={{ top: `${middle}cqw` }}>
+        <div className="absolute left-1/2 z-[3] h-[62cqw] w-[72cqw] -translate-x-1/2 -translate-y-1/2 -rotate-2" style={{ top: `${middle}cqw` }}>
           {/* The map's own corners are the frame's less its width, so the white edge is even all the way round. */}
           <div className="pic-pop isolate h-full w-full rounded-[5cqw] bg-white p-[1.3cqw] shadow-2xl" style={{ "--k": 0 } as CSSProperties}>
             <FlatMap points={[point]} focus={{ lon: point.longitude, lat: point.latitude, zoom: 14 }} still pinIcon="film" className="h-full !rounded-[3.7cqw]" />
@@ -226,7 +224,10 @@ function StoryPictures({ slide, scene, active, clock, animate, ready, picks, fou
               </span>
             )}
           </div>
-          {item.badge && <span className={`pic-pop absolute -top-[2.4cqw] flex h-[8.4cqw] min-w-[8.4cqw] items-center justify-center rounded-full bg-white px-[1.4cqw] text-[3.7cqw] font-bold text-neutral-950 shadow-lg ${item.x < 50 ? "-left-[2.4cqw]" : "-right-[2.4cqw]"}`}>{item.badge}</span>}
+          {item.marks?.map((m) => (
+            <span key={m.text} className={`pic-pop absolute flex items-center justify-center rounded-full bg-white font-bold text-neutral-950 shadow-lg ${m.big ? "-right-[10cqw] top-[9cqw] h-[17cqw] min-w-[17cqw] px-[3cqw] text-[7.6cqw]" : `h-[6.4cqw] min-w-[6.4cqw] px-[1.4cqw] text-[3cqw] ${m.at === "left" ? "-left-[2.4cqw] -top-[2.4cqw]" : "-bottom-[2cqw] -right-[3cqw]"}`}`}>{m.text}</span>
+          ))}
+          {item.name && <span className="pic-pop absolute left-1/2 top-full mt-[1.2cqw] w-max max-w-[28cqw] -translate-x-1/2 truncate rounded-full bg-[var(--panel)] px-[2.2cqw] py-[0.6cqw] text-[3.1cqw] leading-tight">{item.name}</span>}
         </div>
       ))}
       <Extras extras={extras} />

@@ -31,20 +31,24 @@ async function pointsFor(names: string[]): Promise<Record<string, VenuePoint>> {
   return res.ok ? Object.fromEntries(res.value.filter((p) => names.includes(p.name)).map((p) => [p.name, p])) : {};
 }
 
-async function faceOf(name: string): Promise<string | null> {
+/** `sure` leaves out near matches, for bands, whose names are easily taken for somebody else's. */
+async function faceOf(name: string, sure: boolean): Promise<string | null> {
   const res = await services.catalog.searchPeople(name);
-  const match = res.ok ? res.value.find((p) => p.name === name) ?? res.value[0] : undefined;
+  const match = res.ok ? res.value.find((p) => p.name.toLowerCase() === name.toLowerCase()) ?? (sure ? undefined : res.value[0]) : undefined;
   return tmdbImageUrl(match?.profilePath ?? null, "w342");
 }
 
 export async function readyPictures(slides: Slide[], posterOf: (sessionId: string) => string | null): Promise<StoryPictures> {
   const out: StoryPictures = { points: {}, faces: {} };
   const places = slides.flatMap((s) => (s.design?.type === "place" ? [s.design.name] : []));
-  const people = slides.flatMap((s) => (s.design?.type === "person" ? [s.design.name] : []));
+  const people = slides.flatMap((s) => [
+    ...(s.design?.type === "person" ? [{ name: s.design.name, sure: false }] : []),
+    ...(s.pictures ?? []).slice(0, MOST.named).flatMap((p) => (p.person ? [{ name: p.title, sure: true }] : [])),
+  ]);
   const paths = new Set(slides.flatMap((s) => [...picturesFor(s, posterOf).slice(0, MOST.wall).flatMap((p) => p.posterPath ?? []), ...(s.design?.type === "busy" ? s.design.stills ?? [] : []), ...(s.design?.type === "collection" ? [...s.design.posters, ...s.design.left].slice(0, MOST.panel) : [])]));
   const work = Promise.all([
     pointsFor(places).then((points) => { out.points = points; }).catch(() => undefined),
-    ...people.map((name) => faceOf(name).then(async (url) => {
+    ...people.map(({ name, sure }) => faceOf(name, sure).then(async (url) => {
       if (url) await loaded(url);
       out.faces[name] = url;
     }).catch(() => undefined)),

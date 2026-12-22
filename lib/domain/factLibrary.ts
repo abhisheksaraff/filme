@@ -101,11 +101,15 @@ export function roundCount(n: number): string {
   return (Math.round(n / step) * step).toLocaleString("en");
 }
 
+const count = (n: number) => n.toLocaleString("en");
+/** A number of days, in years once there are too many to picture. */
+const daysOf = (n: number) => (n >= 730 ? `${count(Math.round(n / 365))} years` : `${n} days`);
+
 /** All the facts that come out at a sensible size for this much watching. */
 export function timeFacts(minutes: number, movieMinutes: number): FunFact[] {
   const hours = minutes / 60;
   if (minutes < 30) return [];
-  const time = minutes < 120 ? `${minutes} minutes` : `${Math.round(hours)} hours`;
+  const time = minutes < 120 ? `${minutes} minutes` : `${Math.round(hours).toLocaleString("en")} hours`;
   const out: FunFact[] = [];
   const add = (group: string, id: string, key: string, say: string) => out.push({ id: `${group}-${id}`, group, key, say });
 
@@ -132,7 +136,7 @@ export function timeFacts(minutes: number, movieMinutes: number): FunFact[] {
   }
   for (const [animal, each] of SLEEPERS) {
     const n = Math.round(hours / each);
-    if (n >= 2) add("sleeper", animal.toLowerCase().replace(/\W+/g, "-"), `${n} days`, `${animal} takes ${n} days to sleep for ${time}.`);
+    if (n >= 2) add("sleeper", animal.toLowerCase().replace(/\W+/g, "-"), daysOf(n), `${animal} takes ${daysOf(n)} to sleep for ${time}.`);
   }
   // Thirty-five millimetre film runs at 27.4 metres a minute.
   const metres = movieMinutes * 27.4;
@@ -144,12 +148,12 @@ export function timeFacts(minutes: number, movieMinutes: number): FunFact[] {
     }
   }
   const orbits = Math.floor(minutes / 92);
-  if (orbits >= 2) add("space", "orbits", `${orbits} times`, `The space station circled the Earth ${orbits} times in this time frame.`);
+  if (orbits >= 2) add("space", "orbits", `${count(orbits)} times`, `The space station circled the Earth ${count(orbits)} times in this time frame.`);
   // Apollo 11 reached the Moon after about 76 hours.
   const moon = hours / 76;
-  if (moon >= 0.05) add("space", "apollo", moon < 1 ? `${Math.round(moon * 100)}%` : `${Math.floor(moon) === 1 ? "once" : `${Math.floor(moon)} times`}`,
-    moon < 1 ? `Apollo 11 would have been ${Math.round(moon * 100)}% of the way to the Moon after ${time}.` : `Apollo 11 could have reached the Moon ${Math.floor(moon) === 1 ? "once" : `${Math.floor(moon)} times`} in this time frame.`);
+  if (moon >= 0.05) add("space", "apollo", moon < 1 ? `${Math.round(moon * 100)}%` : `${Math.floor(moon) === 1 ? "once" : `${count(Math.floor(moon))} times`}`,
+    moon < 1 ? `Apollo 11 would have been ${Math.round(moon * 100)}% of the way to the Moon after ${time}.` : `Apollo 11 could have reached the Moon ${Math.floor(moon) === 1 ? "once" : `${count(Math.floor(moon))} times`} in this time frame.`);
   const sunlight = Math.floor(minutes / 8.3);
-  if (sunlight >= 2) add("space", "sunlight", `${sunlight} times`, `Sunlight could have made the trip from the Sun to the Earth ${sunlight} times.`);
+  if (sunlight >= 2) add("space", "sunlight", `${count(sunlight)} times`, `Sunlight could have made the trip from the Sun to the Earth ${count(sunlight)} times.`);
   return out;
 }

@@ -1,7 +1,7 @@
 // lib/story/savePicture.ts
 // Draws a story screen as a picture to keep: the same background, pictures, extras and words, laid out as on the phone.
 import { settled } from "@/components/StoryPictures";
-import { keySize } from "@/components/StoryWords";
+import { keySize, lineSize, oneLine } from "@/components/StoryWords";
 import { services } from "@/lib/services";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import type { Extra } from "@/lib/story/extras";
@@ -27,11 +27,13 @@ async function pictureAt(address: string): Promise<HTMLImageElement | null> {
   }
 }
 
-export async function savePicture({ page, scene, extras, person, time, name, font }: {
+export async function savePicture({ page, scene, extras, person, faces, time, name, font }: {
   page: StoryPage;
   scene: Scene;
   extras: Extra[];
   person?: { photo: string | null; name: string };
+  /** Photos found for people and bands, by name. */
+  faces: Record<string, string | null>;
   /** The moment of the background to keep. */
   time: number;
   /** The file's name. */
@@ -76,7 +78,23 @@ export async function savePicture({ page, scene, extras, person, time, name, fon
     ctx.restore();
   };
 
-  const shown = scene.pictures.map((p) => ({ url: tmdbImageUrl(p.posterPath, "w342"), title: p.title }));
+  const shown = scene.pictures.map((p) => ({ url: (p.person ? faces[p.title] : null) ?? tmdbImageUrl(p.posterPath, "w342"), title: p.title }));
+  const light = scene.view.style.ink[scene.view.variant] === "light";
+  /** A rounded mark with words in it, as wide as they need. */
+  const chip = (text: string, x: number, y: number, tall: number, back: string, front: string, weight: number) => {
+    ctx.save();
+    ctx.font = `${weight} ${tall * (weight > 400 ? 0.45 : 0.58)}px ${font.plain}`;
+    const w = Math.max(tall, Math.min(30 * UNIT, ctx.measureText(text).width) + tall * 0.6);
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - tall / 2, w, tall, tall / 2);
+    ctx.fillStyle = back;
+    ctx.fill();
+    ctx.fillStyle = front;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, x, y, w - tall * 0.4);
+    ctx.restore();
+  };
   /** A dark tile with words, for a title without a poster and for how many more there are. */
   const label = (item: Item) => {
     ctx.save();
@@ -118,6 +136,11 @@ export async function savePicture({ page, scene, extras, person, time, name, fon
       const img = item.src ? await pictureAt(item.src) : null;
       if (img) place(img, item.x, item.y, item.w, item.h, item.rot, { round: item.round });
       else if (item.more || item.text) label(item);
+      for (const m of item.marks ?? []) {
+        const size = (m.big ? 17 : 6.4) * UNIT, side = m.at === "left" ? -1 : 1;
+        chip(m.text, LEFT + (item.x + side * (item.w / 2 + (m.big ? 1.5 : -0.4))) * UNIT, (m.big ? item.y - item.h / 2 + 17.5 : item.y + side * (item.h / 2 - 1)) * UNIT, size, "#ffffff", "#17131c", 700);
+      }
+      if (item.name) chip(item.name, LEFT + item.x * UNIT, (item.y + item.h / 2 + 3.8) * UNIT, 5.4 * UNIT, light ? "rgba(14,11,20,0.74)" : "rgba(255,255,255,0.88)", light ? "#ffffff" : "#17131c", 400);
     }
   }
 
@@ -139,11 +162,22 @@ export async function savePicture({ page, scene, extras, person, time, name, fon
 
   // The words, measured first so they can be centred between the pictures.
   const side = scene.layout === "side";
-  const wide = (side ? 52 : 86) * UNIT;
+  const framed = scene.view.style.framed?.includes(scene.view.variant);
+  const wide = (side ? 52 : framed ? 72 : 86) * UNIT;
   const { before, key, after } = page.words;
+  const large = page.lines && page.lines.length > 1 ? page.lines.map((text, _, all) => ({ text, size: lineSize(all.length), whole: true })) : key ? [{ text: key, size: keySize(key, scene.layout), whole: oneLine(key, scene.layout) }] : [];
   const blocks = [
     { text: before, size: key ? 5.2 : 7.4, lead: key ? 1.35 : 1.25, font: font.serif, gap: 0, fade: 1 },
-    { text: key, size: key ? keySize(key, scene.layout) : 0, lead: 1.16, font: font.serif, gap: 0, fade: 1 },
+    ...large.map(({ text, size, whole }) => {
+      // Made smaller until its widest part fits, as on screen.
+      let now = size;
+      const widest = () => {
+        ctx.font = `400 ${now * UNIT}px ${font.serif}`;
+        return Math.max(...(whole ? [text] : text.split(/\s+/)).map((part) => ctx.measureText(part).width));
+      };
+      while (now > 4.5 && widest() > wide) now *= 0.96;
+      return { text, size: now, lead: 1.16, font: font.serif, gap: 0, fade: 1 };
+    }),
     { text: after, size: 5.2, lead: 1.35, font: font.serif, gap: 0, fade: 1 },
     { text: page.small ?? "", size: 3.9, lead: 1.4, font: font.plain, gap: 2.4, fade: 0.85 },
   ].filter((b) => b.text).map((b) => {
@@ -151,14 +185,14 @@ export async function savePicture({ page, scene, extras, person, time, name, fon
     const lines: string[] = [];
     for (const word of b.text.split(/\s+/)) {
       const longer = lines.length > 0 ? `${lines[lines.length - 1]} ${word}` : word;
-      if (lines.length > 0 && ctx.measureText(longer).width <= wide) lines[lines.length - 1] = longer;
+      if (lines.length > 0 && ctx.measureText(longer).width <= wide + 1) lines[lines.length - 1] = longer;
       else lines.push(word);
     }
     return { ...b, lines, tall: (lines.length * b.size * b.lead + b.gap) * UNIT };
   });
   const tall = blocks.reduce((sum, b) => sum + b.tall, 0);
   let y = scene.layout === "low" ? 0.6 * HEIGHT : scene.layout === "high" ? 0.18 * HEIGHT : (HEIGHT - tall) / 2;
-  const ink = scene.view.style.ink[scene.view.variant] === "light" ? "#ffffff" : "#17131c";
+  const ink = light ? "#ffffff" : "#17131c";
   ctx.textAlign = side ? "left" : "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = ink;

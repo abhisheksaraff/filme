@@ -51,7 +51,7 @@ export const edgeAiProvider: AiProvider = {
   },
 
   async storyTheme(input) {
-    const res = await callFunction<{ data: { lines?: unknown; pictures?: unknown; music?: unknown; style?: unknown } }>("ai", {
+    const res = await callFunction<{ data: { lines?: unknown; remarks?: unknown; pictures?: unknown; music?: unknown; style?: unknown } }>("ai", {
       task: "story",
       label: input.label,
       titles: input.titles.map((t) => t.slice(0, 80)),
@@ -64,6 +64,7 @@ export const edgeAiProvider: AiProvider = {
       season: input.season,
       facts: input.facts,
       stickers: input.stickers,
+      remarkOn: input.remarkOn,
       recentMusic: input.recentMusic.map((t) => t.slice(0, 80)),
       recentPictures: input.recentPictures.map((t) => t.slice(0, 40)),
       styles: input.styles,
@@ -85,7 +86,9 @@ export const edgeAiProvider: AiProvider = {
     const music = strings(res.value.data?.music, 4);
     if (pictures.length === 0 || music.length === 0) return fail("The AI gave no story theme.");
     const style = styleById(typeof res.value.data?.style === "string" ? res.value.data.style : null)?.id ?? null;
-    return ok({ lines, picks, pictures, music, style });
+    // Left out when the server is an older one, so the story asks again later.
+    const remarks = Array.isArray(res.value.data?.remarks) ? Object.fromEntries(objects(res.value.data.remarks).flatMap((x) => (typeof x.id === "string" && typeof x.text === "string" ? [[x.id, x.text.trim().slice(0, 160)]] : []))) : undefined;
+    return ok({ lines, remarks, picks, pictures, music, style });
   },
 
   async askLog(question) {

@@ -29,8 +29,8 @@ const MEDIA_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 /** Stories saved without stickers look for them again, but not more than once a day. */
 const RETRY_MS = 24 * 60 * 60 * 1000;
 // The number in each key goes up when what is saved changes shape or an older answer should not be used again.
-const themeKey = (storyKey: string) => `story-theme4:${storyKey}`;
-const mediaKey = (storyKey: string) => `story-media4:${storyKey}`;
+const themeKey = (storyKey: string) => `story-theme5:${storyKey}`;
+const mediaKey = (storyKey: string) => `story-media5:${storyKey}`;
 /** What the last few stories used, so the next one is told to pick something else. */
 const RECENT_MUSIC = { key: "filme-story-music2", max: 12 };
 const RECENT_PICTURES = { key: "filme-story-pictures", max: 24 };
@@ -104,6 +104,7 @@ export function storyThemeInput(rows: StatRow[], slides: Slide[], mood: Mood, ki
   return {
     label: storyTitle(kind, period),
     facts: storyFacts(rows, kind, period, slides),
+    remarkOn: slides.flatMap((s) => (s.topic ? [s.topic] : [])),
     stickers: [...ART_NAMES, ...mood.stickers],
     titles: mostCommon(these.map((row) => row.title), 25),
     genres: mostCommon(these.flatMap((row) => row.genres), 8),
@@ -169,7 +170,8 @@ async function askTheme(storyKey: string, input: StoryInput): Promise<Result<Sto
       return res;
     }
     console.info("[story ai]", `${storyKey}: the AI answered`, res.value);
-    writeStored(themeKey(storyKey), res.value);
+    // An answer without asides came from a server not yet updated; it is used but asked for again next time.
+    if (res.value.remarks) writeStored(themeKey(storyKey), res.value);
     rememberRecent(RECENT_MUSIC, res.value.music);
     rememberRecent(RECENT_PICTURES, res.value.pictures.map((p) => p.word));
     if (res.value.style) rememberRecent(RECENT_STYLES, [res.value.style]);

@@ -66,11 +66,11 @@ function eraSlide(rows: StatRow[]): Slide | null {
     heading: "Your era",
     topic: "era",
     big: String(average),
-    say: `Your titles come from around ${average} on average`,
+    say: `Your ${titles.every((t) => t.rows[0].category === "Movie") ? "movies" : titles.every((t) => t.rows[0].category === "TV Show") ? "shows" : "movies and shows"} came out around ${average} on average`,
     factKey: oldest.title,
     fact: oldest.year < average ? `The oldest was ${oldest.title}, from ${oldest.year}.` : null,
     posterPath: oldest.posterPath,
-    sessionIds: oldest.rows.map((r) => r.id),
+    sessionIds: [oldest, ...titles.filter((t) => t !== oldest)].map((t) => t.rows[0].id),
   };
 }
 
@@ -164,7 +164,7 @@ function personSlide(rows: StatRow[]): Slide | null {
     heading: "Seen the most of",
     topic: "person",
     big: top[0],
-    say: `${top[0]} was part of ${top[1].size} of your titles`,
+    say: `${top[0]} was part of ${top[1].size} of your ${theirs.every((r) => r.category === "Movie") ? "movies" : theirs.every((r) => r.category === "TV Show") ? "shows" : "titles"}`,
     fact: `You saw their work in ${names[0]} and ${names[1]}.`,
     posterPath: null,
     sessionIds: theirs.map((r) => r.id),

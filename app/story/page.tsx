@@ -18,12 +18,8 @@ import { useStoryMedia } from "@/hooks/useStoryMedia";
 import { knownMemories } from "@/hooks/useStoryMemories";
 import { storyMusicWanted, useStoryMusic } from "@/hooks/useStoryMusic";
 import { useStoryTheme } from "@/hooks/useStoryTheme";
-import { forgetStory, storySeed, storyThemeInput, styleFor, themeWithoutAi } from "@/lib/storyLoaders";
+import { forgetStory, storySeed, storyThemeInput, styleFor } from "@/lib/storyLoaders";
 import { factSource, noteFact } from "@/lib/domain/publicFacts";
-import { STORY_STYLES } from "@/lib/domain/storyStyles";
-import { sampleStory } from "@/lib/story/sample";
-import { keptTracks, preloadTrack } from "@/lib/storyAudio";
-import type { MediaTrack } from "@/lib/ports/media";
 import { StoryClock } from "@/lib/story/clock";
 import { extrasFor } from "@/lib/story/extras";
 import { scenesFor } from "@/lib/story/layout";
@@ -49,7 +45,6 @@ const WORDS_WAIT_SAME = 40;
 
 /** With more screens than this the bars along the top become one. */
 const MANY_PAGES = 40;
-const NO_TRACKS: MediaTrack[] = [];
 
 function isKind(value: string | null): value is StoryKind {
   return value === "day" || value === "month" || value === "year";
@@ -64,9 +59,7 @@ function StoryView() {
   const params = useSearchParams();
   const kind = params.get("kind");
   const period = params.get("period") ?? "";
-  /** The made-up story with every kind of card, opened from Profile. */
-  const sample = kind === "sample";
-  const valid = sample || (isKind(kind) && validPeriod(kind, period));
+  const valid = isKind(kind) && validPeriod(kind, period);
 
   const [slides, setSlides] = useState<Slide[] | null>(null);
   // Your viewings, for telling the AI what the story is about.
@@ -82,10 +75,8 @@ function StoryView() {
   /** False until the first tap on the "Tap to play" screen, which lets the phone start the sound; with the music off there is no need for it. */
   const [started, setStarted] = useState(() => params.get("go") === "1" || !storyMusicWanted());
   const [animate] = useState(() => readCachedAppearance().animationsEnabled);
-  /** A story keeps its number, so its backgrounds, layouts and stickers are the same every time; the sample takes a new one each time. */
-  const [seed] = useState(() => (isKind(kind) && period ? storySeed(`${kind}:${period}`) : 1 + Math.floor(Math.random() * 1_000_000_000)));
-  /** Songs already on the phone, in a random order, for the sample story. */
-  const [kept, setKept] = useState<MediaTrack[] | null>(null);
+  /** A story keeps its number, so its backgrounds, layouts and stickers are the same every time. */
+  const [seed] = useState(() => (valid ? storySeed(`${kind}:${period}`) : 1));
   /** Moves the background and the pictures, together. */
   const [clock] = useState(() => new StoryClock());
   /** The map's place, the person's photo and the posters, fetched before the story opens. */
@@ -95,7 +86,7 @@ function StoryView() {
     if (!valid) return null;
     return isKind(kind) ? moodFor(kind, period, readCachedMoving()) : null;
   }, [valid, kind, period]);
-  const storyKey = valid && !sample ? `${kind}:${period}` : null;
+  const storyKey = valid ? `${kind}:${period}` : null;
   // What the AI is told: the story's own headlines, once they are known. The searches wait for its answer.
   const themeInput = useMemo(
     () =>
@@ -104,31 +95,16 @@ function StoryView() {
   );
   const themeState = useStoryTheme(storyKey, themeInput);
   const media = useStoryMedia(storyKey, mood, themeState.theme, themeState.fromAi);
-  const music = useStoryMusic(sample ? kept ?? NO_TRACKS : media.tracks);
+  const music = useStoryMusic(media.tracks);
   /** A festival's own drawn charms, for its slides where the AI chose nothing. */
   const charms = useMemo(() => (mood?.holiday ? CHARMS[mood.holiday.slug] ?? [] : []).filter((n) => n !== "icon" && ACCENTS[n]), [mood]);
 
   useEffect(() => {
     if (!ready || !valid) return;
     let cancelled = false;
-    loadStatRows().then(async (res) => {
+    loadStatRows().then((res) => {
       if (cancelled) return;
       if (!res.ok) return setProblem(res.error);
-      if (sample) {
-        const [points, tracks] = await Promise.all([services.browse.venuePoints(), keptTracks()]);
-        // A new song each time, from the ones other stories kept.
-        for (let i = tracks.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [tracks[i], tracks[j]] = [tracks[j], tracks[i]];
-        }
-        await preloadTrack(tracks);
-        if (cancelled) return;
-        const made = sampleStory(res.value, points.ok ? points.value[0]?.name ?? null : null);
-        setKept(tracks);
-        setRows(made.rows);
-        setSlides(made.slides);
-        return;
-      }
       setRows(res.value);
       if (isKind(kind)) void loadStorySlides(res.value, kind, period, seed).then((built) => {
         if (!cancelled) setSlides(built);
@@ -137,7 +113,7 @@ function StoryView() {
     return () => {
       cancelled = true;
     };
-  }, [ready, valid, sample, kind, period, seed]);
+  }, [ready, valid, kind, period, seed]);
 
   const posterOf = useMemo(() => {
     const byId = new Map(rows.map((row) => [row.id, row.posterPath]));
@@ -154,10 +130,9 @@ function StoryView() {
     };
   }, [slides, posterOf]);
 
-  const [plain] = useState(themeWithoutAi);
-  const theme = sample ? plain : themeState.theme;
-  const style = useMemo(() => (sample ? STORY_STYLES[seed % STORY_STYLES.length] : storyKey && theme ? styleFor(storyKey, theme) : null), [sample, seed, storyKey, theme]);
-  const pages = useMemo(() => (slides && theme ? pagesOf(slides, theme.lines) : []), [slides, theme]);
+  const theme = themeState.theme;
+  const style = useMemo(() => (storyKey && theme ? styleFor(storyKey, theme) : null), [storyKey, theme]);
+  const pages = useMemo(() => (slides && theme ? pagesOf(slides, theme.lines, theme.remarks) : []), [slides, theme]);
   const scenes = useMemo(
     () => (style && pictures ? scenesFor({ pages, style, seed, posterOf, hasMap: (name) => name in pictures.points }) : []),
     [pages, style, seed, posterOf, pictures],
@@ -175,7 +150,7 @@ function StoryView() {
   const [taps, setTaps] = useState(0);
   const lastIndex = Math.max(0, pages.length - 1);
   /** Everything it needs is here. */
-  const loaded = [theme !== null, sample ? kept !== null : media.ready, pictures !== null];
+  const loaded = [theme !== null, media.ready, pictures !== null];
   const opened = loaded.every(Boolean);
   /** The story is on screen and going, not still behind its loading circle. */
   const running = started && revealed && opened;
@@ -214,8 +189,8 @@ function StoryView() {
   // A fun fact counts as seen once it is on screen, so the next story picks another.
   const factNow = running && pages[index]?.fun ? pages[index].slide.fun?.id : undefined;
   useEffect(() => {
-    if (factNow && !sample) noteFact(factNow);
-  }, [factNow, sample]);
+    if (factNow) noteFact(factNow);
+  }, [factNow]);
 
   /** Starts counting towards a hold, except on buttons that do something of their own. */
   function press(target: EventTarget) {
@@ -287,7 +262,8 @@ function StoryView() {
     const memories = knownMemories(slide.sessionIds?.length ? slide.sessionIds : slides?.[0]?.sessionIds);
     const words = button.closest("main")?.querySelector(".font-serif");
     void savePicture({
-      page, scene, time: clock.now, name: `filme-${period || "sample"}-${index + 1}.png`,
+      page, scene, time: clock.now, name: `filme-${period}-${index + 1}.png`,
+      faces: pictures.faces,
       extras: extrasFor({ picks: picksFor(slide.topic), found: media.stickers, charms, memories, layout: scene.layout, panel: scene.kind === "panel", crowded: scene.crowded, seed: scene.seed }),
       person: slide.design?.type === "person" ? { name: slide.design.name, photo: pictures.faces[slide.design.name] ?? null } : undefined,
       font: { serif: words ? getComputedStyle(words).fontFamily : "serif", plain: getComputedStyle(button).fontFamily },
@@ -352,7 +328,7 @@ function StoryView() {
               <div className="story-stage">
                 {[page.scene, page.scene + 1].filter((n) => scenes[n]).map((n) => (
                   <StoryPictures key={n} slide={slides[n]} scene={scenes[n]} active={live && n === page.scene} clock={clock} animate={animate} ready={pictures}
-                    picks={picksFor(slides[n].topic)} found={media.stickers} charms={charms} fallbackSessions={slides[0]?.sessionIds} sample={sample} />
+                    picks={picksFor(slides[n].topic)} found={media.stickers} charms={charms} fallbackSessions={slides[0]?.sessionIds} />
                 ))}
               </div>
             )}
@@ -376,7 +352,7 @@ function StoryView() {
               ))}
             </div>
             <div data-nohold className={`relative z-20 flex items-center justify-between px-4 py-3 text-sm ${started ? "" : "invisible"}`}>
-              <span className="min-w-0 truncate opacity-85">{isKind(kind) ? storyTitle(kind, period) : page?.slide.heading ?? ""}{mood?.holiday ? ` · ${mood.holiday.name}` : ""}</span>
+              <span className="min-w-0 truncate opacity-85">{isKind(kind) ? storyTitle(kind, period) : ""}{mood?.holiday ? ` · ${mood.holiday.name}` : ""}</span>
               <span className="flex shrink-0 items-center gap-3 opacity-85">
                 <button type="button" aria-label={paused ? "Play the story" : "Pause the story"} onClick={(e) => { e.stopPropagation(); setPaused((p) => !p); }} className="px-2">
                   <Icon name={paused ? "play" : "pause"} size={22} />
@@ -398,7 +374,8 @@ function StoryView() {
 
             {page && scene && live && (
               <div className="story-stage z-20">
-                <StoryWords key={index} page={page} layout={scene.layout} look={animate ? scene.view.style.words : null} wait={same ? WORDS_WAIT_SAME : WORDS_WAIT} />
+                <StoryWords key={index} page={page} layout={scene.layout} look={animate ? scene.view.style.words : null} wait={same ? WORDS_WAIT_SAME : WORDS_WAIT}
+                  framed={scene.view.style.framed?.includes(scene.view.variant) ?? false} />
               </div>
             )}
             {last && live && credits.length > 0 && (
