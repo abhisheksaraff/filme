@@ -1,6 +1,6 @@
 // lib/adapters/tmdb/EdgeCatalog.ts
 // Asks TMDB questions through the `tmdb` Edge Function so the key never reaches the phone.
-import type { BrowseSpec, Catalog, CatalogCredit, CatalogDetails, CatalogHit, CatalogKind, CatalogMatch, CatalogPerson, CatalogPersonHit, EpisodePerson, EpisodeRef, ListedTitle, SeasonDetail, ShowStatus } from "@/lib/ports/catalog";
+import type { BrowseSpec, Catalog, CatalogCredit, CatalogDetails, CatalogHit, CatalogKind, CatalogMatch, CatalogPerson, CatalogPersonHit, EpisodeRef, ListedTitle, ScopeCredit, SeasonDetail, ShowStatus } from "@/lib/ports/catalog";
 import { fail, ok, type Result } from "@/lib/ports/result";
 import { callFunction } from "../supabase/functions";
 import { readStored, writeStored } from "@/lib/persistentCache";
@@ -116,7 +116,22 @@ const SORT_BY = /^[a-z_]+\.(asc|desc)$/;
 
 /** Seasons already fetched this session; a season page and the progress bars share them. */
 const seasonCache = new Map<string, SeasonDetail>();
-const episodePeopleCache = new Map<string, EpisodePerson[]>();
+
+/** Most cast members kept for one season or episode; a long season has hundreds of one-line parts. */
+const MAX_SCOPE_CAST = 150;
+
+/** The app's own role for a TMDB crew job, or null for jobs it does not list. */
+function crewRole(job: string | undefined): CatalogCredit["role"] | null {
+  if (job === "Director") return "director";
+  if (job === "Producer" || job === "Executive Producer") return "producer";
+  return job === "Writer" || job === "Teleplay" || job === "Screenplay" || job === "Story" ? "writer" : null;
+}
+
+/** Episodes shown so far, or all of them when none has a date yet; a season still running is measured by what has aired. */
+function airedCount(dates: (string | null | undefined)[]): number {
+  const today = localDay();
+  return dates.filter((d) => d && d <= today).length || dates.length;
+}
 
 const rawCatalog: Catalog = {
   search,
@@ -314,30 +329,65 @@ const rawCatalog: Catalog = {
     return ok(detail);
   },
 
-  async episodePeople(tmdbId, season, episode) {
-    const key = `${tmdbId}:${season}:${episode}`;
-    const hit = episodePeopleCache.get(key);
-    if (hit) return ok(hit);
-    type Row = { id: number; name: string; profile_path?: string | null; character?: string | null; job?: string };
-    type Body = { cast?: Row[]; guest_stars?: Row[]; crew?: Row[] };
-    const base = `/tv/${tmdbId}/season/${season}/episode/${episode}`;
-    // The credits path has the regular cast too; the plain episode path (always allowed) has guest stars and crew only.
-    let res = await callFunction<Body>("tmdb", { path: `${base}/credits` });
-    if (!res.ok) res = await callFunction<Body>("tmdb", { path: base });
-    if (!res.ok) return fail(res.error);
-    const person = (r: Row, group: string): EpisodePerson => ({ tmdbId: r.id, name: r.name, profilePath: r.profile_path ?? null, group, note: r.character || null });
-    const crew = res.value.crew ?? [];
-    const people: EpisodePerson[] = [
-      ...(res.value.cast ?? []).slice(0, 12).map((r) => person(r, "Cast")),
-      ...(res.value.guest_stars ?? []).slice(0, 12).map((r) => person(r, "Guest stars")),
-      ...crew.filter((r) => r.job === "Director").map((r) => person(r, "Director")),
-      ...crew.filter((r) => r.job === "Writer" || r.job === "Teleplay" || r.job === "Story" || r.job === "Screenplay").map((r) => person(r, "Writer")),
-    ];
-    // Someone who wrote and directed appears under each heading, but never twice under the same one.
-    const seen = new Set<string>();
-    const unique = people.filter((p) => (seen.has(`${p.group}:${p.tmdbId}`) ? false : (seen.add(`${p.group}:${p.tmdbId}`), true)));
-    episodePeopleCache.set(key, unique);
-    return ok(unique);
+  async scopePeople(tmdbId, season, episode) {
+    type Row = { id: number; name: string; profile_path?: string | null; character?: string | null; order?: number; job?: string };
+    const credit = (r: Row, role: CatalogCredit["role"], episodes: number, guest: boolean): ScopeCredit =>
+      ({ tmdbId: r.id, name: r.name, role, character: role === "actor" ? r.character || null : null, order: null, profilePath: r.profile_path ?? null, episodes, guest });
+
+    let total: number;
+    let people: ScopeCredit[];
+    if (episode !== null) {
+      type Body = { cast?: Row[]; guest_stars?: Row[]; crew?: Row[] };
+      const [res, whole] = await Promise.all([
+        callFunction<Body>("tmdb", { path: `/tv/${tmdbId}/season/${season}/episode/${episode}/credits` }),
+        rawCatalog.season(tmdbId, season),
+      ]);
+      if (!res.ok) return fail(res.error);
+      if (!whole.ok) return fail(whole.error);
+      total = airedCount(whole.value.episodes.map((e) => e.airDate));
+      people = [
+        ...(res.value.cast ?? []).map((r) => credit(r, "actor", 1, false)),
+        ...(res.value.guest_stars ?? []).map((r) => credit(r, "actor", 1, true)),
+        ...(res.value.crew ?? []).flatMap((r) => {
+          const role = crewRole(r.job);
+          return role ? [credit(r, role, 1, false)] : [];
+        }),
+      ];
+    } else {
+      type Whole = Row & { total_episode_count?: number; roles?: { character?: string; episode_count?: number }[]; jobs?: { job: string; episode_count?: number }[] };
+      const res = await callFunction<{ episodes?: { air_date?: string | null }[]; aggregate_credits?: { cast?: Whole[]; crew?: Whole[] } }>("tmdb", {
+        path: `/tv/${tmdbId}/season/${season}`,
+        params: { append_to_response: "aggregate_credits" },
+      });
+      if (!res.ok) return fail(res.error);
+      total = airedCount((res.value.episodes ?? []).map((e) => e.air_date));
+      const half = (episodes: number) => episodes * 2 < total;
+      const cast = [...(res.value.aggregate_credits?.cast ?? [])].sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).map((r) => {
+        const episodes = r.total_episode_count ?? 1;
+        return credit({ ...r, character: r.roles?.[0]?.character }, "actor", episodes, half(episodes));
+      });
+      // The regulars first, in billing order, then those who came by for an episode or two.
+      people = [
+        ...cast.filter((p) => !p.guest),
+        ...cast.filter((p) => p.guest),
+        ...(res.value.aggregate_credits?.crew ?? []).flatMap((r) => (r.jobs ?? []).flatMap((j) => {
+          const role = crewRole(j.job);
+          return role ? [credit(r, role, j.episode_count ?? 1, half(j.episode_count ?? 1))] : [];
+        })).sort((a, b) => b.episodes - a.episodes),
+      ];
+    }
+
+    // Once per role: someone who wrote the story and the script is one writer, with the larger of the two counts.
+    const once = new Map<string, ScopeCredit>();
+    for (const p of people) {
+      const key = `${p.role}:${p.tmdbId}`;
+      const had = once.get(key);
+      if (!had) once.set(key, p);
+      else if (p.episodes > had.episodes) once.set(key, { ...had, episodes: p.episodes, guest: had.guest && p.guest });
+    }
+    const unique = [...once.values()];
+    const actors = unique.filter((p) => p.role === "actor").slice(0, MAX_SCOPE_CAST).map((p, i) => ({ ...p, order: i }));
+    return ok({ total: Math.max(total, 1), people: [...actors, ...unique.filter((p) => p.role !== "actor")] });
   },
 
   async images(match) {
@@ -541,6 +591,7 @@ export const edgeCatalog: Catalog = {
   ...rawCatalog,
   // "details3": answers kept before the collection and the box office were added are left behind.
   details: (match) => remember(`details3:${match.kind}:${match.tmdbId}`, () => rawCatalog.details(match), DAY_MS, true),
+  scopePeople: (id, season, episode) => remember(`people:${id}:${season}:${episode ?? "all"}`, () => rawCatalog.scopePeople(id, season, episode), DAY_MS),
   collection: (id) => remember(`collection:${id}`, () => rawCatalog.collection(id), 6 * 60 * MINUTE, true),
   images: (match) => remember(`images:${match.kind}:${match.tmdbId}`, () => rawCatalog.images(match), DAY_MS, true),
   pictures: (of) => remember(`pictures:${JSON.stringify(of)}`, () => rawCatalog.pictures(of), DAY_MS, true),

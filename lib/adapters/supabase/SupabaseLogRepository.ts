@@ -7,7 +7,10 @@ import type { StatRow } from "@/lib/domain/stats";
 import type { CatalogMatch } from "@/lib/ports/catalog";
 import type { CollectionViewing, DeletedEntry, LogRepository, OwnHit, RecentEntry, TitleDetail, ViewingSummary } from "@/lib/ports/log";
 import { fail, ok, type Result } from "@/lib/ports/result";
+import { tidyVisit } from "@/lib/domain/ticketText";
+import { creditFor, type WatchedPart } from "@/lib/domain/credit";
 import { getSupabase } from "./client";
+import { allRows, syncedScopes } from "./scopePeople";
 import { putWithFallback, storeFor } from "@/lib/files";
 import { lastHomeVenue } from "./venues";
 import { defaultVenueType, effectiveVenueType, normalizeVenueType, type VenueType } from "@/lib/domain/venueTypes";
@@ -275,12 +278,50 @@ function toCollectionViewing(row: Record<string, unknown>): CollectionViewing {
   };
 }
 
+/** Billing up to here is read for a season or episode, so its guests can be found; only the first ten count in the statistics, as for a film. */
+const SCOPE_BILLED = 29;
+
+/** Gives show viewings the people of the very season or episode watched, where they have been looked up; the others keep the show's own. */
+async function attachScopePeople(rows: StatRow[]): Promise<void> {
+  if (!rows.some((r) => r.category === "TV Show")) return;
+  const [scopes, people] = await Promise.all([
+    syncedScopes(),
+    allRows<{ media_id: string; season: number; episode: number; role: string; billing_order: number | null; episodes: number; person: unknown }>((from, to) => getSupabase()
+      .from("scope_people")
+      .select("media_id, season, episode, person_id, role, billing_order, episodes, person:people(name)")
+      .in("role", ["actor", "director"])
+      .eq("removed", false)
+      .or(`role.neq.actor,billing_order.lte.${SCOPE_BILLED}`)
+      .order("media_id").order("season").order("episode").order("person_id").order("role").range(from, to)),
+  ]);
+  if (!scopes || !people) return;
+  const known = new Map<string, WatchedPart>();
+  for (const s of scopes) known.set(`${s.mediaId}:${s.season}:${s.episode}`, { total: s.total, people: [] });
+  for (const p of people) {
+    const name = one<{ name: string }>(p.person as never)?.name;
+    if (!name) continue;
+    known.get(`${p.media_id}:${p.season}:${p.episode}`)?.people.push({ name, role: p.role as "actor" | "director", episodes: p.episodes, counts: p.role !== "actor" || (p.billing_order ?? 0) <= 9 });
+  }
+  const seasonsOf = new Map<string, number[]>();
+  for (const s of scopes) if (s.episode === 0) seasonsOf.set(s.mediaId, [...(seasonsOf.get(s.mediaId) ?? []), s.season]);
+
+  for (const row of rows) {
+    if (row.category !== "TV Show") continue;
+    // A whole series is the seasons it covered, once all of them are known.
+    const seasons = row.season !== null ? [row.season] : (seasonsOf.get(row.mediaId) ?? []).sort((a, b) => a - b).slice(0, row.seasons || undefined);
+    if (row.season === null && seasons.length < Math.max(1, row.seasons)) continue;
+    const parts = seasons.flatMap((season) => known.get(`${row.mediaId}:${season}:${row.season !== null ? row.episode ?? 0 : 0}`) ?? []);
+    if (parts.length === 0 || parts.every((part) => part.people.length === 0)) continue;
+    Object.assign(row, creditFor(parts, row.season !== null && row.episode !== null));
+  }
+}
+
 export const supabaseLogRepository: LogRepository = {
   async saveEntry(input, stubs) {
     // Validate again here: the form is not the only thing that could call this.
     const parsed = logEntrySchema.safeParse(input);
     if (!parsed.success) return fail("Some fields are not valid.");
-    const entry = parsed.data;
+    const entry = tidyVisit(parsed.data);
 
     const db = getSupabase();
     const { data: auth } = await db.auth.getSession();
@@ -575,16 +616,17 @@ export const supabaseLogRepository: LogRepository = {
   async updateViewing(id, input) {
     const parsed = logEntrySchema.safeParse(input);
     if (!parsed.success) return fail("Some fields are not valid.");
+    const entry = tidyVisit(parsed.data);
     const db = getSupabase();
 
     // The title or type may have changed, so find (or create) the title again and point the viewing at it.
-    const media = await findOrCreateMedia(db, parsed.data);
+    const media = await findOrCreateMedia(db, entry);
     if (!media.ok) return media;
-    const venue = await findOrCreateVenue(db, parsed.data);
+    const venue = await findOrCreateVenue(db, entry);
     if (!venue.ok) return venue;
     const { error } = await db
       .from("watch_sessions")
-      .update({ media_id: media.value, venue_id: venue.value.id, venue_type: venue.value.type, ...sessionColumns(parsed.data) })
+      .update({ media_id: media.value, venue_id: venue.value.id, venue_type: venue.value.type, ...sessionColumns(entry) })
       .eq("id", id);
     return error ? fail("Could not save your changes.") : ok({ mediaId: media.value });
   },
@@ -774,17 +816,19 @@ export const supabaseLogRepository: LogRepository = {
       const chunk = mediaIds.slice(i, i + 200);
       const [g, p] = await Promise.all([
         db.from("media_genres").select("media_id, genre:genres(name)").in("media_id", chunk),
-        db.from("media_people").select("media_id, role, billing_order, person:people(name)").in("media_id", chunk),
+        allRows<{ media_id: string; role: string; person: unknown }>((from, to) => db.from("media_people").select("media_id, person_id, role, person:people(name)").in("media_id", chunk)
+          .in("role", ["actor", "director", "performer", "opener"])
+          // Only the top-billed cast count as "actors" so extras do not swamp the numbers.
+          .or("role.neq.actor,billing_order.is.null,billing_order.lte.9")
+          .order("media_id").order("person_id").order("role").range(from, to)),
       ]);
       for (const row of g.data ?? []) {
         const name = one<{ name: string }>(row.genre)?.name;
         if (name) genres.set(row.media_id, [...(genres.get(row.media_id) ?? []), name]);
       }
-      for (const row of p.data ?? []) {
-        const name = one<{ name: string }>(row.person)?.name;
-        // Only the top-billed cast count as "actors" so extras do not swamp the numbers.
-        if (!name || (row.role === "actor" && (row.billing_order ?? 0) > 9)) continue;
-        people.set(row.media_id, [...(people.get(row.media_id) ?? []), { role: row.role as string, name }]);
+      for (const row of p ?? []) {
+        const name = one<{ name: string }>(row.person as never)?.name;
+        if (name) people.set(row.media_id, [...(people.get(row.media_id) ?? []), { role: row.role, name }]);
       }
     }
     for (const row of rows) {
@@ -794,6 +838,7 @@ export const supabaseLogRepository: LogRepository = {
       row.actors = credits.filter((c) => c.role === "actor").map((c) => c.name);
       row.performers = credits.filter((c) => c.role === "performer" || c.role === "opener").map((c) => c.name);
     }
+    await attachScopePeople(rows);
     return ok(rows);
   },
 };

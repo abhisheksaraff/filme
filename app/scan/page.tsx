@@ -23,6 +23,7 @@ import {
   EMPTY_DRAFT,
   changesFromMatch,
   draftFromExtraction,
+  fillFromScan,
   entryFromDraft,
   mediaFromCatalog,
   peopleFromMatch,
@@ -35,8 +36,10 @@ import CropDialog from "@/components/CropDialog";
 import { convertImage, PHOTO_PRESET, STUB_PRESET } from "@/lib/images/convert";
 import { takePrefill } from "@/lib/logPrefill";
 import { withCoverage } from "@/lib/logShow";
-import type { CatalogDetails, CatalogHit } from "@/lib/ports/catalog";
-import { savePeople, syncCredits } from "@/lib/credits";
+import type { CatalogCredit, CatalogDetails, CatalogHit } from "@/lib/ports/catalog";
+import { useScopePeople } from "@/hooks/useScopePeople";
+import { syncCredits } from "@/lib/credits";
+import { saveViewingPeople } from "@/lib/scopePeople";
 import { services } from "@/lib/services";
 import { forgetEntry, recallEntry, rememberEntry } from "@/lib/entryMemory";
 import { normalizeVenueType } from "@/lib/domain/venueTypes";
@@ -70,6 +73,10 @@ function ScanView() {
 
   const [draft, setDraft] = useState<EntryDraft>(kept?.draft ?? EMPTY_DRAFT);
   const [match, setMatch] = useState<CatalogDetails | null>(kept?.match ?? null);
+  /** For a season or episode of the match: the people of that very one, which the rows were filled with instead of the show's. */
+  const [scoped, setScoped] = useState<CatalogCredit[] | null>(null);
+  /** Counts the scans that filled the form in, so the extra details open to show what they found. */
+  const [scans, setScans] = useState(0);
   // The title in your log this entry was started from, when it is not on TMDB, with the name and type it had then.
   const [own, setOwn] = useState<{ mediaId: string; title: string; category: string } | null>(kept?.own ?? null);
   const [hits, setHits] = useState<CatalogHit[]>([]);
@@ -132,15 +139,19 @@ function ScanView() {
   async function autoMatch(title: string, category: EntryDraft["category"]) {
     const found = await services.catalog.findClosest(title, category);
     if (!found.ok) return setProblem(found.error);
-    if (!found.value) return;
+    if (!found.value || isLinked(found.value)) return;
     const details = await services.catalog.details(found.value);
     if (details.ok) adopt(details.value);
     else setProblem(details.error);
   }
 
+  /** The title already linked, whose rows are filled for the season or episode in the form. */
+  const isLinked = (hit: { tmdbId: number; kind: string }) => match?.tmdbId === hit.tmdbId && match.category === hit.kind;
+
   /** Makes a TMDB title the match and fills the cast and crew rows from it. */
   function adopt(details: CatalogDetails) {
     setMatch(details);
+    setScoped(null);
     setDraft((current) => ({ ...current, people: peopleFromMatch(current.people, details) }));
   }
 
@@ -162,8 +173,8 @@ function ScanView() {
     const details = await services.catalog.details(hit);
     setBusy(null);
     if (!details.ok) return setProblem(details.error);
-    setMatch(details.value);
-    setDraft((current) => ({ ...current, title: titleAfterPick(current.title, details.value.title), category: hit.kind, people: peopleFromMatch(current.people, details.value) }));
+    setDraft((current) => ({ ...current, title: titleAfterPick(current.title, details.value.title), category: hit.kind }));
+    if (!isLinked(hit)) adopt(details.value);
   }
 
   // Whenever a TMDB title is matched, offer its posters and covers.
@@ -182,6 +193,16 @@ function ScanView() {
       cancelled = true;
     };
   }, [matchId, matchKind]);
+
+  // The rows follow the season and episode: each has its own cast and crew, and the whole series has the show's.
+  useScopePeople(matchKind === "TV Show" ? matchId : null, null, draft, (people) => {
+    if (!match || (!people && !scoped)) return;
+    const credits = people
+      ? people.flatMap((p): CatalogCredit[] => (p.tmdbId === null ? [] : [{ tmdbId: p.tmdbId, name: p.name, role: p.role as CatalogCredit["role"], character: p.character, order: p.order, profilePath: p.profilePath }]))
+      : null;
+    setScoped(credits);
+    setDraft((current) => ({ ...current, people: peopleFromMatch(current.people, { credits: credits ?? match.credits }) }));
+  });
 
   // Reads the tickets: the text off the pictures, then the AI's reading of it. Only a first upload or Rescan does this, so nothing is asked twice by accident.
   const scanRound = useRef(0);
@@ -206,9 +227,10 @@ function ScanView() {
         setProblem(result.error);
         return;
       }
-      // The ticket's details replace the form's; people added by hand, the rating and the notes are kept.
+      // What the ticket says replaces what the form had, and what it does not say is left alone.
       const read = draftFromExtraction(result.value);
-      setDraft((current) => ({ ...read, people: rescan ? withoutMatchPeople(current.people) : current.people, rating: current.rating, notes: current.notes }));
+      setDraft((current) => fillFromScan(current, result.value));
+      setScans((n) => n + 1);
       // A ticket for a place you have saved under your own label (the theatre at your friend's address) uses your label.
       if (read.address.trim()) {
         const own = await services.browse.venueAt(read.address);
@@ -220,14 +242,11 @@ function ScanView() {
             : current));
         }
       }
-      if (rescan) {
-        setMatch(null);
-        setTmdbPictures(null);
-      }
+      // The title linked before stays until another one is found.
       const name = result.value.tmdbTitle ?? result.value.title;
       if (name) {
         setBusy("Finding on TMDB…");
-        await autoMatch(name, result.value.category ?? "Movie");
+        await autoMatch(name, result.value.category ?? draft.category);
       }
     } catch (err) {
       if (round === scanRound.current) setProblem(err instanceof Error ? err.message : "Failed processing ticket images.");
@@ -300,8 +319,8 @@ function ScanView() {
         }
       }
       // People added by hand, and anyone taken out of a row, are applied before the usual credits refresh.
-      const changes = changesFromMatch(draft.people, match, draft.category);
-      if (changes.added.length > 0 || changes.removed.length > 0) await savePeople(saved.value.mediaId, changes.added, changes.removed);
+      const changes = changesFromMatch(draft.people, scoped ? { credits: scoped } : match, draft.category);
+      await saveViewingPeople(saved.value.mediaId, { ...entry.value, tmdbId: entry.value.media?.tmdbId ?? null }, changes.added, changes.removed);
       for (const photo of photos) await services.images.add({ sessionId: saved.value.sessionId }, "photo", photo.blob, null);
       // Genres and the rest of the cast and crew are saved last; the log entry itself is already safe.
       const tmdbId = entry.value.media?.tmdbId;
@@ -383,6 +402,7 @@ function ScanView() {
       <form onSubmit={onSave} className="flex flex-col gap-5">
         <EntryForm
           key={formKey}
+          scans={scans}
           showTmdbId={draft.category === "TV Show" ? matchId : null}
           draft={draft}
           onChange={setDraft}

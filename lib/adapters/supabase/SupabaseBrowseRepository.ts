@@ -68,24 +68,28 @@ export const supabaseBrowseRepository: BrowseRepository = {
     const person = await db.from("people").select("id, tmdb_id, name, profile_path").eq("id", id).maybeSingle();
     if (person.error || !person.data) return fail("Could not find that person.");
 
-    const links = await db
-      .from("media_people")
-      .select("role, media:media_items(id, title, category, release_date, poster_path)")
-      .eq("person_id", id);
-    if (links.error) return fail("Could not load their work.");
+    const [whole, parts] = await Promise.all([
+      db.from("media_people").select("role, media:media_items(id, title, category, release_date, poster_path)").eq("person_id", id),
+      // The seasons and episodes they were in, which also finds the shows they only came by for.
+      db.from("scope_people").select("role, media:media_items(id, title, category, release_date, poster_path)").eq("person_id", id).eq("removed", false),
+    ]);
+    if (whole.error) return fail("Could not load their work.");
+    const links = [...whole.data, ...(parts.data ?? [])];
 
-    const mediaIds = links.data.flatMap((l) => one<{ id: string }>(l.media)?.id ?? []);
+    const mediaIds = [...new Set(links.flatMap((l) => one<{ id: string }>(l.media)?.id ?? []))];
     const seen = mediaIds.length
       ? await db.from("watch_sessions").select("media_id").in("media_id", mediaIds).is("deleted_at", null)
       : { data: [] as { media_id: string }[] };
     const seenIds = new Set((seen.data ?? []).map((s) => s.media_id));
 
     const works = new Map<string, PersonWork>();
-    for (const link of links.data) {
+    for (const link of links) {
       const m = one<{ id: string; title: string; category: string; release_date: string | null; poster_path: string | null }>(link.media);
       if (!m) continue;
       const existing = works.get(m.id);
-      if (existing) existing.roles.push(link.role as string);
+      if (existing) {
+        if (!existing.roles.includes(link.role as string)) existing.roles.push(link.role as string);
+      }
       else
         works.set(m.id, {
           mediaId: m.id,

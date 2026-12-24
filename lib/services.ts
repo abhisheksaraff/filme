@@ -53,6 +53,8 @@ import type { WantedRepository } from "@/lib/ports/wanted";
 function syncLater(mediaId: string | null | undefined): void {
   if (!mediaId) return;
   void import("@/lib/completions").then((m) => m.syncAfterChange(mediaId));
+  // For a show, the people of the season or episode it was.
+  void import("@/lib/scopePeople").then((m) => m.syncScopes(mediaId)).catch(() => undefined);
 }
 
 const trackedLog: LogRepository = {

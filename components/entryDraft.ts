@@ -9,6 +9,7 @@ import type { CatalogDetails } from "@/lib/ports/catalog";
 import type { PeopleChange, PersonRole, StarringPick } from "@/lib/adapters/supabase/credits";
 import type { GeoPoint } from "@/lib/ports/geo";
 import { fail, ok, type Result } from "@/lib/ports/result";
+import { tidySeats } from "@/lib/domain/ticketText";
 import type { VenueType } from "@/lib/domain/venueTypes";
 
 export interface DraftSeat {
@@ -40,7 +41,7 @@ export interface EntryDraft {
   seats: DraftSeat[];
   rating: string;
   notes: string;
-  /** Cast and crew rows; saved with the title, not with this one viewing. */
+  /** Cast and crew rows; saved with the title, or with the season or episode of a show, not with this one viewing. */
   people: PeopleDraft;
 }
 
@@ -64,7 +65,7 @@ export const samePick = (a: StarringPick, b: StarringPick) =>
   (!a.personId && a.tmdbId === null && !b.personId && b.tmdbId === null && a.name.toLowerCase() === b.name.toLowerCase());
 
 /** Fills every row from a matched title, keeping anyone the user added by hand and replacing the previous match. */
-export function peopleFromMatch(current: PeopleDraft, details: CatalogDetails): PeopleDraft {
+export function peopleFromMatch(current: PeopleDraft, details: Pick<CatalogDetails, "credits">): PeopleDraft {
   const next = emptyPeople();
   for (const role of PERSON_ROLES) {
     const fromMatch = [...new Map(details.credits.filter((c) => c.role === role).map((c) => [c.tmdbId, c])).values()]
@@ -87,7 +88,7 @@ export function withoutMatchPeople(current: PeopleDraft): PeopleDraft {
  * What to save for a new viewing: people added by hand are linked, and catalogue people the user
  * took out of a row are removed (the catalogue fill itself is saved by the usual credits refresh).
  */
-export function changesFromMatch(people: PeopleDraft, details: CatalogDetails | null, category: string): { added: PeopleChange[]; removed: PeopleChange[] } {
+export function changesFromMatch(people: PeopleDraft, details: Pick<CatalogDetails, "credits"> | null, category: string): { added: PeopleChange[]; removed: PeopleChange[] } {
   const roles = rolesFor(category);
   const added = roles.flatMap((role) => people[role].filter((p) => !p.fromMatch).map((pick) => ({ role, pick })));
   const removed = details
@@ -96,6 +97,27 @@ export function changesFromMatch(people: PeopleDraft, details: CatalogDetails | 
         .map((c) => ({ role: c.role, pick: { personId: null, tmdbId: c.tmdbId, name: c.name, profilePath: c.profilePath } }))
     : [];
   return { added, removed };
+}
+
+/** The rows for people already saved or looked up: billed cast first in billing order, then those added by hand (order -1) and crew. */
+export function peopleFromSaved(list: { personId: string | null; tmdbId: number | null; name: string; role: string; character: string | null; profilePath: string | null; order: number | null }[]): PeopleDraft {
+  const people = emptyPeople();
+  const rank = (order: number | null) => (order === null || order < 0 ? 999 : order);
+  for (const p of [...list].sort((a, b) => rank(a.order) - rank(b.order))) {
+    const role = PERSON_ROLES.find((r) => r === p.role);
+    if (role) people[role].push({ personId: p.personId, tmdbId: p.tmdbId, name: p.name, profilePath: p.profilePath, character: p.character, fromMatch: p.tmdbId !== null && (p.order === null || p.order >= 0) });
+  }
+  return people;
+}
+
+/** The rows of another season or episode, keeping whoever was added in this form (not among those `loaded` for the one before). */
+export function keepAdded(next: PeopleDraft, current: PeopleDraft, loaded: PeopleDraft): PeopleDraft {
+  const out = emptyPeople();
+  for (const role of PERSON_ROLES) {
+    const added = current[role].filter((p) => !p.fromMatch && !loaded[role].some((b) => samePick(b, p)) && !next[role].some((n) => samePick(n, p)));
+    out[role] = [...next[role], ...added];
+  }
+  return out;
 }
 
 /** What changed in the rows of a saved title, compared with what was loaded. */
@@ -217,21 +239,32 @@ export function seatLabel(seat: { section?: string | null; row?: string | null; 
   return [seat.section, seat.row, seat.seat].filter(Boolean).join("-");
 }
 
+/** Typed seat text as seats: "F12" and "F-12" mean row F, seat 12, and "102-F-12" section, row and seat; several can be typed at once. */
+export function parseSeatTag(raw: string, category: string): DraftSeat[] {
+  return tidySeats([raw], null, category).map((s) => ({ section: text(s.section), row: text(s.row), seat: text(s.seat) }));
+}
+
 /**
- * Turns typed seat text into a seat. "F12" and "F-12" mean row F, seat 12; three parts such as
- * "102-F-12" mean section, row, seat; anything else is kept whole as the seat.
+ * The form after a scan: what the ticket says replaces what was there, and whatever the scan did not find is left as it was, so a
+ * poor reading never empties a field. The rating, the notes and the people are not the ticket's to change.
  */
-export function parseSeatTag(raw: string): DraftSeat | null {
-  const text = raw.trim();
-  if (!text) return null;
-
-  const rowAndSeat = /^([A-Za-z]{1,3})\s*[-/ ]?\s*(\d{1,4}[A-Za-z]?)$/.exec(text);
-  if (rowAndSeat) return { section: "", row: rowAndSeat[1].toUpperCase(), seat: rowAndSeat[2] };
-
-  const parts = text.split(/[\s\-/]+/).filter(Boolean);
-  if (parts.length === 3) return { section: parts[0], row: parts[1], seat: parts[2] };
-  if (parts.length === 2) return { section: "", row: parts[0], seat: parts[1] };
-  return { section: "", row: "", seat: text };
+export function fillFromScan(current: EntryDraft, data: ExtractedData): EntryDraft {
+  const read = draftFromExtraction(data);
+  const next: EntryDraft = { ...current };
+  const take = <K extends keyof EntryDraft>(...keys: K[]) => {
+    for (const key of keys) {
+      const value = read[key];
+      if (Array.isArray(value) ? value.length > 0 : value !== "" && value !== null) next[key] = value;
+    }
+  };
+  if (data.category) next.category = data.category;
+  take("title", "season", "episode", "episodeTitle", "auditorium", "date", "primaryFormat", "addons", "seats");
+  // A venue goes with its address, and a time in words with the time box.
+  if (read.location || read.address) Object.assign(next, { location: read.location || current.location, address: read.address || (read.location === current.location ? current.address : ""), spot: null, venueType: null });
+  if (read.time || read.timeKept) Object.assign(next, { time: read.time, timeKept: read.timeKept });
+  // "1" is only an assumption when the ticket gave no seats, so it does not replace a number already there.
+  if (data.seats.length > 0 || data.totalTickets > 1 || !current.totalTickets) next.totalTickets = read.totalTickets;
+  return next;
 }
 
 /** Fills the edit form from a saved viewing. */

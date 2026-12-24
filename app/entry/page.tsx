@@ -12,11 +12,13 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import { CancelButton, RescanButton } from "@/components/EntryActions";
 import { TitleHits, useTitleHits } from "@/components/TitleHits";
 import { OcrClient } from "@/lib/ocrClient";
-import { changesFromEdit, draftFromEntry, draftFromExtraction, emptyPeople, entryFromDraft, mediaFromCatalog, peopleFromMatch, PERSON_ROLES, titleAfterPick, withoutMatchPeople, type EntryDraft, type PeopleDraft } from "@/components/entryDraft";
+import { changesFromEdit, draftFromEntry, emptyPeople, entryFromDraft, fillFromScan, keepAdded, mediaFromCatalog, peopleFromMatch, peopleFromSaved, titleAfterPick, withoutMatchPeople, type EntryDraft, type PeopleDraft } from "@/components/entryDraft";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import type { EntryMedia, LogEntry } from "@/lib/domain/entry";
-import type { CatalogHit } from "@/lib/ports/catalog";
-import { savePeople, syncCredits } from "@/lib/credits";
+import type { CatalogDetails, CatalogHit } from "@/lib/ports/catalog";
+import { useScopePeople } from "@/hooks/useScopePeople";
+import { syncCredits } from "@/lib/credits";
+import { saveViewingPeople } from "@/lib/scopePeople";
 import { withCoverage } from "@/lib/logShow";
 import { previousPath } from "@/lib/pageMemory";
 import { services } from "@/lib/services";
@@ -37,6 +39,10 @@ function EditView() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   /** The TMDB title this viewing is linked to; a typed title never changes it, only picking another or the chip's x does. */
   const [media, setMedia] = useState<EntryMedia | null>(null);
+  /** The title picked in this form, when it is not the one the viewing had. */
+  const [picked, setPicked] = useState<CatalogDetails | null>(null);
+  /** Counts the rescans that filled the form in, so the extra details open to show what they found. */
+  const [scans, setScans] = useState(0);
   const [ticketUrls, setTicketUrls] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<"save" | "cancel" | "rescan" | null>(null);
   const { hits, done } = useTitleHits(draft?.title ?? "", draft?.category ?? "Movie", draft !== null && draft.title !== original?.title);
@@ -50,22 +56,15 @@ function EditView() {
         setMediaId(res.value.mediaId);
         setOriginal(res.value.entry);
         setMedia(res.value.entry.media);
+        setDraft(draftFromEntry(res.value.entry));
+        // A show's rows depend on the season and episode, so they are filled further down.
+        if (res.value.entry.category === "TV Show" && res.value.entry.media) return;
         services.browse.titleCredits(res.value.mediaId).then((credits) => {
-          if (cancelled) return;
-          const people = emptyPeople();
-          if (credits.ok) {
-            // Billed cast first in billing order; people added by hand (order -1) and crew after.
-            const rank = (order: number | null) => (order === null || order < 0 ? 999 : order);
-            const ordered = [...credits.value.people].sort((a, b) => rank(a.order) - rank(b.order));
-            for (const p of ordered) {
-              const role = PERSON_ROLES.find((r) => r === p.role);
-              if (role) people[role].push({ personId: p.personId, tmdbId: p.tmdbId, name: p.name, profilePath: p.profilePath, character: p.character, fromMatch: p.tmdbId !== null && (p.order === null || p.order >= 0) });
-            }
-          }
+          if (cancelled || !credits.ok) return;
+          const people = peopleFromSaved(credits.value.people);
           setLoadedPeople(people);
           setDraft((current) => (current ? { ...current, people } : current));
         });
-        setDraft(draftFromEntry(res.value.entry));
       } else {
         setProblem(res.error);
       }
@@ -74,6 +73,21 @@ function EditView() {
       cancelled = true;
     };
   }, [ready, id]);
+
+  // The rows follow the season and episode: each has its own cast and crew, and the whole series has the show's.
+  const linked = media?.tmdbId ?? null;
+  const inLog = linked !== null && linked === (original?.media?.tmdbId ?? null) && draft?.category === original?.category ? mediaId : null;
+  useScopePeople(linked, inLog, draft, async (list) => {
+    let people = list ? peopleFromSaved(list) : null;
+    if (!people && inLog) {
+      const credits = await services.browse.titleCredits(inLog);
+      if (credits.ok) people = peopleFromSaved(credits.value.people);
+    } else if (!people && picked) people = peopleFromMatch(emptyPeople(), picked);
+    if (!people) return;
+    const next = people;
+    setLoadedPeople(next);
+    setDraft((current) => (current ? { ...current, people: keepAdded(next, current.people, loadedPeople) } : current));
+  });
 
   /** Goes back to the page that opened this one, keeping its scroll and open card; `fallback` is used when there is no such page. */
   function leave(fallback: string) {
@@ -103,10 +117,10 @@ function EditView() {
       setBusy(false);
       return;
     }
-    // Cast and crew edits apply to the title, so they only make sense against the title they were loaded from.
+    // The rows are compared with what they were filled with; a new custom title starts with nobody.
     const sameTitle = saved.value.mediaId === mediaId;
-    const changes = changesFromEdit(sameTitle ? loadedPeople : emptyPeople(), draft.people, entry.value.category);
-    if (changes.added.length > 0 || changes.removed.length > 0) await savePeople(saved.value.mediaId, changes.added, changes.removed);
+    const changes = changesFromEdit(sameTitle || media ? loadedPeople : emptyPeople(), draft.people, entry.value.category);
+    await saveViewingPeople(saved.value.mediaId, { ...entry.value, tmdbId: media?.tmdbId ?? null }, changes.added, changes.removed);
     // A changed title may be a new one that has no genres or cast yet.
     const tmdbId = entry.value.media?.tmdbId;
     if (tmdbId && (entry.value.category === "Movie" || entry.value.category === "TV Show")) {
@@ -124,11 +138,21 @@ function EditView() {
     const details = await services.catalog.details(hit);
     setBusy(false);
     if (!details.ok) return setProblem(details.error);
-    setMedia(mediaFromCatalog(details.value));
-    setDraft((current) => (current ? { ...current, title: titleAfterPick(current.title, details.value.title), category: hit.kind, people: peopleFromMatch(current.people, details.value) } : current));
+    setDraft((current) => (current ? { ...current, title: titleAfterPick(current.title, details.value.title), category: hit.kind } : current));
+    link(details.value);
   }
 
-  /** Reads the saved ticket pictures again and fills the form from them, keeping the rating, notes and people. */
+  /** Links the viewing to a TMDB title and fills the rows with its people. */
+  function link(details: CatalogDetails) {
+    // The same title again: its rows are already filled, for the season or episode in the form.
+    if (media?.tmdbId === details.tmdbId && draft?.category === details.category) return;
+    setMedia(mediaFromCatalog(details));
+    setPicked(details);
+    setLoadedPeople(peopleFromMatch(emptyPeople(), details));
+    setDraft((current) => (current ? { ...current, people: peopleFromMatch(current.people, details) } : current));
+  }
+
+  /** Reads the saved ticket pictures again and fills the form from them, keeping the rating, notes and people, and whatever the tickets do not say. */
   async function rescan() {
     setBusy(true);
     setProblem(null);
@@ -147,17 +171,15 @@ function EditView() {
       if (!combined.trim()) return setProblem("Could not detect any readable text on the tickets.");
       const result = await services.ai.extractTicket(combined, true);
       if (!result.ok) return setProblem(result.error);
-      setDraft((current) => (current ? { ...draftFromExtraction(result.value), people: current.people, rating: current.rating, notes: current.notes } : current));
+      setDraft((current) => (current ? fillFromScan(current, result.value) : current));
+      setScans((n) => n + 1);
       const name = result.value.tmdbTitle ?? result.value.title;
       if (name) {
-        setMedia(null);
-        const found = await services.catalog.findClosest(name, result.value.category ?? "Movie");
+        const found = await services.catalog.findClosest(name, result.value.category ?? draft?.category ?? "Movie");
+        // The title it is linked to stays until a different one is found.
         if (found.ok && found.value) {
           const details = await services.catalog.details(found.value);
-          if (details.ok) {
-            setMedia(mediaFromCatalog(details.value));
-            setDraft((current) => (current ? { ...current, people: peopleFromMatch(withoutMatchPeople(current.people), details.value) } : current));
-          }
+          if (details.ok) link(details.value);
         }
       }
     } catch (err) {
@@ -199,9 +221,10 @@ function EditView() {
             draft={draft}
             onChange={setDraft}
             disabled={busy}
+            scans={scans}
             showTmdbId={draft.category === "TV Show" ? (media?.tmdbId ?? null) : null}
             titleExtra={<TitleHits hits={hits} onPick={pickHit} onClose={done} />}
-            link={media ? { tmdbId: media.tmdbId, label: `${media.title}${media.releaseDate ? ` · ${media.releaseDate.slice(0, 4)}` : ""}`, onClear: () => { setMedia(null); setDraft((current) => (current ? { ...current, people: withoutMatchPeople(current.people) } : current)); } } : null}
+            link={media ? { tmdbId: media.tmdbId, label: `${media.title}${media.releaseDate ? ` · ${media.releaseDate.slice(0, 4)}` : ""}`, onClear: () => { setMedia(null); setPicked(null); setLoadedPeople(emptyPeople()); setDraft((current) => (current ? { ...current, people: withoutMatchPeople(current.people) } : current)); } } : null}
           />
           {id && <SessionPicturesEditor sessionId={id} onTickets={setTicketUrls} />}
           {ticketUrls.length > 0 && <RescanButton shape="box" disabled={busy} onClick={() => setConfirm("rescan")} />}

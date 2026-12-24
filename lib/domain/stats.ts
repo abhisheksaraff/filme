@@ -1,5 +1,6 @@
 // lib/domain/stats.ts
 // Counts and totals over the user's viewings.
+import { shareOf, type Credit, type CreditRole } from "./credit";
 
 /** The facts about one viewing that statistics, stories, the calendar and search need. */
 export interface StatRow {
@@ -44,6 +45,8 @@ export interface StatRow {
   directors: string[];
   actors: string[];
   performers: string[];
+  /** For a show viewing whose season or episode has been looked up: how much of it each person was in. */
+  credit?: Credit;
 }
 
 export interface Count {
@@ -80,7 +83,7 @@ export interface Stats {
   directors: Count[];
   actors: Count[];
   performers: Count[];
-  /** Actors by average rating, for those in at least two rated viewings. */
+  /** Actors by average rating, for those in at least two films or seasons' worth of rated viewings. */
   bestActors: Count[];
 }
 
@@ -107,6 +110,37 @@ function averages(pairs: [string | null, number][], minCount: number, limit = 8)
   return [...groups.entries()]
     .filter(([, ratings]) => ratings.length >= minCount)
     .map(([label, ratings]) => ({ label, value: ratings.reduce((a, b) => a + b, 0) / ratings.length }))
+    .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+    .slice(0, limit);
+}
+
+/** Adding up shares of seasons leaves tiny errors (0.1 ten times is not quite 1). */
+const whole = (n: number) => Math.round(n * 1000) / 1000;
+
+/** People by how much of what you watched they were in. Those who add up to less than one film or season are left out. */
+function tallyPeople(rows: StatRow[], role: CreditRole, limit = 8): Count[] {
+  const sums = new Map<string, number>();
+  for (const row of rows) for (const name of new Set(row[role])) sums.set(name, (sums.get(name) ?? 0) + shareOf(row, role, name));
+  return [...sums.entries()]
+    .filter(([, sum]) => whole(sum) >= 1)
+    .sort((a, b) => whole(b[1]) - whole(a[1]) || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([label, sum]) => ({ label, value: Math.round(whole(sum)) }));
+}
+
+/** Actors by your ratings, each counting for as much of the viewing as they were in; at least two films or seasons' worth. */
+function ratedActors(rated: (StatRow & { rating: number })[], limit = 8): Count[] {
+  const sums = new Map<string, { share: number; points: number }>();
+  for (const row of rated) {
+    for (const name of new Set(row.actors)) {
+      const share = shareOf(row, "actors", name);
+      const sum = sums.get(name) ?? { share: 0, points: 0 };
+      sums.set(name, { share: sum.share + share, points: sum.points + share * row.rating });
+    }
+  }
+  return [...sums.entries()]
+    .filter(([, sum]) => whole(sum.share) >= 2)
+    .map(([label, sum]) => ({ label, value: whole(sum.points / sum.share) }))
     .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
     .slice(0, limit);
 }
@@ -179,10 +213,10 @@ export function computeStats(all: StatRow[], year: number | null, range?: { from
     categories: tally(rows.map((row) => row.category)),
     languages: tally(rows.map((row) => row.language)),
     genres: tally(rows.flatMap((row) => row.genres)),
-    directors: tally(rows.flatMap((row) => row.directors)),
-    actors: tally(rows.flatMap((row) => row.actors)),
+    directors: tallyPeople(rows, "directors"),
+    actors: tallyPeople(rows, "actors"),
     performers: tally(rows.flatMap((row) => row.performers)),
-    bestActors: averages(rated.flatMap((row) => row.actors.map((actor): [string, number] => [actor, row.rating])), 2),
+    bestActors: ratedActors(rated),
   };
 }
 

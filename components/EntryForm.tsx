@@ -14,10 +14,11 @@ import { defaultVenueType, normalizeVenueType, venueIcon, venueTypeLabel, VENUE_
 import Icon from "./Icon";
 import PeopleInput from "./PeopleInput";
 import TagInput from "./TagInput";
-import { parseSeatTag, rolesFor, ROLE_LABEL, seatLabel, type DraftSeat, type EntryDraft } from "./entryDraft";
+import { parseSeatTag, rolesFor, ROLE_LABEL, seatLabel, type EntryDraft } from "./entryDraft";
 import DateField from "@/components/ui/DateField";
 import Labeled from "@/components/ui/Labeled";
 import SuggestionList, { SUGGESTION_NOTE, SuggestionItem } from "@/components/ui/SuggestionList";
+import { tidyScreen } from "@/lib/domain/ticketText";
 import { yearChoices } from "@/lib/domain/years";
 
 const field = FIELD_SM_FULL;
@@ -40,6 +41,8 @@ interface Props {
   disabled?: boolean;
   /** The matched show on TMDB; when set, Season and Episode become lists of its real seasons and episodes. */
   showTmdbId?: number | null;
+  /** How many times a ticket has filled the form in, so the extra details open to show what it found. */
+  scans?: number;
   /** The TMDB title this entry is linked to; shown as a read-only id with a chip whose x unlinks it. */
   link?: { tmdbId: number; label: string; onClear: () => void } | null;
 }
@@ -104,7 +107,7 @@ async function findVenues(query: string): Promise<Pick<Suggestions, "items" | "m
   return { items: [...mine, ...fromMap(places.value, mine, "map")], more: true, note: null };
 }
 
-export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, lockTitle, hideScope, typeAction, extraType, disabled, showTmdbId = null, link = null }: Props) {
+export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, lockTitle, hideScope, typeAction, extraType, disabled, showTmdbId = null, scans = 0, link = null }: Props) {
   const show = useShowData(showTmdbId, showTmdbId !== null);
   const seasonList = show?.seasons ?? [];
   const episodeList = seasonList.find((x) => String(x.season) === draft.season)?.episodes ?? [];
@@ -112,10 +115,15 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
   const [when, setWhen] = useState<"day" | "month" | "year" | "none">(() => (draft.date.length === 7 ? "month" : draft.date.length === 4 ? "year" : "day"));
   const shownWhen = draft.date ? (draft.date.length === 7 ? "month" : draft.date.length === 4 ? "year" : "day") : when;
   const set = <K extends keyof EntryDraft>(key: K, value: EntryDraft[K]) => onChange({ ...draft, [key]: value });
-  // Rarely used fields stay tucked away unless they already hold something.
-  const [more, setMore] = useState(
-    () => !!(draft.auditorium || draft.totalTickets || draft.notes || draft.seats.length || draft.addons.length),
-  );
+  // Rarely used fields stay tucked away unless they hold something. They open by themselves when a scan fills one in: as soon as
+  // the first of them holds something, and again after every later scan.
+  const holds = !!(draft.auditorium || draft.totalTickets || draft.notes || draft.seats.length || draft.addons.length);
+  const [more, setMore] = useState(holds);
+  const [seen, setSeen] = useState({ holds, scans });
+  if (seen.holds !== holds || seen.scans !== scans) {
+    setSeen({ holds, scans });
+    if (holds && !more) setMore(true);
+  }
   const [suggest, setSuggest] = useState<Suggestions | null>(null);
   const [typed, setTyped] = useState<{ field: "location" | "address"; text: string } | null>(null);
   // Counts searches, so an answer that arrives after the list was closed or a newer search began is ignored.
@@ -424,7 +432,9 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
       {more && (
         <div className="flex flex-col gap-4 rounded-3xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.05),0_8px_24px_-8px_rgba(0,0,0,0.2),0_2px_6px_rgba(0,0,0,0.06)] dark:bg-neutral-900 dark:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.7)]">
           <Labeled label="Screen or hall">
-            <input className={field} placeholder="Screen or hall, such as Screen 4" value={draft.auditorium} onChange={(e) => void typeScreen(e.target.value)} />
+            <input className={field} placeholder="Screen or hall, such as AUD 4" value={draft.auditorium} onChange={(e) => void typeScreen(e.target.value)}
+              // Shown the way it will be saved as soon as you leave the box.
+              onBlur={() => { const tidy = tidyScreen(draft.auditorium, draft.primaryFormat, draft.category) ?? ""; if (tidy && tidy !== draft.auditorium) set("auditorium", tidy); }} />
           </Labeled>
           <Labeled label="Tickets">
             <input className={field} inputMode="numeric" pattern="[0-9]*" placeholder="How many tickets" value={draft.totalTickets} onChange={(e) => set("totalTickets", e.target.value.replace(/\D/g, "").slice(0, 3))} />
@@ -445,7 +455,7 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
             tags={draft.seats.map(seatLabel)}
             placeholder="Like F12 or 102-F-12"
             onAdd={(texts) => {
-              const seats = texts.map(parseSeatTag).filter((seat): seat is DraftSeat => seat !== null);
+              const seats = texts.flatMap((typed) => parseSeatTag(typed, draft.category)).filter((seat) => !draft.seats.some((s) => seatLabel(s) === seatLabel(seat)));
               if (seats.length > 0) set("seats", [...draft.seats, ...seats]);
             }}
             onRemove={(index) => set("seats", draft.seats.filter((_, i) => i !== index))}

@@ -11,7 +11,7 @@ import { toast } from "@/components/Toast";
 import WhenPopup from "@/components/WhenPopup";
 import { lastWatchedText, latestViewing } from "@/lib/domain/lastWatched";
 import Icon from "@/components/Icon";
-import PersonCircle from "@/components/PersonCircle";
+import ScopePeople from "@/components/ScopePeople";
 import TitleActions from "@/components/TitleActions";
 import ScopePicturesViewer from "@/components/ScopePicturesViewer";
 import { useScopePictures } from "@/hooks/useScopePictures";
@@ -23,7 +23,7 @@ import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import { isCovered } from "@/lib/domain/tv";
 import { startEntryFrom } from "@/lib/logPrefill";
 import { logShowNow } from "@/lib/logShow";
-import type { EpisodePerson, SeasonDetail } from "@/lib/ports/catalog";
+import type { SeasonDetail } from "@/lib/ports/catalog";
 import type { ViewingSummary } from "@/lib/ports/log";
 import { services } from "@/lib/services";
 import WatchedCard from "@/components/WatchedCard";
@@ -53,7 +53,6 @@ function EpisodeView() {
 
   const [detail, setDetail] = useState<ShowInfo | null>(null);
   const [season, setSeason] = useState<SeasonDetail | null>(null);
-  const [people, setPeople] = useState<EpisodePerson[]>([]);
   const [wanted, setWanted] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -89,10 +88,6 @@ function EpisodeView() {
       if (cancelled) return;
       if (season.ok) setSeason(season.value);
       else setProblem(season.error);
-      // The cast and crew arrive on their own, so the page does not wait for them.
-      services.catalog.episodePeople(info.tmdbId, s, e).then((res) => {
-        if (!cancelled && res.ok) setPeople((prev) => keepIfSame(prev, res.value));
-      });
       if (w.ok) {
         setWanted(w.value.wanted);
         if (w.value.mediaId) setDetail((d) => (d && !d.mediaId ? { ...d, mediaId: w.value.mediaId } : d));
@@ -195,18 +190,7 @@ function EpisodeView() {
             {episode?.overview && <p className="text-sm text-neutral-600 dark:text-neutral-400">{episode.overview}</p>}
             {lastLine && <p className="-mt-3 text-xs text-neutral-500">{lastLine}</p>}
 
-            {/* The cast and crew, one row per heading; headings with nobody are left out. */}
-            {["Cast", "Guest stars", "Director", "Writer"].map((group) => {
-              const list = people.filter((p) => p.group === group);
-              return list.length === 0 ? null : (
-                <section key={group} className="flex flex-col gap-2">
-                  <h2 className="font-serif text-lg">{group}</h2>
-                  <ul className="-mx-5 flex gap-3 overflow-x-auto px-5">
-                    {list.map((p) => <PersonCircle key={`${group}-${p.tmdbId}`} href={`/person/?tmdb=${p.tmdbId}`} name={p.name} profilePath={p.profilePath} note={p.note} />)}
-                  </ul>
-                </section>
-              );
-            })}
+            <ScopePeople tmdbId={detail.tmdbId} mediaId={detail.mediaId} season={s} episode={e} />
 
             {covering.length > 0 && detail.mediaId && (
               <section className="flex flex-col gap-3">

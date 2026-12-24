@@ -108,7 +108,7 @@ export interface PeopleChange {
 }
 
 /** Finds the person's row, creating it when they are new. */
-async function personIdFor(pick: StarringPick): Promise<string | null> {
+export async function personIdFor(pick: StarringPick): Promise<string | null> {
   const db = getSupabase();
   if (pick.personId) return pick.personId;
   if (pick.tmdbId !== null) {

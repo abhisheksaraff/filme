@@ -127,15 +127,18 @@ export interface EpisodeDetail extends EpisodeRef {
   stillPath: string | null;
 }
 
-/** Someone on an episode's cast or crew, under the heading they belong to. */
-export interface EpisodePerson {
-  tmdbId: number;
-  name: string;
-  profilePath: string | null;
-  /** "Cast", "Guest stars", "Director" or "Writer". */
-  group: string;
-  /** The character they play, for cast. */
-  note: string | null;
+/** Someone who worked on one season or one episode. */
+export interface ScopeCredit extends CatalogCredit {
+  /** How many of the season's episodes they did; 1 for an episode. */
+  episodes: number;
+  /** In less than half of the season, or billed as a guest star of the episode. */
+  guest: boolean;
+}
+
+/** Everyone on a season or an episode, and how many episodes that season has. */
+export interface ScopeCredits {
+  total: number;
+  people: ScopeCredit[];
 }
 
 /** One season and all its episodes. */
@@ -227,8 +230,8 @@ export interface Catalog {
   showStatus(tmdbId: number): Promise<Result<ShowStatus>>;
   /** A season's episodes with names, stills, runtimes and air dates. Kept for the rest of the session. */
   season(tmdbId: number, season: number): Promise<Result<SeasonDetail>>;
-  /** The cast, guest stars, directors and writers of one episode. */
-  episodePeople(tmdbId: number, season: number, episode: number): Promise<Result<EpisodePerson[]>>;
+  /** The cast, guest stars, directors, writers and producers of one episode, or of a whole season when episode is null. */
+  scopePeople(tmdbId: number, season: number, episode: number | null): Promise<Result<ScopeCredits>>;
   /** Poster and cover paths available for a title. */
   images(match: CatalogMatch): Promise<Result<{ posters: string[]; backdrops: string[] }>>;
   /** Posters and covers for a collection, a season or an episode (an episode's covers are its stills). */

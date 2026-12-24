@@ -7,9 +7,12 @@ import { getSupabase } from "./client";
 
 /** Tables in the order they can be restored (parents before children). */
 export const EXPORT_TABLES = [
-  "media_items", "genres", "people", "media_genres", "media_people", "venues", "watch_sessions",
+  "media_items", "genres", "people", "media_genres", "media_people", "venues", "watch_sessions", "media_scopes", "scope_people",
   "images", "want_to_watch", "user_settings", "my_collections", "my_collection_items",
 ] as const;
+
+/** The people of each season and episode, which are looked up again when they are missing, so they never stop a backup. */
+const LATER = new Set<string>(["media_scopes", "scope_people"]);
 
 const PAGE = 1000;
 const BATCH = 200;
@@ -40,6 +43,8 @@ export const supabaseDataRepository: DataRepository = {
       const rows: Record<string, unknown>[] = [];
       for (let from = 0; ; from += PAGE) {
         const { data, error } = await db.from(table).select("*").range(from, from + PAGE - 1);
+        // Without its table (the SQL not run yet) there is nothing of it to back up.
+        if (error && LATER.has(table) && from === 0) break;
         if (error) return fail(`Could not read ${table}.`);
         rows.push(...(data as Record<string, unknown>[]));
         if (data.length < PAGE) break;
@@ -66,6 +71,7 @@ export const supabaseDataRepository: DataRepository = {
         const chunk = await withoutOlderRows(db, table, rows.slice(i, i + BATCH));
         // Matching on the primary key makes restoring twice harmless.
         const { error } = await db.from(table).upsert(chunk, { ignoreDuplicates: false });
+        if (error && LATER.has(table)) break;
         if (error) return fail(`Could not restore ${table}.`);
         count += chunk.length;
       }

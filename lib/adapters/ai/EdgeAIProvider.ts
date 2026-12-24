@@ -4,7 +4,7 @@ import { styleById } from "@/lib/domain/storyStyles";
 import { normalizePlan } from "@/lib/domain/askPlan";
 import { normalizeFilter } from "@/lib/domain/askLog";
 import type { MovingDates } from "@/lib/domain/holidays";
-import { DEFAULT_EXTRACTED_DATA, normalizeExtraction, type ExtractedData } from "@/lib/domain/extraction";
+import { DEFAULT_EXTRACTED_DATA, isBlankTicket, normalizeExtraction, type ExtractedData } from "@/lib/domain/extraction";
 import { FORMAT_ADDONS, PRIMARY_FORMATS } from "@/lib/domain/formats";
 import type { AiProvider } from "@/lib/ports/ai";
 import { fail, ok, type Result } from "@/lib/ports/result";
@@ -14,7 +14,7 @@ import { devLog } from "@/lib/devLog";
 // Remembers answers by text so re-opening or re-rendering a scan never spends another AI request.
 const cache = new Map<string, Promise<Result<ExtractedData>>>();
 
-async function request(text: string): Promise<Result<ExtractedData>> {
+async function read(text: string): Promise<Result<ExtractedData>> {
   const res = await callFunction<{ data: unknown }>("ai", {
     text,
     primaryFormats: PRIMARY_FORMATS,
@@ -23,10 +23,20 @@ async function request(text: string): Promise<Result<ExtractedData>> {
   });
   if (!res.ok) return fail(res.error);
   // SECURITY: the reply is model output, so it is validated and cleaned before the app trusts it.
-  const read = normalizeExtraction(res.value.data ?? DEFAULT_EXTRACTED_DATA);
+  const data = normalizeExtraction(res.value.data ?? DEFAULT_EXTRACTED_DATA, text);
   devLog("scan", "the AI answered", res.value.data);
-  devLog("scan", "used after checking", read);
-  return ok(read);
+  devLog("scan", "used after checking", data);
+  return ok(data);
+}
+
+/** Now and then the AI answers with nothing at all; it is asked once more, and an empty answer never counts as a ticket. */
+async function request(text: string): Promise<Result<ExtractedData>> {
+  const first = await read(text);
+  if (!first.ok || !isBlankTicket(first.value)) return first;
+  devLog("scan", "nothing was read from the ticket, so the AI is asked once more");
+  const second = await read(text);
+  if (!second.ok || !isBlankTicket(second.value)) return second;
+  return fail("The ticket could not be read this time. Rescan it, or fill in the details by hand.");
 }
 
 export const edgeAiProvider: AiProvider = {

@@ -9,6 +9,8 @@ import { fillAllCollectionDetails, weeklyCollectionRefresh } from "@/lib/myColle
 import { loadStatRows } from "@/lib/home/rows";
 import { refreshPublicStats } from "@/lib/publicStats";
 import { services } from "@/lib/services";
+import { syncScopes } from "@/lib/scopePeople";
+import { tidyOldTickets } from "@/lib/adapters/supabase/tidyTickets";
 import { timed } from "@/lib/devLog";
 
 const BACKUP_EVERY_DAYS = 30;
@@ -33,6 +35,26 @@ async function ensureBanners(): Promise<void> {
   }
 }
 
+const TIDIED_KEY = "filme:tickets-tidied";
+
+/** Older viewings get the same screens and seats new ones are saved with; once per device, as nothing untidy is saved any more. */
+async function tidyTicketsOnce(): Promise<number | null> {
+  try {
+    if (localStorage.getItem(TIDIED_KEY)) return 0;
+  } catch {
+    // Without storage it simply runs again, which changes nothing.
+  }
+  const changed = await tidyOldTickets();
+  if (changed !== null) {
+    try {
+      localStorage.setItem(TIDIED_KEY, "1");
+    } catch {
+      // As above.
+    }
+  }
+  return changed;
+}
+
 let started = false;
 
 /** Runs once per page load; every step is allowed to fail without bothering the user. */
@@ -49,6 +71,8 @@ export function runMaintenance(): void {
     await timed("jobs", "completion cards", dailyCompletionCheck);
     await timed("jobs", "reminders", ensureBanners);
     await timed("jobs", "credits", backfillCredits);
+    await timed("jobs", "screens and seats of older viewings", tidyTicketsOnce, (n) => (n === null ? "could not finish, tried again next time" : `${n} changed`));
+    await timed("jobs", "people by season and episode", () => syncScopes(), (n) => `${n} looked up`);
     await timed("jobs", "moving pictures", moveLegacyImages, (moved) => `${moved} moved`);
   })().catch(() => undefined);
 }

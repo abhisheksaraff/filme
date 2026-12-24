@@ -10,6 +10,7 @@ import Popup, { PopupAction } from "@/components/Popup";
 import WhenPopup from "@/components/WhenPopup";
 import { lastWatchedText, latestViewing } from "@/lib/domain/lastWatched";
 import { toast } from "@/components/Toast";
+import ScopePeople from "@/components/ScopePeople";
 import TitleActions from "@/components/TitleActions";
 import ScopePicturesViewer from "@/components/ScopePicturesViewer";
 import { useScopePictures } from "@/hooks/useScopePictures";
@@ -303,6 +304,8 @@ function SeasonView() {
                 );
               })}
             </ul>
+
+            <ScopePeople tmdbId={detail.tmdbId} mediaId={detail.mediaId} season={n} episode={null} />
 
             {rows.length > 0 && showRef && (
               <section className="flex flex-col gap-3">

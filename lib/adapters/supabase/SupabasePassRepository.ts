@@ -2,6 +2,7 @@
 // Rewatch resets, the edits made to completion cards, and the completion cards themselves.
 import type { Completion, PassRepository, StackEdit, Subject } from "@/lib/ports/passes";
 import { fail, ok } from "@/lib/ports/result";
+import { tidyVisit } from "@/lib/domain/ticketText";
 import { getSupabase } from "./client";
 
 /** The column that says whose it is, and its value. */
@@ -57,7 +58,7 @@ export const supabasePassRepository: PassRepository = {
     const db = getSupabase();
     const gone = await db.from("tv_stack_edits").delete().eq(col, id).eq("season", season ?? -1).eq("pass_key", passKey);
     if (gone.error) return fail("Could not save that.");
-    const { error } = await db.from("tv_stack_edits").insert({ [col]: id, season: season ?? -1, pass_key: passKey, fields, updated_at: new Date().toISOString() });
+    const { error } = await db.from("tv_stack_edits").insert({ [col]: id, season: season ?? -1, pass_key: passKey, fields: tidyVisit(fields, col === "collection_id" ? "Movie" : "TV Show"), updated_at: new Date().toISOString() });
     return error ? fail("Could not save that.") : ok(undefined);
   },
 
