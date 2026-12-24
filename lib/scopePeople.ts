@@ -1,5 +1,5 @@
 // lib/scopePeople.ts
-// The people of each season and episode, saved as TMDB lists them: once when it is added, and again only when it is added again.
+// The people of each season and episode, saved as TMDB lists them: when it is added, and again when it is added again or its page is opened (lib/refresh.ts).
 import { savePeople, type PeopleChange } from "@/lib/adapters/supabase/credits";
 import { dropOldCast, savedPeople, saveScope, saveScopeChanges, showsWithOldCast, showVisits, syncedScopes, type Scope, type ShowVisit } from "@/lib/adapters/supabase/scopePeople";
 import { devLog } from "@/lib/devLog";

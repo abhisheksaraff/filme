@@ -24,6 +24,7 @@ import { useRequireSession } from "@/hooks/useRequireSession";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import { mediaCategorySchema } from "@/lib/domain/media";
 import { syncCredits } from "@/lib/credits";
+import { refreshTitle } from "@/lib/refresh";
 import { syncScopes } from "@/lib/scopePeople";
 import { startEntryFrom } from "@/lib/logPrefill";
 import { logMovieNow, logOwnNow } from "@/lib/logMovie";
@@ -83,8 +84,10 @@ function TitleView() {
             services.browse.titleCredits(res.value.mediaId).then((again) => !cancelled && again.ok && setCredits(again.value));
           });
         }
+        const { mediaId, category, tmdbId } = res.value;
+        if (tmdbId !== null && (category === "Movie" || category === "TV Show")) void refreshTitle(mediaId, category, tmdbId).then((changed) => !cancelled && changed && setReload((n) => n + 1));
       } else setProblem(res.error);
-      if (cr.ok) setCredits(cr.value);
+      if (cr.ok) setCredits((prev) => keepIfSame(prev, cr.value));
     });
     return () => {
       cancelled = true;

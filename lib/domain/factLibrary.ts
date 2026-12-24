@@ -12,28 +12,21 @@ export interface FunFact {
   group: string;
 }
 
-/** Road distances in kilometres. */
+/** Road distances in kilometres. Only places everyone knows, or trips people from Toronto know, so the distance means something. */
 const TRIPS: [string, string, number][] = [
-  ["Tokyo", "Yokohama", 30], ["Kyoto", "Osaka", 55], ["Toronto", "Hamilton", 68], ["Edinburgh", "Glasgow", 75], ["Melbourne", "Geelong", 75],
-  ["Madrid", "Toledo", 75], ["Vienna", "Bratislava", 80], ["Amsterdam", "Rotterdam", 80], ["London", "Brighton", 87], ["London", "Oxford", 90],
-  ["Vancouver", "Whistler", 120], ["Toronto", "Niagara Falls", 130], ["Munich", "Salzburg", 145], ["Paris", "Reims", 145], ["Mumbai", "Pune", 150],
-  ["New York", "Philadelphia", 155], ["Sydney", "Newcastle", 160], ["Los Angeles", "San Diego", 195], ["Ottawa", "Montreal", 200], ["Amsterdam", "Brussels", 210],
-  ["Dublin", "Galway", 210], ["Cairo", "Alexandria", 220], ["Rome", "Naples", 225], ["Delhi", "Agra", 230], ["Rome", "Florence", 280],
-  ["Geneva", "Zurich", 280], ["Sydney", "Canberra", 285], ["Berlin", "Hamburg", 290], ["Calgary", "Edmonton", 300], ["Vienna", "Salzburg", 300],
-  ["Lisbon", "Porto", 315], ["Boston", "New York", 345], ["Barcelona", "Valencia", 350], ["Berlin", "Prague", 350], ["Toronto", "Ottawa", 450],
-  ["Kyoto", "Tokyo", 455], ["Paris", "Lyon", 465], ["Toronto", "Montreal", 540], ["San Francisco", "Los Angeles", 615], ["London", "Edinburgh", 650],
-  ["Toronto", "New York", 790], ["Toronto", "Quebec City", 800], ["Rome", "Paris", 1420], ["Toronto", "Halifax", 1790], ["Toronto", "Miami", 2400],
-  ["Toronto", "Vancouver", 4400], ["New York", "Los Angeles", 4500],
+  ["Toronto", "Niagara Falls", 130], ["Los Angeles", "San Diego", 195], ["Delhi", "the Taj Mahal", 230], ["Rome", "Florence", 280], ["Boston", "New York", 345],
+  ["New York", "Washington", 365], ["Los Angeles", "Las Vegas", 435], ["Toronto", "Ottawa", 450], ["Kyoto", "Tokyo", 455], ["Paris", "Amsterdam", 510],
+  ["Rome", "Venice", 530], ["Toronto", "Montreal", 540], ["Los Angeles", "San Francisco", 615], ["Barcelona", "Madrid", 620], ["Toronto", "New York", 790],
+  ["Paris", "Barcelona", 1040], ["New York", "Chicago", 1270], ["Paris", "Rome", 1420], ["Toronto", "Miami", 2400], ["Toronto", "Vancouver", 4400],
+  ["New York", "Los Angeles", 4500],
 ];
 
-/** Usual hours in the air, one way. */
+/** Usual hours in the air, one way, between places everyone knows. */
 const FLIGHTS: [string, string, number][] = [
-  ["Toronto", "New York", 1.5], ["Rome", "Athens", 2], ["London", "Rome", 2.5], ["Sydney", "Auckland", 3], ["Dubai", "Mumbai", 3], ["Toronto", "Miami", 3.25],
-  ["Delhi", "Bangkok", 4], ["Toronto", "Cancun", 4], ["Toronto", "Calgary", 4.25], ["Toronto", "Vancouver", 5], ["Toronto", "Reykjavik", 5.5], ["New York", "Los Angeles", 6],
-  ["Los Angeles", "Honolulu", 6], ["Toronto", "Lisbon", 6.75], ["Toronto", "London", 7], ["London", "Dubai", 7], ["Singapore", "Tokyo", 7], ["Toronto", "Paris", 7.5],
-  ["New York", "Paris", 7.5], ["London", "New York", 8], ["Toronto", "Rome", 8.5], ["Mumbai", "London", 9.5], ["London", "Cape Town", 11.5], ["Los Angeles", "Tokyo", 11.5],
-  ["Madrid", "Buenos Aires", 12.5], ["Toronto", "Dubai", 12.5], ["Toronto", "Tokyo", 13], ["Vancouver", "Hong Kong", 13], ["London", "Singapore", 13.5], ["Toronto", "Seoul", 14],
-  ["Paris", "Tokyo", 14], ["Toronto", "Delhi", 14], ["Vancouver", "Sydney", 15.5], ["New York", "Singapore", 18.5],
+  ["Toronto", "New York", 1.5], ["London", "Rome", 2.5], ["Toronto", "Miami", 3.25], ["Toronto", "Vancouver", 5], ["New York", "Los Angeles", 6], ["Los Angeles", "Hawaii", 6],
+  ["Toronto", "London", 7], ["London", "Dubai", 7], ["New York", "London", 7], ["Toronto", "Paris", 7.5], ["New York", "Paris", 7.5], ["Toronto", "Rome", 8.5],
+  ["Mumbai", "London", 9.5], ["Los Angeles", "Tokyo", 11.5], ["Toronto", "Dubai", 12.5], ["Toronto", "Tokyo", 13], ["London", "Singapore", 13.5], ["Paris", "Tokyo", 14],
+  ["Toronto", "Delhi", 14], ["London", "Sydney", 22],
 ];
 
 /** Minutes each, what several are called, and the start of the sentence. */
@@ -50,9 +43,9 @@ const THINGS: [string, number, string, string][] = [
   ["yoga", 60, "yoga classes", "You could have taken"], ["swim", 1, "laps of an Olympic pool", "You could have swum"], ["dog", 30, "dog walks", "You could have gone on"], ["dishes", 15, "sinks of dishes", "You could have washed"],
   ["car", 20, "cars", "You could have washed"], ["lawn", 45, "lawns", "You could have mowed"], ["scarf", 600, "scarves", "You could have knitted"], ["novel", 480, "novels", "You could have read"],
   ["gatsby", 210, "copies of The Great Gatsby", "You could have read"], ["song", 3.5, "songs", "You could have listened to"], ["album", 42, "albums", "You could have listened to"], ["ninth", 70, "performances of Beethoven's Ninth", "You could have heard"],
-  ["ring", 900, "complete Ring cycles", "You could have heard"], ["nutcracker", 110, "performances of The Nutcracker", "You could have seen"], ["hamlet", 240, "uncut performances of Hamlet", "You could have seen"], ["sitcom", 22, "sitcom episodes", "You could have watched"],
+  ["nutcracker", 110, "performances of The Nutcracker", "You could have seen"], ["sitcom", 22, "sitcom episodes", "You could have watched"],
   ["titanic", 195, "showings of Titanic", "You could have fitted in"], ["wind", 238, "showings of Gone with the Wind", "You could have fitted in"], ["lotr", 686, "extended Lord of the Rings trilogies", "You could have watched"], ["godfather", 539, "Godfather trilogies", "You could have watched"],
-  ["future", 342, "Back to the Future trilogies", "You could have watched"], ["potter", 1179, "runs of all eight Harry Potter films", "You could have watched"], ["toy", 376, "runs of the first four Toy Story films", "You could have watched"], ["shorts", 8, "silent film shorts", "You could have watched"],
+  ["future", 342, "Back to the Future trilogies", "You could have watched"], ["potter", 1179, "runs of all eight Harry Potter films", "You could have watched"], ["toy", 376, "runs of the first four Toy Story films", "You could have watched"],
   ["elevator", 1, "rides to the top of the CN Tower", "You could have taken"], ["niagara", 20, "boat trips to the foot of Niagara Falls", "You could have taken"], ["ferris", 30, "turns on the London Eye", "You could have taken"],
   ["golden", 35, "walks across the Golden Gate Bridge", "You could have taken"], ["brooklyn", 25, "walks across the Brooklyn Bridge", "You could have taken"], ["champs", 25, "strolls down the Champs-Élysées", "You could have taken"], ["park", 120, "walks around Central Park", "You could have taken"],
 ];
@@ -66,7 +59,6 @@ const MEANWHILE: { id: string; each: number; unit: string; say: (amount: string,
   { id: "frames", each: 86_400, unit: "pictures", say: (n, t) => `At 24 a second, ${n} went past your eyes in those ${t}.` },
   { id: "sun", each: 107_000, unit: "km", say: (n, t) => `The Earth moved ${n} around the Sun in those ${t}.` },
   { id: "station", each: 27_600, unit: "km", say: (n, t) => `The space station flew ${n} in those ${t}.` },
-  { id: "voyager", each: 61_000, unit: "km", say: (n, t) => `Voyager 1 got ${n} further from the Sun in those ${t}.` },
   { id: "moon", each: 3680, unit: "km", say: (n, t) => `The Moon travelled ${n} in those ${t}.` },
   { id: "light", each: 1_079_000_000, unit: "km", say: (n, t) => `Light travelled ${n} in those ${t}.` },
   { id: "lightning", each: 158_000, unit: "times", say: (n, t) => `Lightning flashed about ${n} around the world in those ${t}.` },
@@ -87,7 +79,7 @@ const MEANWHILE: { id: string; each: number; unit: string; say: (amount: string,
 ];
 
 /** Hours of sleep a day. */
-const SLEEPERS: [string, number][] = [["An elephant", 2], ["A horse", 3], ["A cow", 4], ["A guinea pig", 9], ["A dog", 11], ["A cat", 13], ["A lion", 16], ["A python", 18], ["A little brown bat", 20]];
+const SLEEPERS: [string, number][] = [["An elephant", 2], ["A horse", 3], ["A cow", 4], ["A guinea pig", 9], ["A dog", 11], ["A cat", 13], ["A lion", 16]];
 
 /** Heights in metres. */
 const TOWERS: [string, number][] = [["the Eiffel Tower", 330], ["the CN Tower", 553], ["the Empire State Building", 443], ["the Burj Khalifa", 830], ["the Statue of Liberty", 93], ["the Great Pyramid", 139], ["Big Ben", 96], ["Mount Everest", 8849], ["Mount Fuji", 3776], ["Niagara Falls", 57]];

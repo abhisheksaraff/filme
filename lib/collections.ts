@@ -143,3 +143,40 @@ export const partSeenKey = (p: CollectionPart): string | null => (p.kind === "Cu
 /** "films" for a TMDB collection; "titles" for one of yours, which can hold shows and more. */
 export const partsNoun = (detail: CollectionDetail, count = detail.parts.length): string =>
   isMine(detail.id) ? (count === 1 ? "title" : "titles") : count === 1 ? "film" : "films";
+
+const SEVERAL_KEY = "filme-collections-several";
+
+/**
+ * Of these collections, the ones with fewer than two titles out so far, such as a film whose sequel is still to come. One that could
+ * not be looked up is not among them. A collection with two titles out always will have, so that is remembered.
+ */
+export async function singleTitleCollections(ids: number[]): Promise<Set<number>> {
+  let several: Set<number>;
+  try {
+    several = new Set(JSON.parse(localStorage.getItem(SEVERAL_KEY) ?? "[]") as number[]);
+  } catch {
+    several = new Set();
+  }
+  const single = new Set<number>();
+  // Yours can gain and lose titles, so they are always counted again.
+  await Promise.all([...new Set(ids)].filter((id) => isMine(id) || !several.has(id)).map(async (id) => {
+    let parts: { releaseDate: string | null; kind?: CollectionPart["kind"] }[];
+    if (isMine(id)) {
+      const mine = await services.myCollections.get(id);
+      if (!mine.ok) return;
+      parts = mine.value.items.filter((i) => !i.removed);
+    } else {
+      const found = await services.catalog.collection(id);
+      if (!found.ok) return;
+      parts = found.value.parts;
+    }
+    if (parts.filter(isOut).length < 2) single.add(id);
+    else if (!isMine(id)) several.add(id);
+  }));
+  try {
+    localStorage.setItem(SEVERAL_KEY, JSON.stringify([...several]));
+  } catch {
+    // Counted again next time.
+  }
+  return single;
+}

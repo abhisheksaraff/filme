@@ -76,6 +76,9 @@ function cleanCategory(value: unknown): ExtractedData["category"] {
     ?? (/movie|film|cinema/.test(text) ? "Movie" : /\btv\b|television|series|show|episode/.test(text) && !/live/.test(text) ? "TV Show" : /concert|music|gig/.test(text) ? "Concert" : /live|event|theat|play|comedy|sport/.test(text) ? "Live Event" : null);
 }
 
+/** Formats an AI also gives when it did not find one. */
+const PLAIN_FORMATS = new Set<PrimaryFormat>(["Regular", "Standard", "Unknown"]);
+
 const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 /** A format as the app writes it, however the AI spelt it. */
@@ -120,7 +123,9 @@ export function normalizeExtraction(raw: unknown, ticket = ""): ExtractedData {
   const seats = given.length > 0 ? given : seatsInText(ticket);
 
   const screen = cleanText(obj.auditorium) ?? screenInText(ticket);
-  const primaryFormat = cleanFormat(obj.primaryFormat);
+  // The screen's name says more than "Regular" or nothing: "AVX 6" is UltraAVX. A movie ticket that names no format is a regular one.
+  const named = cleanFormat(obj.primaryFormat);
+  const primaryFormat = named && !PLAIN_FORMATS.has(named) ? named : (kind === "Movie" ? formatIn(screen) : null) ?? (named === "Unknown" ? null : named) ?? (kind === "Movie" ? "Regular" : null);
 
   const addons = [...new Set((Array.isArray(obj.addons) ? obj.addons : []).flatMap((a): FormatAddon[] => {
     const text = cleanText(a);

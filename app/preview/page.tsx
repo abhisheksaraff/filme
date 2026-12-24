@@ -18,6 +18,7 @@ import InfoCards from "@/components/InfoCards";
 import TmdbPicturesViewer from "@/components/TmdbPicturesViewer";
 import { handoffFor } from "@/lib/handoff";
 import { startEntryFrom } from "@/lib/logPrefill";
+import { refreshTitle } from "@/lib/refresh";
 import { logMovieNow } from "@/lib/logMovie";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import { useShowData } from "@/hooks/useShowData";
@@ -62,6 +63,8 @@ function PreviewView() {
       else setProblem(d.error);
       if (s.ok) {
         setStatus(s.value);
+        // Saved because it is in your log or on your watchlist: what is saved is brought up to date, and the page with it.
+        if (s.value.mediaId) void refreshTitle(s.value.mediaId, kind, id).then((changed) => changed && services.catalog.details({ tmdbId: id, kind }).then((now) => !cancelled && now.ok && setDetails(now.value)));
         if (s.value.mediaId && s.value.logged) services.log.lastViewing(s.value.mediaId).then((l) => !cancelled && l.ok && setLast(l.value));
       }
       if (d.ok) {

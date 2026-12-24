@@ -24,7 +24,7 @@ import { services } from "@/lib/services";
 import { ConfirmPopup } from "@/components/Popup";
 import StackCard, { type LoadedCard } from "@/components/StackCard";
 import { loadStacks } from "@/lib/showStacks";
-import { loadCollection } from "@/lib/collections";
+import { loadCollection, singleTitleCollections } from "@/lib/collections";
 import { findStack } from "@/lib/showPasses";
 import type { StackNode } from "@/lib/domain/passes";
 import type { Completion, StackEdit } from "@/lib/ports/passes";
@@ -73,7 +73,11 @@ export default function WatchlistPage() {
       if (cancelled || !rows.ok) return;
       // A hidden collection's card stays off Watched (it still shows on the collection's own page).
       const hiddenIds = hidden.ok ? hidden.value : new Set<number>();
-      const cards = rows.value.filter((c) => c.lastViewingId && !(c.collectionId !== null && hiddenIds.has(c.collectionId)));
+      const shown = rows.value.filter((c) => c.lastViewingId && !(c.collectionId !== null && hiddenIds.has(c.collectionId)));
+      // Finishing a collection of one film is no feat; its card stays on the collection's own page until a second one is out.
+      const single = await singleTitleCollections(shown.flatMap((c) => (c.collectionId !== null ? [c.collectionId] : [])));
+      if (cancelled) return;
+      const cards = shown.filter((c) => c.collectionId === null || !single.has(c.collectionId));
       const views = await services.log.viewingsByIds([...new Set(cards.map((c) => c.lastViewingId as string))]);
       if (cancelled || !views.ok) return;
       const byId = new Map(views.value.map((v) => [v.id, v] as const));

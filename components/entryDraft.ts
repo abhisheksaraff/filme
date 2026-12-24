@@ -267,6 +267,8 @@ export function fillFromScan(current: EntryDraft, data: ExtractedData): EntryDra
     }
   };
   if (data.category) next.category = data.category;
+  // "Regular" may only mean that the ticket named no format, so it never replaces one already chosen, and is for movies alone.
+  if (read.primaryFormat === "Regular" && (current.primaryFormat || next.category !== "Movie")) read.primaryFormat = null;
   take("title", "season", "episode", "episodeTitle", "auditorium", "date", "primaryFormat", "addons", "seats");
   // A venue goes with its address, and a time in words with the time box.
   if (read.location || read.address) Object.assign(next, { location: read.location || current.location, address: read.address || (read.location === current.location ? current.address : ""), spot: null, venueType: null });

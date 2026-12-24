@@ -178,6 +178,7 @@ const rawCatalog: Catalog = {
       biography: info.value.biography || null,
       imdbId: info.value.imdb_id || null,
       profileUrl: tmdbImageUrl(info.value.profile_path, "w342"),
+      profilePath: info.value.profile_path ?? null,
       works,
     };
     return ok(person);
@@ -568,13 +569,14 @@ export const edgeCatalog: Catalog = {
   ...rawCatalog,
   // "details3": answers kept before the collection and the box office were added are left behind.
   details: (match, fresh) => remember(`details3:${match.kind}:${match.tmdbId}`, () => rawCatalog.details(match), fresh ? 0 : DAY_MS, true),
-  // `fresh` asks TMDB again, for a title that is being added: what is saved then stays until it is added again.
+  // `fresh` asks TMDB again, for a title that is being added or opened.
   scopePeople: (id, season, episode, fresh) => remember(`people:${id}:${season}:${episode ?? "all"}`, () => rawCatalog.scopePeople(id, season, episode), fresh ? 0 : SHORT_MS),
-  collection: (id) => remember(`collection:${id}`, () => rawCatalog.collection(id), 6 * 60 * MINUTE, true),
+  collection: (id, fresh) => remember(`collection:${id}`, () => rawCatalog.collection(id), fresh ? 0 : 6 * 60 * MINUTE, true),
   images: (match) => remember(`images:${match.kind}:${match.tmdbId}`, () => rawCatalog.images(match), DAY_MS, true),
   pictures: (of) => remember(`pictures:${JSON.stringify(of)}`, () => rawCatalog.pictures(of), DAY_MS, true),
   personImages: (id) => remember(`personImages:${id}`, () => rawCatalog.personImages(id), DAY_MS, true),
-  person: (id) => remember(`person:${id}`, () => rawCatalog.person(id), DAY_MS, true),
+  // "person2": answers kept before the photo's path was added are left behind.
+  person: (id, fresh) => remember(`person2:${id}`, () => rawCatalog.person(id), fresh ? 0 : DAY_MS, true),
   personCredits: (id) => remember(`personCredits:${id}`, () => rawCatalog.personCredits(id), DAY_MS, true),
   recommendations: (match) => remember(`recs:${match.kind}:${match.tmdbId}`, () => rawCatalog.recommendations(match), 6 * 60 * MINUTE, true),
   similar: (match) => remember(`similar:${match.kind}:${match.tmdbId}`, () => rawCatalog.similar(match), 6 * 60 * MINUTE, true),

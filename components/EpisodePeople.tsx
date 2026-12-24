@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from "react";
 import PersonCircle from "@/components/PersonCircle";
+import { refreshPart } from "@/lib/refresh";
 import { keepIfSame } from "@/lib/same";
 import { peopleOf, type ScopePerson } from "@/lib/scopePeople";
 
@@ -25,8 +26,12 @@ export default function EpisodePeople({ tmdbId, mediaId, season, episode }: Prop
 
   useEffect(() => {
     let cancelled = false;
-    peopleOf({ tmdbId, mediaId }, season, episode).then((res) => {
+    const load = () => peopleOf({ tmdbId, mediaId }, season, episode).then((res) => {
       if (!cancelled && res.ok) setLoaded((prev) => keepIfSame(prev, { key, people: res.value }));
+    });
+    void load();
+    if (mediaId) void refreshPart(mediaId, tmdbId, season, episode).then((changed) => {
+      if (changed && !cancelled) void load();
     });
     return () => {
       cancelled = true;

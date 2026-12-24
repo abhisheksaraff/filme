@@ -21,6 +21,7 @@ import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import { isMine, isOut, loadCollection, partHref, partId, partsNoun, type CollectionData } from "@/lib/collections";
 import { seenState } from "@/lib/domain/passes";
 import type { Completion } from "@/lib/ports/passes";
+import { refreshCollection } from "@/lib/refresh";
 import { services } from "@/lib/services";
 import HideButton from "@/components/HideButton";
 import DateField from "@/components/ui/DateField";
@@ -107,6 +108,7 @@ function CollectionView() {
       if (res.ok) setData(res.value);
       else setProblem(res.error);
       if (comps.ok) setCompletions(comps.value.filter((c) => c.collectionId === id));
+      void refreshCollection(id).then((changed) => !cancelled && changed && setReload((n) => n + 1));
     });
     return () => {
       cancelled = true;

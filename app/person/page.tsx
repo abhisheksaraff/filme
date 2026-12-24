@@ -19,6 +19,7 @@ import { useWantedKeys } from "@/lib/useWantedKeys";
 import { scoreKey } from "@/lib/ports/ratings";
 import type { PersonDetail, PersonPick } from "@/lib/ports/browse";
 import type { CatalogPerson } from "@/lib/ports/catalog";
+import { refreshPerson } from "@/lib/refresh";
 import { services } from "@/lib/services";
 import { formatScore } from "@/lib/domain/score";
 import { HEADER_ROW } from "@/components/PageHeader";
@@ -90,7 +91,16 @@ function PersonView() {
         setPerson((prev) => keepIfSame(prev, res.value));
         loadRelated(personId, res.value.tmdbId).then((list) => !cancelled && setRelated(list));
         if (res.value.tmdbId !== null) {
-          services.catalog.person(res.value.tmdbId).then((c) => !cancelled && c.ok && setOther(c.value));
+          const tmdbId = res.value.tmdbId;
+          const more = () => services.catalog.person(tmdbId).then((c) => !cancelled && c.ok && setOther(c.value));
+          void more();
+          const own = personId;
+          void refreshPerson(own, tmdbId).then(async (changed) => {
+            if (cancelled || !changed) return;
+            void more();
+            const again = await services.browse.person(own);
+            if (!cancelled && again.ok) setPerson((prev) => keepIfSame(prev, again.value));
+          });
         }
       } else if (tmdbParam) {
         const c = await services.catalog.person(tmdbParam);

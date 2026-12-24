@@ -129,7 +129,11 @@ export async function saveScope({ mediaId, season, episode }: Scope, people: Sco
       return personId ? [{ media_id: mediaId, season, episode, person_id: personId, role: c.role, character: c.character, billing_order: c.order, episodes: c.episodes, guest: c.guest }] : [];
     });
     const saved = await db.from("scope_people").upsert(rows, { onConflict: "media_id,season,episode,person_id,role", ignoreDuplicates: true });
-    if (saved.error) return fail("Could not save the cast.");
+    if (saved.error) {
+      // The old list is gone and the new one is not in: forget it was ever looked up, so it is asked for again.
+      await db.from("media_scopes").delete().eq("media_id", mediaId).eq("season", season).eq("episode", episode);
+      return fail("Could not save the cast.");
+    }
   }
   const mark = await db.from("media_scopes").upsert({ media_id: mediaId, season, episode, total: 0, synced_at: new Date().toISOString() }, { onConflict: "media_id,season,episode" });
   return mark.error ? fail("Could not save the cast.") : ok(undefined);

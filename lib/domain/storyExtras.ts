@@ -5,7 +5,7 @@
 // summary card made for saving and sharing.
 import { MONTH_NAMES, computeStats, type StatRow } from "./stats";
 import { spokenDay } from "./dates";
-import { nounFor, picturesOf, spokenTime, thingsIn, whenOf, type Slide, type StoryKind } from "./stories";
+import { ENOUGH, nounFor, picturesOf, spokenTime, thingsIn, whenOf, type Slide, type StoryKind } from "./stories";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -136,7 +136,7 @@ function streakSlide(rows: StatRow[]): Slide | null {
     run = dayNumber(days[i]) - dayNumber(days[i - 1]) === 1 ? { from: run.from, length: run.length + 1 } : { from: i, length: 1 };
     if (run.length > best.length) best = run;
   }
-  if (best.length < 2) return null;
+  if (best.length < ENOUGH) return null;
   const start = days[best.from];
   const end = days[best.from + best.length - 1];
   const during = rows.filter((r) => isDay(r.watchedOn) && r.watchedOn >= start && r.watchedOn <= end);
@@ -157,7 +157,7 @@ function personSlide(rows: StatRow[]): Slide | null {
   const titles = new Map<string, Set<string>>();
   for (const row of rows) for (const name of new Set([...row.directors, ...row.actors])) titles.set(name, (titles.get(name) ?? new Set()).add(row.mediaId));
   const [top, second] = [...titles].sort((a, b) => b[1].size - a[1].size);
-  if (!top || top[1].size < 2 || (second && second[1].size === top[1].size)) return null;
+  if (!top || top[1].size < ENOUGH || (second && second[1].size === top[1].size)) return null;
   const theirs = rows.filter((r) => top[1].has(r.mediaId));
   const names = byTitle(theirs).map((t) => t.title);
   return {

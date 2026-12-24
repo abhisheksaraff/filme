@@ -184,63 +184,52 @@ const isScreen = (row: StatRow): boolean => row.category === "Movie" || row.cate
 const isHome = (row: StatRow): boolean => row.place === "home" || row.venue?.trim().toLowerCase() === "home";
 const newestFirst = (rows: StatRow[]): StatRow[] => [...rows].sort((a, b) => (b.watchedOn ?? "").localeCompare(a.watchedOn ?? ""));
 
-/** The theatre gone to the most and what was seen there, on two slides that stay together; a single visit is told on one. */
+/** How many of a thing it takes to be worth a slide. */
+export const ENOUGH = 3;
+/** How much has to be watched in a month or a year for it to have a story at all. */
+const ENOUGH_FOR = { month: 3, year: 5 } as const;
+
+/** The favourite theatre, gone to at least three times and more than anywhere else, then what was seen there, on two slides that stay together. */
 function placeSlides(rows: StatRow[]): Slide[] {
-  const out = rows.filter((row) => row.venue && !isHome(row));
   const visits = new Map<string, StatRow[]>();
-  for (const row of out) visits.set(row.venue as string, [...(visits.get(row.venue as string) ?? []), row]);
+  for (const row of rows) if (row.venue && !isHome(row)) visits.set(row.venue, [...(visits.get(row.venue) ?? []), row]);
   const [first, second] = [...visits.entries()].sort((a, b) => b[1].length - a[1].length);
-  if (!first) return [];
+  if (!first || first[1].length < ENOUGH || second?.[1].length === first[1].length) return [];
   const [name, there] = first;
   const theatre = there.some((row) => row.place === "cinema") ? "theatre" : "place to watch";
-  // A favourite is somewhere gone back to, and more than anywhere else.
-  const favourite = (!second || second[1].length < there.length);
   const titles = picturesOf(newestFirst(there), "title");
   const ids = there.map((row) => row.id);
-  const one = titles[0];
-  const single: Slide = { heading: "Seen there", topic: "place-seen", follows: there.length > 1, big: one.title, say: `You saw ${one.title} at ${name}`, posterPath: one.posterPath, sessionIds: ids, pictures: titles };
-  if (there.length === 1) return [single];
+  const favourite: Slide = {
+    heading: "Favourite place", topic: "place", big: name, posterPath: null, sessionIds: ids, design: { type: "place", name },
+    say: `Your favourite ${theatre} is ${name}`, fact: `You went ${there.length.toLocaleString("en")} times.`, factStays: true,
+  };
   // When everything was seen there, the first slide has already counted and shown it.
-  const everything = there.length === rows.length;
-  return [
-    {
-      heading: "Favourite place", topic: "place", big: name, posterPath: null, sessionIds: ids, design: { type: "place", name },
-      say: favourite ? `Your favourite ${theatre} is ${name}` : `You went to ${name}`,
-      fact: `You went ${there.length.toLocaleString("en")} times.`, factStays: true,
-    },
-    ...(everything ? [] : titles.length === 1 ? [single]
-      : [{ ...single, big: `${titles.length} ${wordFor(there)}`, say: `You saw ${titles.length} ${wordFor(there)} at ${name}`, posterPath: null }]),
-  ];
+  if (there.length === rows.length || titles.length < ENOUGH) return [favourite];
+  const seen = `${titles.length} ${wordFor(there)}`;
+  return [favourite, { heading: "Seen there", topic: "place-seen", follows: true, big: seen, say: `You saw ${seen} at ${name}`, posterPath: null, sessionIds: ids, pictures: titles }];
 }
 
 /** "movies" when that is all they are, "shows" when they are all shows, otherwise "titles". */
 const wordFor = (rows: StatRow[]): string => (rows.every((r) => r.category === "Movie") ? "movies" : rows.every((r) => r.category === "TV Show") ? "shows" : "titles");
 
-/** What was watched at home, counted in movies, seasons and episodes, and the last thing that was. */
+/** What was watched at home, counted in movies, seasons and episodes, once there is enough of it. */
 function homeSlides(rows: StatRow[]): Slide[] {
   const home = newestFirst(rows.filter(isHome));
-  if (home.length === 0) return [];
-  const last = home[0];
-  const lastly: Slide = { heading: "Last at home", topic: "home-last", big: last.title, posterPath: last.posterPath, sessionIds: [last.id], say: `${last.title} was the last ${last.category === "Movie" ? "movie" : "show"} you watched at home` };
-  if (home.length === 1 && last.category === "Movie") return [{ ...lastly, say: `You watched ${last.title} at home` }];
+  if (home.length < ENOUGH) return [];
   // Whole seasons are seasons and single episodes are episodes; neither is counted again as the other.
   const tvRows = home.filter((r) => r.category === "TV Show");
   const seasons = tvRows.reduce((sum, r) => sum + r.seasons, 0);
   const episodes = tvRows.filter((r) => r.seasons === 0).reduce((sum, r) => sum + r.episodes, 0);
   const counts = [[home.length - tvRows.length, "movie"], [seasons, "season"], [episodes, "episode"]] as const;
   const parts = counts.flatMap(([n, word]) => (n > 0 ? [plural(n, word)] : []));
-  if (parts.length === 0) return [lastly];
-  const tv = seasons + episodes > 0 ? " of TV" : "";
+  if (parts.length === 0) return [];
+  const base = { heading: "At home", topic: "home", posterPath: null, sessionIds: home.map((r) => r.id), pictures: picturesOf(home, "title") };
   // Only movies, and all of them at home: the first slide has counted them, so this one just says where.
-  if (!tv && home.length === rows.length) return [{ heading: "At home", topic: "home", big: "at home", say: home.length === 2 ? "You watched both movies at home" : "You watched every movie at home", posterPath: null, sessionIds: home.map((r) => r.id), pictures: picturesOf(home, "title") }];
-  return [
-    {
-      heading: "At home", topic: "home", big: listed(parts), say: `At home you watched ${listed(parts)}${tv}`, posterPath: null, sessionIds: home.map((r) => r.id), pictures: picturesOf(home, "title"),
-      bigLines: parts.map((p, i) => (i === parts.length - 1 && i > 0 ? `and ${p}` : i < parts.length - 2 ? `${p},` : p)),
-    },
-    // With only a couple of things, the last of them is no news.
-    ...(home.length > 2 ? [{ ...lastly, follows: true }] : []),
-  ];
+  if (tvRows.length === 0 && home.length === rows.length) return [{ ...base, big: "at home", say: "You watched every movie at home" }];
+  return [{
+    ...base, big: listed(parts), say: `At home you watched ${listed(parts)}${tvRows.length > 0 ? " of TV" : ""}`,
+    bigLines: parts.map((p, i) => (i === parts.length - 1 && i > 0 ? `and ${p}` : i < parts.length - 2 ? `${p},` : p)),
+  }];
 }
 
 /** Concerts on one slide and other live events on another: who was seen when that is known, otherwise where it was. */
@@ -303,7 +292,8 @@ function daySlides(rows: StatRow[], period: string): Slide[] {
 
 function periodSlides(every: StatRow[], kind: "month" | "year", period: string, hours?: PublicHours, fact: string | null = null): Slide[] {
   const all = every.filter((row) => row.watchedOn?.startsWith(period));
-  if (all.length === 0) return [];
+  // One or two things are not a story.
+  if (all.length < ENOUGH_FOR[kind]) return [];
   // Movies and shows are counted by themselves; concerts and events have their own slides, so the numbers stay clean.
   const rows = all.filter(isScreen);
   const stats = computeStats(rows, null);
@@ -328,8 +318,7 @@ function periodSlides(every: StatRow[], kind: "month" | "year", period: string, 
   const format = stats.formats.find((f) => !PLAIN_FORMATS.has(f.label));
   const inFormat = format ? rows.filter((row) => row.format === format.label) : [];
   const always = inFormat.length === rows.length;
-  // Once is not a favourite.
-  if (format && inFormat.length > 1) {
+  if (format && inFormat.length >= ENOUGH) {
     const screen = SCREENS[format.label] ?? { lead: "in", name: format.label };
     const share = `${Math.round((inFormat.length / rows.length) * 100)}%`;
     slides.push({
@@ -363,7 +352,7 @@ function periodSlides(every: StatRow[], kind: "month" | "year", period: string, 
   // Only outings: a ticket count on something watched at home is not a night out.
   const out = all.filter((row) => (row.tickets ?? 0) > 0 && !isHome(row));
   const tickets = out.reduce((sum, row) => sum + (row.tickets ?? 0), 0);
-  if (tickets > 1) {
+  if (tickets >= ENOUGH) {
     slides.push({ heading: "Tickets", topic: "tickets", big: plural(tickets, "ticket"), say: `You collected ${plural(tickets, "ticket")}${whenOf(kind, period)}`, posterPath: null, sessionIds: out.map((row) => row.id), design: { type: "tickets", outings: out.map((row) => ({ id: row.id, title: row.title, venue: row.venue, date: row.watchedOn, count: row.tickets ?? 0 })) } });
   }
   return slides;

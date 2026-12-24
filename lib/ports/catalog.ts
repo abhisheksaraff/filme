@@ -100,6 +100,7 @@ export interface CatalogPerson {
   /** null when the catalogue has no IMDb page for them. */
   imdbId: string | null;
   profileUrl: string | null;
+  profilePath: string | null;
   works: CatalogHit[];
 }
 
@@ -208,7 +209,7 @@ export interface Catalog {
   recommendations(match: CatalogMatch): Promise<Result<CatalogHit[]>>;
   /** Titles that share genres and themes with this one; a weaker list that still has an answer when there are no recommendations. */
   similar(match: CatalogMatch): Promise<Result<CatalogHit[]>>;
-  person(tmdbId: number): Promise<Result<CatalogPerson>>;
+  person(tmdbId: number, fresh?: boolean): Promise<Result<CatalogPerson>>;
   /** Every movie and show a person is credited on, best known first, for the "See all" list. */
   personCredits(tmdbId: number): Promise<Result<CatalogHit[]>>;
   /** The people credited most often alongside this person, from their best-known titles. */
@@ -239,7 +240,7 @@ export interface Catalog {
   /** Collections whose name fits the text, for discovery. */
   searchCollections(query: string, page?: number): Promise<Result<{ id: number; name: string; posterPath: string | null }[]>>;
   /** A TMDB movie collection with its films, in release order. */
-  collection(id: number): Promise<Result<CollectionDetail>>;
+  collection(id: number, fresh?: boolean): Promise<Result<CollectionDetail>>;
   /** One page of a public TMDB list made by someone, in the order they set. */
   tmdbList(id: number, page: number): Promise<Result<{ name: string; overview: string | null; items: ListedTitle[]; totalPages: number }>>;
   /** One page of the movies or shows tagged with a TMDB keyword, in the order asked for. */

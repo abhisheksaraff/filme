@@ -21,6 +21,7 @@ import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import { isCovered, progressOf, type Cover } from "@/lib/domain/tv";
 import StatusBadge from "@/components/StatusBadge";
 import { startEntryFrom } from "@/lib/logPrefill";
+import { refreshPart } from "@/lib/refresh";
 import { logShowNow } from "@/lib/logShow";
 import type { SeasonDetail } from "@/lib/ports/catalog";
 import type { ViewingSummary } from "@/lib/ports/log";
@@ -93,6 +94,7 @@ function SeasonView() {
         info = { mediaId: null, tmdbId: res.value.tmdbId, title: res.value.title, posterPath: res.value.posterPath, backdropPath: res.value.backdropPath, releaseDate: res.value.releaseDate, viewings: [] };
       }
       setDetail(info);
+      if (info.mediaId) void refreshPart(info.mediaId, info.tmdbId, n, null);
       const [s, w] = await Promise.all([
         services.catalog.season(info.tmdbId, n),
         services.wanted.status("TV Show", info.tmdbId, { season: n, episode: null }),
