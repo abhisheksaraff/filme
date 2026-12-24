@@ -5,7 +5,7 @@ import { logEntrySchema, type EntryMedia, type LogEntry } from "@/lib/domain/ent
 import type { ExtractedData } from "@/lib/domain/extraction";
 import type { FormatAddon, PrimaryFormat } from "@/lib/domain/formats";
 import type { MediaCategory } from "@/lib/domain/media";
-import type { CatalogDetails } from "@/lib/ports/catalog";
+import type { CatalogCredit, CatalogDetails } from "@/lib/ports/catalog";
 import type { PeopleChange, PersonRole, StarringPick } from "@/lib/adapters/supabase/credits";
 import type { GeoPoint } from "@/lib/ports/geo";
 import { fail, ok, type Result } from "@/lib/ports/result";
@@ -63,6 +63,11 @@ export const samePick = (a: StarringPick, b: StarringPick) =>
   (!!a.personId && a.personId === b.personId) ||
   (a.tmdbId !== null && a.tmdbId === b.tmdbId) ||
   (!a.personId && a.tmdbId === null && !b.personId && b.tmdbId === null && a.name.toLowerCase() === b.name.toLowerCase());
+
+/** The people a TMDB title brings to the rows. A show brings only its creators: everyone else belongs to a season or an episode. */
+export function titleCredits(details: Pick<CatalogDetails, "credits" | "category">): CatalogCredit[] {
+  return details.category === "TV Show" ? details.credits.filter((c) => c.role === "creator") : details.credits;
+}
 
 /** Fills every row from a matched title, keeping anyone the user added by hand and replacing the previous match. */
 export function peopleFromMatch(current: PeopleDraft, details: Pick<CatalogDetails, "credits">): PeopleDraft {
@@ -239,9 +244,13 @@ export function seatLabel(seat: { section?: string | null; row?: string | null; 
   return [seat.section, seat.row, seat.seat].filter(Boolean).join("-");
 }
 
-/** Typed seat text as seats: "F12" and "F-12" mean row F, seat 12, and "102-F-12" section, row and seat; several can be typed at once. */
-export function parseSeatTag(raw: string, category: string): DraftSeat[] {
-  return tidySeats([raw], null, category).map((s) => ({ section: text(s.section), row: text(s.row), seat: text(s.seat) }));
+/** Typed seat text as a seat: "F12" and "F-12" mean row F, seat 12, and "102-F-12" section, row and seat. */
+export function parseSeatTag(raw: string, category: string): DraftSeat | null {
+  if (!raw.trim()) return null;
+  const seats = tidySeats([raw], null, category);
+  // Anything that is not one seat is kept as it was typed.
+  const [seat] = seats.length === 1 ? seats : [{ section: null, row: null, seat: raw.trim() }];
+  return { section: text(seat.section), row: text(seat.row), seat: text(seat.seat) };
 }
 
 /**

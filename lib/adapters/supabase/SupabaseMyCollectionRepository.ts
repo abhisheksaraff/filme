@@ -3,6 +3,7 @@
 import type { CustomHit, MyCollection, MyCollectionItem, MyCollectionRepository, MyCollectionSource } from "@/lib/ports/myCollections";
 import { fail, ok, type Result } from "@/lib/ports/result";
 import { getSupabase } from "./client";
+import { allRows } from "./scopePeople";
 
 const literal = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
 const rowId = (id: number) => Math.abs(id);
@@ -132,18 +133,22 @@ export const supabaseMyCollectionRepository: MyCollectionRepository = {
     const out = new Map<string, { genres: string[]; cast: string[]; crew: string[] }>();
     if (mediaIds.length === 0) return ok(out);
     const db = getSupabase();
-    const [people, genres] = await Promise.all([
+    const [people, parts, genres] = await Promise.all([
       db.from("media_people").select("media_id, role, billing_order, people(name)").in("media_id", mediaIds),
+      // A show's cast is on its seasons and episodes.
+      allRows((from, to) => db.from("scope_people").select("media_id, season, episode, person_id, role, people(name)").in("media_id", mediaIds).in("role", ["actor", "director"]).eq("removed", false)
+        .order("media_id").order("season").order("episode").order("person_id").order("role").range(from, to)),
       db.from("media_genres").select("media_id, genres(name)").in("media_id", mediaIds),
     ]);
     if (people.error || genres.error) return fail("Could not load your titles' details.");
     const get = (id: string) => out.get(id) ?? (out.set(id, { genres: [], cast: [], crew: [] }), out.get(id)!);
-    for (const r of (people.data ?? []) as unknown as { media_id: string; role: string; billing_order: number | null; people: { name: string } | null }[]) {
+    for (const r of [...(people.data ?? []), ...(parts ?? [])] as unknown as { media_id: string; role: string; billing_order: number | null; people: { name: string } | null }[]) {
       if (!r.people) continue;
       const d = get(r.media_id);
       if (r.role === "actor" || r.role === "performer" || r.role === "opener") d.cast.push(r.people.name);
       else if (r.role === "director" || r.role === "creator") d.crew.push(r.people.name);
     }
+    for (const d of out.values()) Object.assign(d, { cast: [...new Set(d.cast)], crew: [...new Set(d.crew)] });
     for (const r of (genres.data ?? []) as unknown as { media_id: string; genres: { name: string } | null }[]) if (r.genres) get(r.media_id).genres.push(r.genres.name);
     return ok(out);
   },

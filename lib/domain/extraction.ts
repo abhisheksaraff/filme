@@ -120,8 +120,7 @@ export function normalizeExtraction(raw: unknown, ticket = ""): ExtractedData {
   const seats = given.length > 0 ? given : seatsInText(ticket);
 
   const screen = cleanText(obj.auditorium) ?? screenInText(ticket);
-  // A ticket that names its screen "AVX 6" or "VIP 1" has told the format too.
-  const primaryFormat = cleanFormat(obj.primaryFormat) ?? (kind === "Movie" ? formatIn(screen) : null);
+  const primaryFormat = cleanFormat(obj.primaryFormat);
 
   const addons = [...new Set((Array.isArray(obj.addons) ? obj.addons : []).flatMap((a): FormatAddon[] => {
     const text = cleanText(a);

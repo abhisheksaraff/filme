@@ -1,8 +1,9 @@
 // lib/adapters/supabase/SupabaseBrowseRepository.ts
 // Reads people, venues and credits for the pages that link between them.
-import type { BrowseRepository, OwnVenue, PersonPick, PersonWork, VenuePoint, VenueViewing } from "@/lib/ports/browse";
+import type { BrowseRepository, OwnVenue, PersonPick, PersonWork, TitleCredits, VenuePoint, VenueViewing } from "@/lib/ports/browse";
 import { fail, ok, type Result } from "@/lib/ports/result";
 import { getSupabase } from "./client";
+import { allRows, coveredBy, showVisits } from "./scopePeople";
 import { effectiveVenueType, normalizeVenueType } from "@/lib/domain/venueTypes";
 import { lastHomeVenue, literal } from "./venues";
 import { addressKey, sameAddress } from "@/lib/domain/venues";
@@ -40,6 +41,24 @@ async function rankVenues(db: ReturnType<typeof getSupabase>, venues: VenueRow[]
   return ok(list.slice(0, 20));
 }
 
+/** The people of every season and episode of a show in your log, main cast first; empty for anything that is not a show. */
+async function watchedPeople(mediaId: string): Promise<TitleCredits["people"]> {
+  const visits = await showVisits(mediaId);
+  if (!visits || visits.length === 0) return [];
+  const rows = await allRows<Record<string, unknown>>((from, to) => getSupabase()
+    .from("scope_people")
+    .select("season, episode, role, character, billing_order, person_id, person:people(id, tmdb_id, name, profile_path)")
+    .eq("media_id", mediaId).eq("removed", false)
+    .order("guest").order("billing_order", { nullsFirst: false }).order("season").order("episode").order("person_id").order("role").range(from, to));
+  const covers = coveredBy(visits);
+  return (rows ?? []).flatMap((r) => {
+    const p = one<{ id: string; tmdb_id: number | null; name: string; profile_path: string | null }>(r.person);
+    return p && covers({ mediaId, season: r.season as number, episode: r.episode as number })
+      ? [{ personId: p.id, tmdbId: p.tmdb_id, name: p.name, role: r.role as string, character: r.character as string | null, profilePath: p.profile_path, order: r.billing_order as number | null }]
+      : [];
+  });
+}
+
 export const supabaseBrowseRepository: BrowseRepository = {
   async titleCredits(mediaId) {
     const db = getSupabase();
@@ -52,14 +71,16 @@ export const supabaseBrowseRepository: BrowseRepository = {
         .order("billing_order", { nullsFirst: false }),
     ]);
     if (genres.error || people.error) return fail("Could not load the credits.");
+    // Each person once per role, whichever seasons and episodes they were in; main cast before guest stars.
+    const parts = new Map((await watchedPeople(mediaId)).reverse().map((p) => [`${p.personId}:${p.role}`, p]));
     return ok({
       genres: genres.data.flatMap((g) => one<{ name: string }>(g.genre)?.name ?? []),
-      people: people.data.flatMap((row) => {
+      people: [...[...parts.values()].reverse(), ...people.data.flatMap((row) => {
         const p = one<{ id: string; tmdb_id: number | null; name: string; profile_path: string | null }>(row.person);
         return p
           ? [{ personId: p.id, tmdbId: p.tmdb_id, name: p.name, role: row.role as string, character: row.character as string | null, profilePath: p.profile_path, order: row.billing_order as number | null }]
           : [];
-      }),
+      }).filter((p) => !parts.has(`${p.personId}:${p.role}`))],
     });
   },
 
@@ -71,10 +92,12 @@ export const supabaseBrowseRepository: BrowseRepository = {
     const [whole, parts] = await Promise.all([
       db.from("media_people").select("role, media:media_items(id, title, category, release_date, poster_path)").eq("person_id", id),
       // The seasons and episodes they were in, which also finds the shows they only came by for.
-      db.from("scope_people").select("role, media:media_items(id, title, category, release_date, poster_path)").eq("person_id", id).eq("removed", false),
+      db.from("scope_people").select("role, media_id, season, episode, media:media_items(id, title, category, release_date, poster_path)").eq("person_id", id).eq("removed", false),
     ]);
     if (whole.error) return fail("Could not load their work.");
-    const links = [...whole.data, ...(parts.data ?? [])];
+    // Only the seasons and episodes still in your log; a deleted viewing's people are kept, in case it is restored.
+    const covers = coveredBy(parts.data?.length ? (await showVisits()) ?? [] : []);
+    const links = [...whole.data, ...(parts.data ?? []).filter((p) => covers({ mediaId: p.media_id as string, season: p.season as number, episode: p.episode as number }))];
 
     const mediaIds = [...new Set(links.flatMap((l) => one<{ id: string }>(l.media)?.id ?? []))];
     const seen = mediaIds.length
@@ -141,9 +164,12 @@ export const supabaseBrowseRepository: BrowseRepository = {
 
   async relatedFromLog(personId) {
     const db = getSupabase();
-    const mine = await db.from("media_people").select("media_id").eq("person_id", personId);
+    const [mine, parts] = await Promise.all([
+      db.from("media_people").select("media_id").eq("person_id", personId),
+      db.from("scope_people").select("media_id").eq("person_id", personId).eq("removed", false),
+    ]);
     if (mine.error) return fail("Could not load related people.");
-    const mediaIds = [...new Set(mine.data.map((r) => r.media_id as string))];
+    const mediaIds = [...new Set([...mine.data, ...(parts.data ?? [])].map((r) => r.media_id as string))];
     if (mediaIds.length === 0) return ok([]);
     const others = await db
       .from("media_people")
@@ -151,8 +177,14 @@ export const supabaseBrowseRepository: BrowseRepository = {
       .in("media_id", mediaIds)
       .neq("person_id", personId);
     if (others.error) return fail("Could not load related people.");
+    const onShows = await allRows<{ media_id: string; person_id: string; person: unknown }>((from, to) => db
+      .from("scope_people").select("media_id, season, episode, role, person_id, person:people(id, tmdb_id, name, profile_path)")
+      .in("media_id", mediaIds).neq("person_id", personId).eq("removed", false).eq("guest", false)
+      .order("media_id").order("season").order("episode").order("person_id").order("role").range(from, to));
+    // Once per show, however many of its episodes they share.
+    const together = [...new Map((onShows ?? []).map((r) => [`${r.media_id}:${r.person_id}`, r])).values()];
     const counts = new Map<string, { pick: PersonPick; n: number }>();
-    for (const row of others.data) {
+    for (const row of [...others.data, ...together]) {
       const p = one<{ id: string; tmdb_id: number | null; name: string; profile_path: string | null }>(row.person);
       if (!p) continue;
       const entry = counts.get(p.id) ?? { pick: { personId: p.id, tmdbId: p.tmdb_id, name: p.name, profilePath: p.profile_path }, n: 0 };

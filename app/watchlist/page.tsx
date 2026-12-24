@@ -16,6 +16,7 @@ import { passes } from "@/lib/domain/listFilter";
 import { toTimeInput } from "@/lib/domain/time";
 import { useListFilter } from "@/hooks/useListFilter";
 import { scoreKey } from "@/lib/ports/ratings";
+import { takeJustAdded } from "@/lib/justAdded";
 import { usePageState } from "@/lib/pageMemory";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import type { DeletedEntry, RecentEntry } from "@/lib/ports/log";
@@ -62,6 +63,7 @@ export default function WatchlistPage() {
   const [scores, setScores] = useState<Map<string, number>>(new Map());
   // Seasons, series and collections finished, stored, so they are in place from the first paint.
   const [stored, setStored] = useState<WatchedStack[]>([]);
+  const [storedReady, setStoredReady] = useState(false);
 
   useEffect(() => {
     if (!ready) return;
@@ -91,7 +93,7 @@ export default function WatchlistPage() {
         out.push({ completion: c, node, viewings: new Map([[last.id, last]]), edits: mine, date: c.completedOn });
       }
       if (!cancelled) setStored(out);
-    })();
+    })().catch(() => undefined).finally(() => !cancelled && setStoredReady(true));
     return () => {
       cancelled = true;
     };
@@ -181,6 +183,28 @@ export default function WatchlistPage() {
     }
     return list;
   }, [recent, stored, scores, filter]);
+
+  // Coming from a new entry, the page opens on its card: enough cards are drawn to reach it, then it is brought into view.
+  const [added] = useState(takeJustAdded);
+  const arrived = useRef(added === null);
+  const addedAt = added === null ? -1 : merged.findIndex((m) => "entry" in m && m.entry.id === added);
+  useEffect(() => {
+    if (arrived.current || recent === null || !storedReady) return;
+    if (addedAt < 0) {
+      arrived.current = true;
+      if (recent.some((r) => r.id === added)) toast("Saved, but hidden by your filter");
+      return;
+    }
+    if (drawn <= addedAt) return setDrawn(addedAt + STEP);
+    arrived.current = true;
+    const show = () => document.getElementById(`v-${added}`)?.scrollIntoView({ block: "center" });
+    show();
+    // Cards above it settle to their full height a moment later.
+    const again = setTimeout(show, 350);
+    const stop = () => clearTimeout(again);
+    window.addEventListener("pointerdown", stop, { once: true });
+    window.addEventListener("wheel", stop, { once: true, passive: true });
+  }, [added, addedAt, recent, storedReady, drawn, setDrawn]);
 
   // The next cards are drawn once the end of the ones on screen comes near.
   const left = merged.length - drawn;

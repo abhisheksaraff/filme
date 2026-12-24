@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { usePageState } from "@/lib/pageMemory";
-import FlatMap, { KIND_ICON, type View } from "@/components/FlatMap";
+import FlatMap, { KIND_ICON, MAP_SHADOW, type View } from "@/components/FlatMap";
 import Icon from "@/components/Icon";
 import RoundButton from "@/components/RoundButton";
 import OpenInMaps from "@/components/OpenInMaps";
@@ -134,23 +134,21 @@ function MapView() {
 
   return (
     <main className="fixed inset-0 z-10">
-      <FlatMap points={pins} onPick={pick} fullScreen focus={focus} initialView={view} onViewChange={setView} className="h-full" />
-      {/* Same spot and size as the other pages' titles, just under the back button; no panel, only a shadow so it reads over the map. */}
-      <div className="pointer-events-none absolute inset-x-0 top-[calc(max(0.75rem,env(safe-area-inset-top))+4.75rem)] homeapp:top-[calc(max(0.75rem,env(safe-area-inset-top))+4.75rem+12px)] z-20 wide:top-[max(0.75rem,env(safe-area-inset-top))] wide:flex wide:h-10 wide:items-center">
-        <div className="mx-auto flex w-full max-w-md flex-col gap-1 px-6 md:max-w-3xl lg:max-w-5xl wide:max-w-5xl wide:flex-row wide:items-center wide:gap-3 wide:pl-[5.75rem] wide:pr-4">
-          <h1 className="font-serif text-3xl tracking-tight text-neutral-950 [text-shadow:0_1px_6px_rgba(255,255,255,0.9),0_1px_3px_rgba(0,0,0,0.25)] dark:text-white dark:[text-shadow:0_1px_6px_rgba(0,0,0,0.8)]">Map</h1>
-          {points.length > 0 && pins.length === 0 && <span className="px-1 text-sm text-neutral-800 [text-shadow:0_1px_4px_rgba(255,255,255,0.9)] dark:text-neutral-200 dark:[text-shadow:0_1px_4px_rgba(0,0,0,0.8)]">No items.</span>}
-          {finding && <span className="px-1 text-xs text-neutral-800 [text-shadow:0_1px_4px_rgba(255,255,255,0.9)] dark:text-neutral-200 dark:[text-shadow:0_1px_4px_rgba(0,0,0,0.8)]">Finding venues…</span>}
+      <FlatMap points={pins} onPick={pick} fullScreen focus={focus} initialView={view} onViewChange={setView} className="h-full"
+        controls={<RoundButton icon="filter" label="Filter" pressed={filterOpen} onClick={() => setFilterOpen((o) => !o)} className={MAP_SHADOW} />} />
+      {/* Beside the back button, where the other pages have their titles; no panel, only a shadow so it reads over the map. */}
+      <div className="pointer-events-none absolute inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] homeapp:top-[calc(max(0.75rem,env(safe-area-inset-top))+12px)] z-20">
+        <div className="mx-auto flex min-h-10 w-full max-w-md items-center gap-3 pl-[4.25rem] pr-20 md:max-w-3xl lg:max-w-5xl wide:max-w-5xl wide:pl-[5.75rem]">
+          <h1 className="font-serif text-3xl leading-tight tracking-tight text-neutral-950 [text-shadow:0_1px_6px_rgba(255,255,255,0.9),0_1px_3px_rgba(0,0,0,0.25)] dark:text-white dark:[text-shadow:0_1px_6px_rgba(0,0,0,0.8)]">Map</h1>
+          {points.length > 0 && pins.length === 0 && <span className="text-sm text-neutral-800 [text-shadow:0_1px_4px_rgba(255,255,255,0.9)] dark:text-neutral-200 dark:[text-shadow:0_1px_4px_rgba(0,0,0,0.8)]">No items.</span>}
+          {finding && <span className="text-xs text-neutral-800 [text-shadow:0_1px_4px_rgba(255,255,255,0.9)] dark:text-neutral-200 dark:[text-shadow:0_1px_4px_rgba(0,0,0,0.8)]">Finding venues…</span>}
         </div>
       </div>
-      {/* Under the zoom buttons, in the same column and with the same gap. */}
-      {filterOpen && <FilterShade onClose={() => setFilterOpen(false)} className="z-30" />}
-      <div className="absolute right-3 top-[calc(max(0.25rem,env(safe-area-inset-top))+7.75rem)] z-30 wide:right-[max(1rem,calc(50vw_-_31rem))]">
-        <RoundButton icon="filter" label="Filter" pressed={filterOpen} onClick={() => setFilterOpen((o) => !o)} />
-      </div>
+      {filterOpen && <FilterShade onClose={() => setFilterOpen(false)} className="z-20" />}
       {filterOpen && (
         <ListFilterPanel page="map" filter={filter} onChange={setFilter} shown={sum(pins)} total={sum(points)} places={points.flatMap((p) => p.types.map((t) => t.category))}
-          className="inset-x-4 top-[calc(max(0.25rem,env(safe-area-inset-top))+11rem)] z-30 max-h-[calc(100dvh_-_max(0.25rem,env(safe-area-inset-top))_-_17.5rem)] md:left-auto md:w-96 wide:right-[max(1rem,calc(50vw_-_31rem))]" />
+          // Just under the Filter button, over the zoom ones, as on the other pages.
+          className="inset-x-6 top-[calc(max(0.75rem,env(safe-area-inset-top))+3rem)] homeapp:top-[calc(max(0.75rem,env(safe-area-inset-top))+3rem+12px)] z-40 max-h-[calc(100dvh_-_max(0.75rem,env(safe-area-inset-top))_-_10.5rem)] md:left-auto md:w-96 md:right-[max(1.5rem,calc(50vw_-_22.5rem))] lg:right-[max(1.5rem,calc(50vw_-_30.5rem))] wide:right-[max(1rem,calc(50vw_-_31rem))]" />
       )}
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
 

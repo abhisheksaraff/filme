@@ -3,7 +3,6 @@
 // longest streak, the person you saw most and night owl or early bird. A few are picked at random each time
 // a story is built, only from the ones your log has enough for, so stories differ. Month and year stories end on a
 // summary card made for saving and sharing.
-import { shareOf, weightOf } from "./credit";
 import { MONTH_NAMES, computeStats, type StatRow } from "./stats";
 import { spokenDay } from "./dates";
 import { nounFor, picturesOf, spokenTime, thingsIn, whenOf, type Slide, type StoryKind } from "./stories";
@@ -155,18 +154,8 @@ function streakSlide(rows: StatRow[]): Slide | null {
 }
 
 function personSlide(rows: StatRow[]): Slide | null {
-  // A title counts for someone who was in at least half of what you watched of it, so a guest in one episode does not make the show theirs.
-  const watched = new Map<string, number>();
-  const parts = new Map<string, Map<string, number>>();
-  for (const row of rows) {
-    watched.set(row.mediaId, (watched.get(row.mediaId) ?? 0) + weightOf(row));
-    for (const name of new Set([...row.directors, ...row.actors])) {
-      const theirs = parts.get(name) ?? parts.set(name, new Map()).get(name)!;
-      const share = Math.max(row.directors.includes(name) ? shareOf(row, "directors", name) : 0, row.actors.includes(name) ? shareOf(row, "actors", name) : 0);
-      theirs.set(row.mediaId, (theirs.get(row.mediaId) ?? 0) + share);
-    }
-  }
-  const titles = new Map([...parts].map(([name, theirs]) => [name, new Set([...theirs].filter(([id, share]) => share > 0 && share * 2 >= (watched.get(id) ?? 0) - 0.001).map(([id]) => id))] as const));
+  const titles = new Map<string, Set<string>>();
+  for (const row of rows) for (const name of new Set([...row.directors, ...row.actors])) titles.set(name, (titles.get(name) ?? new Set()).add(row.mediaId));
   const [top, second] = [...titles].sort((a, b) => b[1].size - a[1].size);
   if (!top || top[1].size < 2 || (second && second[1].size === top[1].size)) return null;
   const theirs = rows.filter((r) => top[1].has(r.mediaId));

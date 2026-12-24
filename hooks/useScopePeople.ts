@@ -18,8 +18,8 @@ export function scopeIn(draft: Pick<EntryDraft, "category" | "season" | "episode
 }
 
 /**
- * Calls `onPeople` with everyone on the season or episode in the form, now and after each change of it, and with null when the
- * form is about the whole series or nobody is known for that part, so the show's own people are used.
+ * Calls `onPeople` with everyone on the season or episode in the form, now and after each change of it: with nobody while they
+ * are looked up, or when they cannot be, so the rows never show another episode's people. Null means the whole series.
  */
 export function useScopePeople(tmdbId: number | null, mediaId: string | null, draft: EntryDraft | null, onPeople: (people: ScopePerson[] | null) => void): void {
   const scope = scopeIn(draft);
@@ -29,12 +29,13 @@ export function useScopePeople(tmdbId: number | null, mediaId: string | null, dr
   const give = useEffectEvent(onPeople);
   useEffect(() => {
     if (tmdbId === null || !isShow) return;
+    if (season === null) return give(null);
+    give([]);
     let cancelled = false;
     const timer = setTimeout(async () => {
-      if (season === null) return give(null);
       const res = await peopleOf({ tmdbId, mediaId }, season, episode);
-      if (!cancelled) give(res.ok && res.value.length > 0 ? res.value : null);
-    }, season === null ? 0 : DELAY_MS);
+      if (!cancelled && res.ok) give(res.value);
+    }, DELAY_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);

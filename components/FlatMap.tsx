@@ -4,7 +4,7 @@
 // drag, and ctrl + wheel zooms.
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Icon, { type IconName } from "@/components/Icon";
 import { useMapKey } from "@/hooks/useMapKey";
 import { venueIcon } from "@/lib/domain/venueTypes";
@@ -48,6 +48,13 @@ interface Pin {
   members?: VenuePoint[];
 }
 
+/** Where the full-screen map keeps its buttons: the first one sits exactly where the other pages have their filter button (PageHeader). */
+const MAP_BUTTONS =
+  "z-30 top-[max(0.75rem,env(safe-area-inset-top))] homeapp:top-[calc(max(0.75rem,env(safe-area-inset-top))+12px)] " +
+  "right-[max(1.5rem,calc(50vw_-_12.5rem))] md:right-[max(1.5rem,calc(50vw_-_22.5rem))] lg:right-[max(1.5rem,calc(50vw_-_30.5rem))] wide:right-[max(1rem,calc(50vw_-_31rem))]";
+/** Lifts a button off the map so it is easy to see. */
+export const MAP_SHADOW = "shadow-[0_2px_8px_rgba(0,0,0,0.25)]";
+
 interface Props {
   points: VenuePoint[];
   onPick?: (point: VenuePoint, category: string | null) => void;
@@ -62,11 +69,13 @@ interface Props {
   pinIcon?: IconName;
   /** Where the map was left, to start from there instead of framing the pins (for coming back to the page). */
   initialView?: View | null;
+  /** More buttons, above the zoom ones. */
+  controls?: ReactNode;
   /** Told whenever the map is moved or zoomed by the user. */
   onViewChange?: (view: View) => void;
 }
 
-export default function FlatMap({ points, onPick, className = "h-[60vh]", fullScreen = false, focus, still = false, pinIcon, initialView = null, onViewChange }: Props) {
+export default function FlatMap({ points, onPick, className = "h-[60vh]", fullScreen = false, focus, still = false, pinIcon, initialView = null, controls, onViewChange }: Props) {
   const box = useRef<HTMLDivElement>(null);
   // CARTO's pictures show a watermark without a (free) key from carto.com/basemaps/apikey.
   const mapKey = useMapKey();
@@ -276,7 +285,7 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       ))}
 
       {mapKey === "" && (
-        <p className="absolute inset-x-6 top-4 rounded-2xl bg-white/90 px-3 py-2 text-center text-xs text-neutral-700 dark:bg-black/70 dark:text-neutral-200">
+        <p className={`absolute inset-x-6 ${fullScreen ? "top-48" : "top-4"} rounded-2xl bg-white/90 px-3 py-2 text-center text-xs text-neutral-700 dark:bg-black/70 dark:text-neutral-200`}>
           Add a CARTO key under Profile → API keys to show the map.
         </p>
       )}
@@ -310,9 +319,10 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
         </button>
       ))}
 
-      {!still && <div className={`absolute right-3 flex flex-col gap-2 ${fullScreen ? "wide:right-[max(1rem,calc(50vw_-_31rem))]" : ""} ${fullScreen ? "top-[calc(max(0.25rem,env(safe-area-inset-top))+1.75rem)]" : "top-3"}`}>
-        <RoundButton icon="plus" label="Zoom in" onClick={() => zoomBy(1)} />
-        <RoundButton icon="minus" label="Zoom out" onClick={() => zoomBy(-1)} />
+      {!still && <div className={`absolute flex flex-col gap-2 ${fullScreen ? MAP_BUTTONS : "right-3 top-3"}`}>
+        {controls}
+        <RoundButton icon="plus" label="Zoom in" onClick={() => zoomBy(1)} className={fullScreen ? MAP_SHADOW : ""} />
+        <RoundButton icon="minus" label="Zoom out" onClick={() => zoomBy(-1)} className={fullScreen ? MAP_SHADOW : ""} />
       </div>}
     </div>
   );

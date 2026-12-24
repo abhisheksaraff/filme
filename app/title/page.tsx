@@ -24,6 +24,7 @@ import { useRequireSession } from "@/hooks/useRequireSession";
 import { tmdbImageUrl } from "@/lib/adapters/tmdb/images";
 import { mediaCategorySchema } from "@/lib/domain/media";
 import { syncCredits } from "@/lib/credits";
+import { syncScopes } from "@/lib/scopePeople";
 import { startEntryFrom } from "@/lib/logPrefill";
 import { logMovieNow, logOwnNow } from "@/lib/logMovie";
 import { logShowNow } from "@/lib/logShow";
@@ -78,7 +79,7 @@ function TitleView() {
         }
         // Titles saved before credits existed get them the first time they are opened.
         if (cr.ok && cr.value.people.length === 0 && res.value.tmdbId !== null && (res.value.category === "Movie" || res.value.category === "TV Show")) {
-          syncCredits(res.value.mediaId, res.value.category, res.value.tmdbId).then(() => {
+          Promise.all([syncCredits(res.value.mediaId, res.value.category, res.value.tmdbId), syncScopes(res.value.mediaId)]).then(() => {
             services.browse.titleCredits(res.value.mediaId).then((again) => !cancelled && again.ok && setCredits(again.value));
           });
         }

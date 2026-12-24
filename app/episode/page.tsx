@@ -11,7 +11,7 @@ import { toast } from "@/components/Toast";
 import WhenPopup from "@/components/WhenPopup";
 import { lastWatchedText, latestViewing } from "@/lib/domain/lastWatched";
 import Icon from "@/components/Icon";
-import ScopePeople from "@/components/ScopePeople";
+import EpisodePeople from "@/components/EpisodePeople";
 import TitleActions from "@/components/TitleActions";
 import ScopePicturesViewer from "@/components/ScopePicturesViewer";
 import { useScopePictures } from "@/hooks/useScopePictures";
@@ -190,7 +190,7 @@ function EpisodeView() {
             {episode?.overview && <p className="text-sm text-neutral-600 dark:text-neutral-400">{episode.overview}</p>}
             {lastLine && <p className="-mt-3 text-xs text-neutral-500">{lastLine}</p>}
 
-            <ScopePeople tmdbId={detail.tmdbId} mediaId={detail.mediaId} season={s} episode={e} />
+            <EpisodePeople tmdbId={detail.tmdbId} mediaId={detail.mediaId} season={s} episode={e} />
 
             {covering.length > 0 && detail.mediaId && (
               <section className="flex flex-col gap-3">

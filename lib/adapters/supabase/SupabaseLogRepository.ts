@@ -8,9 +8,8 @@ import type { CatalogMatch } from "@/lib/ports/catalog";
 import type { CollectionViewing, DeletedEntry, LogRepository, OwnHit, RecentEntry, TitleDetail, ViewingSummary } from "@/lib/ports/log";
 import { fail, ok, type Result } from "@/lib/ports/result";
 import { tidyVisit } from "@/lib/domain/ticketText";
-import { creditFor, type WatchedPart } from "@/lib/domain/credit";
 import { getSupabase } from "./client";
-import { allRows, syncedScopes } from "./scopePeople";
+import { allRows, coveredBy } from "./scopePeople";
 import { putWithFallback, storeFor } from "@/lib/files";
 import { lastHomeVenue } from "./venues";
 import { defaultVenueType, effectiveVenueType, normalizeVenueType, type VenueType } from "@/lib/domain/venueTypes";
@@ -278,41 +277,30 @@ function toCollectionViewing(row: Record<string, unknown>): CollectionViewing {
   };
 }
 
-/** Billing up to here is read for a season or episode, so its guests can be found; only the first ten count in the statistics, as for a film. */
-const SCOPE_BILLED = 29;
-
-/** Gives show viewings the people of the very season or episode watched, where they have been looked up; the others keep the show's own. */
+/** Gives each show viewing the people of the very season or episode watched, or of every season for a whole-series viewing. */
 async function attachScopePeople(rows: StatRow[]): Promise<void> {
   if (!rows.some((r) => r.category === "TV Show")) return;
-  const [scopes, people] = await Promise.all([
-    syncedScopes(),
-    allRows<{ media_id: string; season: number; episode: number; role: string; billing_order: number | null; episodes: number; person: unknown }>((from, to) => getSupabase()
-      .from("scope_people")
-      .select("media_id, season, episode, person_id, role, billing_order, episodes, person:people(name)")
-      .in("role", ["actor", "director"])
-      .eq("removed", false)
-      .or(`role.neq.actor,billing_order.lte.${SCOPE_BILLED}`)
-      .order("media_id").order("season").order("episode").order("person_id").order("role").range(from, to)),
-  ]);
-  if (!scopes || !people) return;
-  const known = new Map<string, WatchedPart>();
-  for (const s of scopes) known.set(`${s.mediaId}:${s.season}:${s.episode}`, { total: s.total, people: [] });
-  for (const p of people) {
+  const people = await allRows<{ media_id: string; season: number; episode: number; role: string; person: unknown }>((from, to) => getSupabase()
+    .from("scope_people")
+    .select("media_id, season, episode, person_id, role, person:people(name)")
+    .in("role", ["actor", "director"])
+    .eq("removed", false)
+    .order("media_id").order("season").order("episode").order("person_id").order("role").range(from, to));
+  const byShow = new Map<string, { season: number; episode: number; role: string; name: string }[]>();
+  for (const p of people ?? []) {
     const name = one<{ name: string }>(p.person as never)?.name;
     if (!name) continue;
-    known.get(`${p.media_id}:${p.season}:${p.episode}`)?.people.push({ name, role: p.role as "actor" | "director", episodes: p.episodes, counts: p.role !== "actor" || (p.billing_order ?? 0) <= 9 });
+    const list = byShow.get(p.media_id) ?? [];
+    list.push({ season: p.season, episode: p.episode, role: p.role, name });
+    byShow.set(p.media_id, list);
   }
-  const seasonsOf = new Map<string, number[]>();
-  for (const s of scopes) if (s.episode === 0) seasonsOf.set(s.mediaId, [...(seasonsOf.get(s.mediaId) ?? []), s.season]);
-
   for (const row of rows) {
     if (row.category !== "TV Show") continue;
-    // A whole series is the seasons it covered, once all of them are known.
-    const seasons = row.season !== null ? [row.season] : (seasonsOf.get(row.mediaId) ?? []).sort((a, b) => a - b).slice(0, row.seasons || undefined);
-    if (row.season === null && seasons.length < Math.max(1, row.seasons)) continue;
-    const parts = seasons.flatMap((season) => known.get(`${row.mediaId}:${season}:${row.season !== null ? row.episode ?? 0 : 0}`) ?? []);
-    if (parts.length === 0 || parts.every((part) => part.people.length === 0)) continue;
-    Object.assign(row, creditFor(parts, row.season !== null && row.episode !== null));
+    const covers = coveredBy([row]);
+    const theirs = (byShow.get(row.mediaId) ?? []).filter((p) => covers({ mediaId: row.mediaId, season: p.season, episode: p.episode }));
+    // Beside them, only the people you added to the show yourself.
+    row.actors = [...new Set([...row.actors, ...theirs.filter((p) => p.role === "actor").map((p) => p.name)])];
+    row.directors = [...new Set([...row.directors, ...theirs.filter((p) => p.role === "director").map((p) => p.name)])];
   }
 }
 
@@ -811,12 +799,12 @@ export const supabaseLogRepository: LogRepository = {
     // Genres and people live in their own tables; attach them to each viewing by title.
     const mediaIds = [...new Set(rows.map((r) => r.mediaId))];
     const genres = new Map<string, string[]>();
-    const people = new Map<string, { role: string; name: string }[]>();
+    const people = new Map<string, { role: string; name: string; byHand: boolean }[]>();
     for (let i = 0; i < mediaIds.length; i += 200) {
       const chunk = mediaIds.slice(i, i + 200);
       const [g, p] = await Promise.all([
         db.from("media_genres").select("media_id, genre:genres(name)").in("media_id", chunk),
-        allRows<{ media_id: string; role: string; person: unknown }>((from, to) => db.from("media_people").select("media_id, person_id, role, person:people(name)").in("media_id", chunk)
+        allRows<{ media_id: string; role: string; billing_order: number | null; person: unknown }>((from, to) => db.from("media_people").select("media_id, person_id, role, billing_order, person:people(name)").in("media_id", chunk)
           .in("role", ["actor", "director", "performer", "opener"])
           // Only the top-billed cast count as "actors" so extras do not swamp the numbers.
           .or("role.neq.actor,billing_order.is.null,billing_order.lte.9")
@@ -828,12 +816,13 @@ export const supabaseLogRepository: LogRepository = {
       }
       for (const row of p ?? []) {
         const name = one<{ name: string }>(row.person as never)?.name;
-        if (name) people.set(row.media_id, [...(people.get(row.media_id) ?? []), { role: row.role, name }]);
+        if (name) people.set(row.media_id, [...(people.get(row.media_id) ?? []), { role: row.role, name, byHand: row.billing_order === -1 }]);
       }
     }
     for (const row of rows) {
       row.genres = genres.get(row.mediaId) ?? [];
-      const credits = people.get(row.mediaId) ?? [];
+      // A show's own cast says nothing about the episode watched, so only people added by hand count from it.
+      const credits = (people.get(row.mediaId) ?? []).filter((c) => row.category !== "TV Show" || c.byHand);
       row.directors = credits.filter((c) => c.role === "director").map((c) => c.name);
       row.actors = credits.filter((c) => c.role === "actor").map((c) => c.name);
       row.performers = credits.filter((c) => c.role === "performer" || c.role === "opener").map((c) => c.name);

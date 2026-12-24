@@ -14,7 +14,7 @@ import { defaultVenueType, normalizeVenueType, venueIcon, venueTypeLabel, VENUE_
 import Icon from "./Icon";
 import PeopleInput from "./PeopleInput";
 import TagInput from "./TagInput";
-import { parseSeatTag, rolesFor, ROLE_LABEL, seatLabel, type EntryDraft } from "./entryDraft";
+import { parseSeatTag, rolesFor, ROLE_LABEL, seatLabel, type DraftSeat, type EntryDraft } from "./entryDraft";
 import DateField from "@/components/ui/DateField";
 import Labeled from "@/components/ui/Labeled";
 import SuggestionList, { SUGGESTION_NOTE, SuggestionItem } from "@/components/ui/SuggestionList";
@@ -432,7 +432,7 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
       {more && (
         <div className="flex flex-col gap-4 rounded-3xl bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.05),0_8px_24px_-8px_rgba(0,0,0,0.2),0_2px_6px_rgba(0,0,0,0.06)] dark:bg-neutral-900 dark:shadow-[0_8px_24px_-8px_rgba(0,0,0,0.7)]">
           <Labeled label="Screen or hall">
-            <input className={field} placeholder="Screen or hall, such as AUD 4" value={draft.auditorium} onChange={(e) => void typeScreen(e.target.value)}
+            <input className={field} placeholder="Screen or hall, such as Screen 4" value={draft.auditorium} onChange={(e) => void typeScreen(e.target.value)}
               // Shown the way it will be saved as soon as you leave the box.
               onBlur={() => { const tidy = tidyScreen(draft.auditorium, draft.primaryFormat, draft.category) ?? ""; if (tidy && tidy !== draft.auditorium) set("auditorium", tidy); }} />
           </Labeled>
@@ -455,7 +455,7 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
             tags={draft.seats.map(seatLabel)}
             placeholder="Like F12 or 102-F-12"
             onAdd={(texts) => {
-              const seats = texts.flatMap((typed) => parseSeatTag(typed, draft.category)).filter((seat) => !draft.seats.some((s) => seatLabel(s) === seatLabel(seat)));
+              const seats = texts.map((typed) => parseSeatTag(typed, draft.category)).filter((seat): seat is DraftSeat => seat !== null);
               if (seats.length > 0) set("seats", [...draft.seats, ...seats]);
             }}
             onRemove={(index) => set("seats", draft.seats.filter((_, i) => i !== index))}

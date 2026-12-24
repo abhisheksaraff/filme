@@ -53,7 +53,7 @@ import type { WantedRepository } from "@/lib/ports/wanted";
 function syncLater(mediaId: string | null | undefined): void {
   if (!mediaId) return;
   void import("@/lib/completions").then((m) => m.syncAfterChange(mediaId));
-  // For a show, the people of the season or episode it was.
+  // For a show, the people of a season or episode that has none saved yet.
   void import("@/lib/scopePeople").then((m) => m.syncScopes(mediaId)).catch(() => undefined);
 }
 
@@ -61,7 +61,14 @@ const trackedLog: LogRepository = {
   ...supabaseLogRepository,
   async saveEntry(entry, stubs) {
     const res = await supabaseLogRepository.saveEntry(entry, stubs);
-    if (res.ok) syncLater(res.value.mediaId);
+    if (res.ok) {
+      const { mediaId } = res.value;
+      const { category, media, season, episode, seasonsCovered } = entry;
+      if (category === "TV Show" && media) {
+        // Added, perhaps not for the first time: its people are checked again before anything else fills in.
+        void import("@/lib/scopePeople").then((m) => m.recheckPeople(mediaId, media.tmdbId, season, episode, seasonsCovered ?? null)).catch(() => undefined).then(() => syncLater(mediaId));
+      } else syncLater(mediaId);
+    }
     return res;
   },
   async updateViewing(id, entry) {

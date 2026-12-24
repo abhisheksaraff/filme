@@ -1,23 +1,21 @@
 // lib/credits.ts
-// Keeps saved genres and credits up to date: fills them in for new titles and refreshes old ones.
+// Saves a title's genres and credits when it is added, and fills in the titles that have none yet.
 import { addPerformer, savePeople, saveCredits } from "@/lib/adapters/supabase/credits";
 import { getSupabase } from "@/lib/adapters/supabase/client";
 import { services } from "@/lib/services";
 
-const STALE_DAYS = 30;
 /** How many titles one backfill pass handles, so opening the app never fires hundreds of requests. */
 const BATCH = 8;
 
-/** Saves the credits of one catalogue title. */
+/** Saves the credits of a title being added (or added again), as TMDB has them now. */
 export async function syncCredits(mediaId: string, kind: "Movie" | "TV Show", tmdbId: number): Promise<void> {
-  const details = await services.catalog.details({ kind, tmdbId });
+  const details = await services.catalog.details({ kind, tmdbId }, true);
   if (details.ok) await saveCredits(mediaId, details.value);
 }
 
-/** Fills in titles that have no credits yet or have not been refreshed in a month. Quiet on failure. */
+/** Fills in titles that have no credits yet; the others stay as they were saved. Quiet on failure. */
 export async function backfillCredits(): Promise<void> {
   const db = getSupabase();
-  const cutoff = new Date(Date.now() - STALE_DAYS * 86_400_000).toISOString();
   const { data } = await db
     .from("media_items")
     .select("id, category, tmdb_id, last_synced_at, genres:media_genres(genre_id)")
@@ -25,7 +23,7 @@ export async function backfillCredits(): Promise<void> {
     .not("tmdb_id", "is", null)
     .limit(400);
   const due = (data ?? [])
-    .filter((row) => (row.genres as unknown[]).length === 0 || !row.last_synced_at || row.last_synced_at < cutoff)
+    .filter((row) => (row.genres as unknown[]).length === 0 || !row.last_synced_at)
     .slice(0, BATCH);
   for (const row of due) await syncCredits(row.id as string, row.category as "Movie" | "TV Show", row.tmdb_id as number);
 }

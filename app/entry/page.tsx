@@ -4,7 +4,7 @@
 
 import ProblemPopup from "@/components/ProblemPopup";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import EntryForm from "@/components/EntryForm";
 import { ConfirmPopup } from "@/components/Popup";
 import SessionPicturesEditor from "@/components/SessionPicturesEditor";
@@ -12,7 +12,7 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import { CancelButton, RescanButton } from "@/components/EntryActions";
 import { TitleHits, useTitleHits } from "@/components/TitleHits";
 import { OcrClient } from "@/lib/ocrClient";
-import { changesFromEdit, draftFromEntry, emptyPeople, entryFromDraft, fillFromScan, keepAdded, mediaFromCatalog, peopleFromMatch, peopleFromSaved, titleAfterPick, withoutMatchPeople, type EntryDraft, type PeopleDraft } from "@/components/entryDraft";
+import { changesFromEdit, draftFromEntry, emptyPeople, entryFromDraft, fillFromScan, keepAdded, mediaFromCatalog, peopleFromMatch, peopleFromSaved, titleAfterPick, titleCredits, withoutMatchPeople, type EntryDraft, type PeopleDraft } from "@/components/entryDraft";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import type { EntryMedia, LogEntry } from "@/lib/domain/entry";
 import type { CatalogDetails, CatalogHit } from "@/lib/ports/catalog";
@@ -39,6 +39,7 @@ function EditView() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   /** The TMDB title this viewing is linked to; a typed title never changes it, only picking another or the chip's x does. */
   const [media, setMedia] = useState<EntryMedia | null>(null);
+  const peopleRound = useRef(0);
   /** The title picked in this form, when it is not the one the viewing had. */
   const [picked, setPicked] = useState<CatalogDetails | null>(null);
   /** Counts the rescans that filled the form in, so the extra details open to show what they found. */
@@ -74,17 +75,17 @@ function EditView() {
     };
   }, [ready, id]);
 
-  // The rows follow the season and episode: each has its own cast and crew, and the whole series has the show's.
+  // The rows follow the season and episode: each has its own cast and crew, beside the show's creators.
   const linked = media?.tmdbId ?? null;
   const inLog = linked !== null && linked === (original?.media?.tmdbId ?? null) && draft?.category === original?.category ? mediaId : null;
   useScopePeople(linked, inLog, draft, async (list) => {
-    let people = list ? peopleFromSaved(list) : null;
-    if (!people && inLog) {
-      const credits = await services.browse.titleCredits(inLog);
-      if (credits.ok) people = peopleFromSaved(credits.value.people);
-    } else if (!people && picked) people = peopleFromMatch(emptyPeople(), picked);
-    if (!people) return;
-    const next = people;
+    const round = ++peopleRound.current;
+    // The show's own: everyone saved on it for a whole series, only its creators for a season or an episode.
+    const own = inLog ? await services.browse.titleCredits(inLog) : null;
+    // A slower, older answer must not replace a newer one.
+    if (round !== peopleRound.current) return;
+    const show = own?.ok ? peopleFromSaved(own.value.people) : picked ? peopleFromMatch(emptyPeople(), { credits: titleCredits(picked) }) : emptyPeople();
+    const next = list ? { ...peopleFromSaved(list), creator: show.creator } : show;
     setLoadedPeople(next);
     setDraft((current) => (current ? { ...current, people: keepAdded(next, current.people, loadedPeople) } : current));
   });
@@ -121,9 +122,9 @@ function EditView() {
     const sameTitle = saved.value.mediaId === mediaId;
     const changes = changesFromEdit(sameTitle || media ? loadedPeople : emptyPeople(), draft.people, entry.value.category);
     await saveViewingPeople(saved.value.mediaId, { ...entry.value, tmdbId: media?.tmdbId ?? null }, changes.added, changes.removed);
-    // A changed title may be a new one that has no genres or cast yet.
+    // A changed title may be a new one that has no genres or cast yet; the same title keeps what was saved when it was added.
     const tmdbId = entry.value.media?.tmdbId;
-    if (tmdbId && (entry.value.category === "Movie" || entry.value.category === "TV Show")) {
+    if (!sameTitle && tmdbId && (entry.value.category === "Movie" || entry.value.category === "TV Show")) {
       void syncCredits(saved.value.mediaId, entry.value.category, tmdbId);
     }
     // Back to the page the edit was opened from, at the same place; a changed title has no such page to go back to.
@@ -144,12 +145,11 @@ function EditView() {
 
   /** Links the viewing to a TMDB title and fills the rows with its people. */
   function link(details: CatalogDetails) {
-    // The same title again: its rows are already filled, for the season or episode in the form.
-    if (media?.tmdbId === details.tmdbId && draft?.category === details.category) return;
     setMedia(mediaFromCatalog(details));
     setPicked(details);
-    setLoadedPeople(peopleFromMatch(emptyPeople(), details));
-    setDraft((current) => (current ? { ...current, people: peopleFromMatch(current.people, details) } : current));
+    const credits = titleCredits(details);
+    setLoadedPeople(peopleFromMatch(emptyPeople(), { credits }));
+    setDraft((current) => (current ? { ...current, people: peopleFromMatch(current.people, { credits }) } : current));
   }
 
   /** Reads the saved ticket pictures again and fills the form from them, keeping the rating, notes and people, and whatever the tickets do not say. */
@@ -175,8 +175,8 @@ function EditView() {
       setScans((n) => n + 1);
       const name = result.value.tmdbTitle ?? result.value.title;
       if (name) {
+        setMedia(null);
         const found = await services.catalog.findClosest(name, result.value.category ?? draft?.category ?? "Movie");
-        // The title it is linked to stays until a different one is found.
         if (found.ok && found.value) {
           const details = await services.catalog.details(found.value);
           if (details.ok) link(details.value);

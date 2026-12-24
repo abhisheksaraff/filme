@@ -5,7 +5,7 @@ import { fail, ok, type Result } from "@/lib/ports/result";
 import { getSupabase } from "./client";
 
 /** Replaces the saved genres and credits of a title with what the catalogue says now. */
-export async function saveCredits(mediaId: string, details: Pick<CatalogDetails, "genreList" | "credits">): Promise<Result<void>> {
+export async function saveCredits(mediaId: string, details: Pick<CatalogDetails, "genreList" | "credits" | "category">): Promise<Result<void>> {
   const db = getSupabase();
 
   if (details.genreList.length > 0) {
@@ -18,12 +18,16 @@ export async function saveCredits(mediaId: string, details: Pick<CatalogDetails,
     if (links.error) return fail("Could not save genres.");
   }
 
+  // A show itself has only its creators; everyone else is on the seasons and episodes they worked on (lib/scopePeople.ts).
+  const roles = details.category === "TV Show" ? ["creator"] : ["actor", "director", "producer", "writer", "creator"];
+  const listed = details.credits.filter((c) => roles.includes(c.role));
+
   // People the user removed from this title stay removed.
   const media = await db.from("media_items").select("hidden_credits").eq("id", mediaId).maybeSingle();
   const hidden = new Set<string>((media.data?.hidden_credits as string[] | null) ?? []);
-  const credits = [...new Map(details.credits.filter((c) => !hidden.has(`${c.tmdbId}:${c.role}`)).map((c) => [`${c.tmdbId}:${c.role}`, c])).values()];
+  const credits = [...new Map(listed.filter((c) => !hidden.has(`${c.tmdbId}:${c.role}`)).map((c) => [`${c.tmdbId}:${c.role}`, c])).values()];
 
-  if (details.credits.length > 0) {
+  if (listed.length > 0) {
     const unique = [...new Map(credits.map((c) => [c.tmdbId, c])).values()];
     const people = unique.length === 0 ? { data: [], error: null } : await db
       .from("people")
@@ -40,13 +44,13 @@ export async function saveCredits(mediaId: string, details: Pick<CatalogDetails,
       .from("media_people")
       .select("person_id, person:people!inner(tmdb_id)")
       .eq("media_id", mediaId)
-      .in("role", ["actor", "director", "producer", "writer", "creator"])
+      .in("role", roles)
       .not("person.tmdb_id", "is", null)
       // Cast added by hand is stored with billing_order -1 and is never replaced.
       .or("billing_order.is.null,billing_order.neq.-1");
     const oldIds = (old.data ?? []).map((row) => row.person_id as string);
     if (oldIds.length > 0) {
-      await db.from("media_people").delete().eq("media_id", mediaId).in("person_id", oldIds).in("role", ["actor", "director", "producer", "writer", "creator"]);
+      await db.from("media_people").delete().eq("media_id", mediaId).in("person_id", oldIds).in("role", roles);
     }
     const rows = credits.flatMap((c) => {
       const personId = idByTmdb.get(c.tmdbId);

@@ -127,18 +127,12 @@ export interface EpisodeDetail extends EpisodeRef {
   stillPath: string | null;
 }
 
-/** Someone who worked on one season or one episode. */
+/** Someone who worked on one season or one episode, as TMDB lists them. */
 export interface ScopeCredit extends CatalogCredit {
   /** How many of the season's episodes they did; 1 for an episode. */
   episodes: number;
-  /** In less than half of the season, or billed as a guest star of the episode. */
+  /** Listed by TMDB as a guest star of the episode. */
   guest: boolean;
-}
-
-/** Everyone on a season or an episode, and how many episodes that season has. */
-export interface ScopeCredits {
-  total: number;
-  people: ScopeCredit[];
 }
 
 /** One season and all its episodes. */
@@ -231,7 +225,7 @@ export interface Catalog {
   /** A season's episodes with names, stills, runtimes and air dates. Kept for the rest of the session. */
   season(tmdbId: number, season: number): Promise<Result<SeasonDetail>>;
   /** The cast, guest stars, directors, writers and producers of one episode, or of a whole season when episode is null. */
-  scopePeople(tmdbId: number, season: number, episode: number | null): Promise<Result<ScopeCredits>>;
+  scopePeople(tmdbId: number, season: number, episode: number | null, fresh?: boolean): Promise<Result<ScopeCredit[]>>;
   /** Poster and cover paths available for a title. */
   images(match: CatalogMatch): Promise<Result<{ posters: string[]; backdrops: string[] }>>;
   /** Posters and covers for a collection, a season or an episode (an episode's covers are its stills). */
@@ -240,7 +234,8 @@ export interface Catalog {
   personImages(tmdbId: number): Promise<Result<string[]>>;
   /** Films in cinemas now, or opening soon, in a country. */
   theatres(when: "now" | "soon", region: string): Promise<Result<CatalogHit[]>>;
-  details(match: CatalogMatch): Promise<Result<CatalogDetails>>;
+  /** `fresh` asks again even when the answer is still kept on the phone. */
+  details(match: CatalogMatch, fresh?: boolean): Promise<Result<CatalogDetails>>;
   /** Collections whose name fits the text, for discovery. */
   searchCollections(query: string, page?: number): Promise<Result<{ id: number; name: string; posterPath: string | null }[]>>;
   /** A TMDB movie collection with its films, in release order. */

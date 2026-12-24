@@ -1,6 +1,6 @@
 // lib/adapters/supabase/scopePeople.ts
 // Who worked on each season and episode you watched. episode 0 stands for the whole season.
-import type { ScopeCredits } from "@/lib/ports/catalog";
+import type { ScopeCredit } from "@/lib/ports/catalog";
 import { fail, ok, type Result } from "@/lib/ports/result";
 import { getSupabase } from "./client";
 import { personIdFor, type PeopleChange } from "./credits";
@@ -32,14 +32,19 @@ export interface SavedScopePerson {
 
 type Rows = { data: unknown[] | null; error: unknown };
 
-/** Reads every row of a query; Supabase gives at most 1000 at a time. Null when it could not be read. */
+/** Reads every row of a query; Supabase gives at most 1000 at a time, so after a full first page the rest come four at a time. */
 export async function allRows<T>(page: (from: number, to: number) => PromiseLike<Rows>): Promise<T[] | null> {
   const out: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await page(from, from + PAGE - 1);
-    if (error || !data) return null;
-    out.push(...(data as T[]));
-    if (data.length < PAGE) return out;
+  let wave = 1;
+  for (let from = 0; ; ) {
+    const pages = await Promise.all(Array.from({ length: wave }, (_, i) => page(from + i * PAGE, from + (i + 1) * PAGE - 1)));
+    for (const { data, error } of pages) {
+      if (error || !data) return null;
+      out.push(...(data as T[]));
+    }
+    if ((pages[pages.length - 1].data as unknown[]).length < PAGE) return out;
+    from += wave * PAGE;
+    wave = 4;
   }
 }
 
@@ -74,17 +79,12 @@ export async function showVisits(mediaId?: string): Promise<ShowVisit[] | null> 
   }));
 }
 
-export interface SyncedScope extends Scope {
-  /** Episodes in the season. */
-  total: number;
-  syncedAt: string;
-}
-
 /** Which seasons and episodes have their people saved. Null when that cannot be read, such as before the tables exist. */
-export async function syncedScopes(): Promise<SyncedScope[] | null> {
+export async function syncedScopes(): Promise<Scope[] | null> {
   const rows = await allRows<Record<string, unknown>>((from, to) =>
-    getSupabase().from("media_scopes").select("media_id, season, episode, total, synced_at").order("media_id").order("season").order("episode").range(from, to));
-  return rows && rows.map((r) => ({ mediaId: r.media_id as string, season: r.season as number, episode: r.episode as number, total: r.total as number, syncedAt: r.synced_at as string }));
+    getSupabase().from("media_scopes").select("media_id, season, episode, total").order("media_id").order("season").order("episode").range(from, to));
+  // Seasons saved with a total came from an earlier version that shortened and sorted TMDB's list; they are looked up once more.
+  return rows && rows.filter((r) => r.episode !== 0 || !r.total).map((r) => ({ mediaId: r.media_id as string, season: r.season as number, episode: r.episode as number }));
 }
 
 /** The people saved on one season or episode, those taken out by hand included, and whether TMDB's list was saved with them. */
@@ -108,42 +108,72 @@ export async function savedPeople({ mediaId, season, episode }: Scope): Promise<
 }
 
 /** Replaces TMDB's people on a season or episode with what it says now. Anyone you added or took out stays as you left them. */
-export async function saveScope({ mediaId, season, episode }: Scope, credits: ScopeCredits): Promise<Result<void>> {
+export async function saveScope({ mediaId, season, episode }: Scope, people: ScopeCredit[]): Promise<Result<void>> {
   const db = getSupabase();
-  if (credits.people.length > 0) {
-    const unique = [...new Map(credits.people.map((c) => [c.tmdbId, c])).values()];
-    const people = await db
-      .from("people")
-      .upsert(unique.map((c) => ({ tmdb_id: c.tmdbId, name: c.name, profile_path: c.profilePath, updated_at: new Date().toISOString() })), { onConflict: "tmdb_id" })
-      .select("id, tmdb_id");
-    if (people.error) return fail("Could not save the cast.");
-    const idOf = new Map(people.data.map((p) => [p.tmdb_id as number, p.id as string]));
+  if (people.length > 0) {
+    const unique = [...new Map(people.map((c) => [c.tmdbId, c])).values()];
+    const idOf = new Map<number, string>();
+    // A long season has more people than one answer can hold.
+    for (let i = 0; i < unique.length; i += 500) {
+      const saved = await db
+        .from("people")
+        .upsert(unique.slice(i, i + 500).map((c) => ({ tmdb_id: c.tmdbId, name: c.name, profile_path: c.profilePath, updated_at: new Date().toISOString() })), { onConflict: "tmdb_id" })
+        .select("id, tmdb_id");
+      if (saved.error) return fail("Could not save the cast.");
+      for (const p of saved.data) idOf.set(p.tmdb_id as number, p.id as string);
+    }
     const gone = await db.from("scope_people").delete().eq("media_id", mediaId).eq("season", season).eq("episode", episode).eq("by_hand", false);
     if (gone.error) return fail("Could not save the cast.");
-    const rows = credits.people.flatMap((c) => {
+    const rows = people.flatMap((c) => {
       const personId = idOf.get(c.tmdbId);
       return personId ? [{ media_id: mediaId, season, episode, person_id: personId, role: c.role, character: c.character, billing_order: c.order, episodes: c.episodes, guest: c.guest }] : [];
     });
     const saved = await db.from("scope_people").upsert(rows, { onConflict: "media_id,season,episode,person_id,role", ignoreDuplicates: true });
     if (saved.error) return fail("Could not save the cast.");
   }
-  const mark = await db.from("media_scopes").upsert({ media_id: mediaId, season, episode, total: credits.total, synced_at: new Date().toISOString() }, { onConflict: "media_id,season,episode" });
+  const mark = await db.from("media_scopes").upsert({ media_id: mediaId, season, episode, total: 0, synced_at: new Date().toISOString() }, { onConflict: "media_id,season,episode" });
   return mark.error ? fail("Could not save the cast.") : ok(undefined);
 }
 
 /** Saves the people you added to, or took out of, one season or episode. */
-export async function saveScopeChanges({ mediaId, season, episode }: Scope, added: PeopleChange[], removed: PeopleChange[], total: number): Promise<Result<void>> {
+export async function saveScopeChanges({ mediaId, season, episode }: Scope, added: PeopleChange[], removed: PeopleChange[]): Promise<Result<void>> {
   const rows: Record<string, unknown>[] = [];
   for (const [list, out] of [[removed, true], [added, false]] as const) {
     for (const { role, pick } of list) {
       const personId = await personIdFor(pick);
       if (!personId) return fail("Could not save the cast.");
-      // Someone you add to a season is on all of it.
-      rows.push({ media_id: mediaId, season, episode, person_id: personId, role, character: pick.character ?? null, billing_order: -1, episodes: episode === 0 ? total : 1, guest: false, by_hand: true, removed: out });
+      rows.push({ media_id: mediaId, season, episode, person_id: personId, role, character: pick.character ?? null, billing_order: -1, episodes: 1, guest: false, by_hand: true, removed: out });
     }
   }
   if (rows.length === 0) return ok(undefined);
   const unique = [...new Map(rows.map((r) => [`${r.person_id}:${r.role}`, r])).values()];
   const { error } = await getSupabase().from("scope_people").upsert(unique, { onConflict: "media_id,season,episode,person_id,role" });
   return error ? fail("Could not save the cast.") : ok(undefined);
+}
+
+/** A test for the seasons and episodes these viewings covered; a whole-series viewing covers every season. */
+export function coveredBy(visits: Pick<ShowVisit, "mediaId" | "season" | "episode">[]): (scope: Scope) => boolean {
+  const seen = new Set(visits.map((v) => (v.season === null ? `${v.mediaId}:all` : `${v.mediaId}:${v.season}:${v.episode ?? 0}`)));
+  return (s) => seen.has(`${s.mediaId}:${s.season}:${s.episode}`) || (s.episode === 0 && seen.has(`${s.mediaId}:all`));
+}
+
+/** What a show used to have saved for the whole of it, before people were kept by season and episode. */
+const OLD_ROLES = ["actor", "director", "producer", "writer"];
+const FROM_TMDB = "billing_order.is.null,billing_order.gte.0";
+
+/** Shows that still have the whole show's cast saved. */
+export async function showsWithOldCast(): Promise<string[]> {
+  const rows = await allRows<{ media_id: string }>((from, to) => getSupabase()
+    .from("media_people")
+    .select("media_id, person_id, role, media:media_items!inner(category)")
+    .eq("media.category", "TV Show")
+    .in("role", OLD_ROLES)
+    .or(FROM_TMDB)
+    .order("media_id").order("person_id").order("role").range(from, to));
+  return [...new Set((rows ?? []).map((r) => r.media_id))];
+}
+
+/** Takes the whole show's cast off a show whose seasons and episodes have their own. Its creators, and anyone you added, stay. */
+export async function dropOldCast(mediaId: string): Promise<void> {
+  await getSupabase().from("media_people").delete().eq("media_id", mediaId).in("role", OLD_ROLES).or(FROM_TMDB);
 }
