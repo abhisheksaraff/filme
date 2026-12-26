@@ -46,6 +46,8 @@ interface MapTile {
   tx: number;
   ty: number;
 }
+/** Still for this long, the map is at rest. */
+const REST_MS = 120;
 /** How many pieces are remembered for showing under others. */
 const KEPT_TILES = 300;
 
@@ -98,9 +100,11 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
   const mapKey = useMapKey();
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [custom, setCustom] = useState<View | null>(initialView);
+  /** While the map is moving, the view it set off from; null once it rests. The costly work is only done at rest. */
+  const [setOff, setSetOff] = useState<View | null>(null);
   useEffect(() => {
-    if (custom) onViewChange?.(custom);
-  }, [custom, onViewChange]);
+    if (custom && !setOff) onViewChange?.(custom);
+  }, [custom, setOff, onViewChange]);
   const [dark, setDark] = useState(false);
   const [retina, setRetina] = useState(false);
   const viewRef = useRef<View | null>(null);
@@ -137,10 +141,34 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
   const view = custom ?? fitted;
   /** Full screen, nothing is drawn until the page says where to start. */
   const waiting = fullScreen && !custom && !focus;
+  /** The frame that will draw the newest position, and the timer that says the map has come to rest. */
+  const frame = useRef(0);
+  const resting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
-    viewRef.current = view;
+    // A position waiting to be drawn is newer than the one on screen.
+    if (!frame.current) viewRef.current = view;
     sizeRef.current = size;
   });
+  useEffect(() => () => {
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
+    clearTimeout(resting.current);
+  }, []);
+
+  /** Moves the map, drawn once a frame however many times it is moved in between. */
+  const show = useCallback((next: View) => {
+    const before = viewRef.current;
+    viewRef.current = next;
+    setSetOff((from) => from ?? before);
+    if (!frame.current) {
+      frame.current = requestAnimationFrame(() => {
+        frame.current = 0;
+        setCustom(viewRef.current);
+      });
+    }
+    clearTimeout(resting.current);
+    resting.current = setTimeout(() => setSetOff(null), REST_MS);
+  }, []);
 
   // Gliding: `glide` holds the animation that is running, and `zoomGoal` where a zoom is heading, so quick taps and wheel steps add up.
   const glide = useRef(0);
@@ -165,15 +193,14 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       if (!v || !s) return;
       const left = goal - v.zoom;
       const near = Math.abs(left) < 0.005;
-      const next = transform(v, s, at, at, 2 ** (near ? left : left * (1 - Math.exp(-Math.max(0, now - last) / 90))));
+      const next = transform(v, s, at, at, 2 ** (near ? left : left * (1 - Math.exp(-Math.max(0, now - last) / 30))));
       last = now;
-      viewRef.current = next;
-      setCustom(next);
+      show(next);
       if (near) zoomGoal.current = null;
       else glide.current = requestAnimationFrame(step);
     };
     glide.current = requestAnimationFrame(step);
-  }, []);
+  }, [show]);
 
   /** Glides to another place; one that is far away is flown to from higher up. */
   const flyTo = useCallback((to: View) => {
@@ -191,12 +218,11 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       const t = Math.min(1, Math.max(0, now - start) / ms);
       const e = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
       const next = t === 1 ? to : { lon: lonOf(ax + (bx - ax) * e), lat: latOf(ay + (by - ay) * e), zoom: clampZoom(from.zoom + (to.zoom - from.zoom) * e - rise * Math.sin(Math.PI * e)) };
-      viewRef.current = next;
-      setCustom(next);
+      show(next);
       if (t < 1) glide.current = requestAnimationFrame(step);
     };
     glide.current = requestAnimationFrame(step);
-  }, [stop]);
+  }, [show, stop]);
   useEffect(() => {
     if (goTo) flyTo(goTo);
   }, [goTo, flyTo]);
@@ -224,7 +250,7 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       const now = read(e);
       const rect = el.getBoundingClientRect();
       const ratio = e.touches.length >= 2 ? now.d / (last.d || 1) : 1;
-      setCustom(transform(v, s, { x: last.x - rect.left, y: last.y - rect.top }, { x: now.x - rect.left, y: now.y - rect.top }, ratio));
+      show(transform(v, s, { x: last.x - rect.left, y: last.y - rect.top }, { x: now.x - rect.left, y: now.y - rect.top }, ratio));
       last = now;
     };
     const end = (e: TouchEvent) => {
@@ -237,9 +263,15 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       if ((!e.ctrlKey && !fullScreen) || !v || !s) return;
       e.preventDefault();
       const rect = el.getBoundingClientRect();
+      const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      // A trackpad sends many small moves, which the map follows directly; a mouse wheel sends a few big ones, which are eased.
+      if (e.ctrlKey || (e.deltaMode === 0 && Math.abs(e.deltaY) < 50)) {
+        stop();
+        return show(transform(v, s, at, at, 2 ** (-Math.max(-50, Math.min(50, e.deltaY)) * (e.ctrlKey ? 0.02 : 0.007))));
+      }
       // Some mice count in lines; a big jump is held back so one turn of the wheel stays a step.
       const turn = Math.max(-150, Math.min(150, e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY));
-      zoomAt(-turn * (e.ctrlKey ? 0.0144 : 0.005), { x: e.clientX - rect.left, y: e.clientY - rect.top });
+      zoomAt(-turn * 0.01, at);
     };
     el.addEventListener("touchstart", start, { passive: true });
     el.addEventListener("touchmove", move, { passive: false });
@@ -251,7 +283,7 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       el.removeEventListener("touchend", end);
       el.removeEventListener("wheel", wheel);
     };
-  }, [fullScreen, stop, zoomAt]);
+  }, [fullScreen, show, stop, zoomAt]);
 
   const drag = useRef<{ x: number; y: number } | null>(null);
 
@@ -259,16 +291,19 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
     if (size) zoomAt(delta, { x: size.w / 2, y: size.h / 2 });
   }
 
-  const pins = useMemo<Pin[]>(() => {
+  // Which pins merge and how they are nudged apart is worked out at rest; while the map moves they travel along with it.
+  const from = setOff ?? view;
+  const groups = useMemo<Pin[]>(() => {
     if (!size) return [];
-    const scale = TILE * 2 ** view.zoom;
-    const cx = mx(view.lon) * scale;
-    const cy = my(view.lat) * scale;
+    const scale = TILE * 2 ** from.zoom;
+    const cx = mx(from.lon) * scale;
+    const cy = my(from.lat) * scale;
     // One item for each kind of place a venue was used as (a hall that hosted a film and a concert gets two), side by side.
     const items = points.flatMap((point) => {
       const x = mx(point.longitude) * scale - cx + size.w / 2;
       const y = my(point.latitude) * scale - cy + size.h / 2;
-      if (x < -60 || y < -60 || x > size.w + 60 || y > size.h + 60) return [];
+      // A screen's width around is kept ready, for when the map moves that way.
+      if (x < -size.w || y < -size.h || x > size.w * 2 || y > size.h * 2) return [];
       if (still) return [{ point, x, y, icon: pinIcon ?? ("film" as IconName), count: point.count, category: undefined as string | undefined }];
       const types = point.types.length > 0 ? point.types : [{ category: point.type, count: point.count }];
       return types.map((kind, i) => ({ point, x: x + (i - (types.length - 1) / 2) * 56, y, icon: venueIcon(kind.category), count: kind.count, category: kind.category as string | undefined }));
@@ -311,15 +346,42 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       const { point } = g.items[0];
       return { key: `${point.id}-${g.category ?? "pin"}`, x: g.x, y: g.y, icon: g.icon, count, point, category: g.category };
     }).sort((a, b) => a.count - b.count);
-  }, [points, size, view, still, pinIcon]);
+  }, [points, size, from, still, pinIcon]);
+  const pins = useMemo(() => {
+    if (!size || !setOff) return groups;
+    const now = TILE * 2 ** view.zoom;
+    const then = TILE * 2 ** setOff.zoom;
+    return groups.map((pin) => {
+      // The pin's own place on the map, and how far it was nudged from it.
+      const own = pin.members ?? (pin.point ? [pin.point] : []);
+      const wx = own.reduce((n, p) => n + mx(p.longitude), 0) / own.length;
+      const wy = own.reduce((n, p) => n + my(p.latitude), 0) / own.length;
+      return { ...pin, x: pin.x + (wx - mx(view.lon)) * now - (wx - mx(setOff.lon)) * then, y: pin.y + (wy - my(view.lat)) * now - (wy - my(setOff.lat)) * then };
+    });
+  }, [groups, size, view, setOff]);
 
   // The map pieces that have arrived, the newest last.
   const [loaded, setLoaded] = useState<ReadonlyMap<string, MapTile>>(new Map());
-  const arrived = (tile: MapTile) => setLoaded((have) => (have.has(tile.key) ? have : new Map([...have, [tile.key, tile] as const].slice(-KEPT_TILES))));
+  /** Pieces that came in since the last frame, so a dozen arriving together are one redraw. */
+  const incoming = useRef<MapTile[]>([]);
+  const arrived = (tile: MapTile) => {
+    if (incoming.current.push(tile) > 1) return;
+    requestAnimationFrame(() => {
+      const fresh = incoming.current;
+      incoming.current = [];
+      setLoaded((have) => new Map([...have, ...fresh.map((t) => [t.key, t] as const)].slice(-KEPT_TILES)));
+    });
+  };
+
+  // Zooming in stretches the pieces already here and asks for sharper ones at rest, or once they would be stretched too far.
+  const wanted = Math.min(19, Math.max(0, Math.floor(view.zoom)));
+  const [heldLevel, setHeldLevel] = useState(wanted);
+  const level = setOff && wanted > heldLevel && wanted - heldLevel <= 2 ? heldLevel : wanted;
+  if (level !== heldLevel) setHeldLevel(level);
 
   const tiles = useMemo(() => {
     if (!size || !mapKey || waiting) return [];
-    const zi = Math.min(19, Math.max(0, Math.floor(view.zoom)));
+    const zi = level;
     const tile = TILE * 2 ** (view.zoom - zi);
     const world = TILE * 2 ** view.zoom;
     const left = mx(view.lon) * world - size.w / 2;
@@ -352,7 +414,7 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       if (x < size.w && y < size.h && x + wide > 0 && y + wide > 0) under.push({ ...t, x, y, size: wide });
     }
     return [...under.sort((a, b) => a.z - b.z), ...out];
-  }, [size, view, dark, retina, mapKey, waiting, loaded]);
+  }, [size, view, level, dark, retina, mapKey, waiting, loaded]);
 
   return (
     <div
@@ -367,9 +429,9 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       onPointerMove={(e) => {
         if (e.pointerType !== "mouse" || !drag.current || !size) return;
         stop();
-        const from = { x: drag.current.x, y: drag.current.y };
+        const start = { x: drag.current.x, y: drag.current.y };
         drag.current = { x: e.clientX, y: e.clientY };
-        setCustom(transform(view, size, from, { x: e.clientX, y: e.clientY }, 1));
+        show(transform(viewRef.current ?? view, size, start, { x: e.clientX, y: e.clientY }, 1));
       }}
       onPointerUp={() => { drag.current = null; }}
       onPointerLeave={() => { drag.current = null; }}

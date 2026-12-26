@@ -42,11 +42,18 @@ const CLOSE = 14;
 /** With nothing to open on. */
 const WORLD: View = { lon: -79.4, lat: 43.7, zoom: 3 };
 
-/** Your position, or null when it is switched off, refused or takes too long. */
-const whereAmI = (): Promise<{ lon: number; lat: number } | null> =>
+/** How long to look for your location; a computer without GPS can take a while. */
+const LOOK_MS = 15_000;
+
+/** Your position, or a message saying why there is none. */
+const whereAmI = (): Promise<{ lon: number; lat: number } | string> =>
   new Promise((resolve) => {
-    if (!navigator.geolocation) return resolve(null);
-    navigator.geolocation.getCurrentPosition((pos) => resolve({ lon: pos.coords.longitude, lat: pos.coords.latitude }), () => resolve(null), { timeout: 8000, maximumAge: 60_000 });
+    if (!navigator.geolocation) return resolve("Location unavailable.");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lon: pos.coords.longitude, lat: pos.coords.latitude }),
+      (err) => resolve(err.code === err.PERMISSION_DENIED ? `Location is blocked. Allow it in your browser or ${window.matchMedia("(pointer: coarse)").matches ? "phone" : "Mac"} settings.` : "Location unavailable."),
+      { timeout: LOOK_MS, maximumAge: 60_000 },
+    );
   });
 
 /** The place of the entry watched most recently. */
@@ -123,14 +130,14 @@ function MapView() {
     setFocus(last ? { lon: last.longitude, lat: last.latitude, zoom: NEAR } : WORLD);
     const here = await whereAmI();
     if (left() || moved.current) return;
-    if (here) setGoTo({ ...here, zoom: NEAR });
-    else toast(last ? "Location unavailable. Showing your last entry." : "Location unavailable.");
+    if (typeof here !== "string") setGoTo({ ...here, zoom: NEAR });
+    else toast(last && here === "Location unavailable." ? `${here} Showing your last entry.` : here);
   }
 
   async function locate() {
     const here = await whereAmI();
-    if (here) setGoTo({ ...here, zoom: CLOSE });
-    else toast("Location unavailable.");
+    if (typeof here !== "string") setGoTo({ ...here, zoom: CLOSE });
+    else toast(here);
   }
 
   function pick(point: VenuePoint, venueType: string | null) {
