@@ -1,6 +1,7 @@
 // lib/domain/listFilter.ts
 // The filter of Watched, the Watchlist, the Map and the Calendar: what can be chosen, and which items pass.
 import { z } from "zod";
+import { limitsOf } from "./dateRange";
 import { LIST_SORTS, type ListSort } from "./listSort";
 import { VENUE_TYPES, venueTypeLabel } from "./venueTypes";
 
@@ -15,14 +16,16 @@ export const listFilterSchema = z.object({
   release: z.enum(["any", "out", "soon"]).catch("any"),
   /** The lowest score; 0 is any. */
   rating: z.number().min(0).max(10).catch(0),
-  /** YYYY-MM-DD, or "" for no limit. */
+  /** Null is all dates; `from` and `to` (YYYY-MM-DD, or "" for no limit) are only for a custom range. */
+  range: z.enum(["week", "month", "half", "year", "custom"]).nullable().catch(null),
   from: z.string().catch(""),
   to: z.string().catch(""),
   sort: z.enum(["new", "old", "high", "low", "release-new", "release-old"]).catch("new"),
-});
+  // Dates saved before there were ranges are a custom one.
+}).transform((f) => (f.range === null && (f.from || f.to) ? { ...f, range: "custom" as const } : f));
 export type ListFilter = z.infer<typeof listFilterSchema>;
 
-export const EMPTY_FILTER: ListFilter = { types: [], places: [], release: "any", rating: 0, from: "", to: "", sort: "new" };
+export const EMPTY_FILTER: ListFilter = { types: [], places: [], release: "any", rating: 0, range: null, from: "", to: "", sort: "new" };
 
 export interface Option {
   id: string;
@@ -75,11 +78,12 @@ export function passes(filter: ListFilter, item: Filterable, today: string): boo
   if (filter.places.length > 0 && !(item.place && filter.places.includes(item.place))) return false;
   if (filter.release !== "any" && !(item.released && (item.released <= today) === (filter.release === "out"))) return false;
   if (filter.rating > 0 && (item.score ?? 0) < filter.rating) return false;
-  if (filter.from || filter.to) {
+  const { from, to } = limitsOf(filter, today);
+  if (from || to) {
     if (!item.date) return false;
     // A month or a year alone passes when any day of it does.
-    if (filter.from && item.date + "-12-31".slice(item.date.length - 4) < filter.from) return false;
-    if (filter.to && item.date + "-01-01".slice(item.date.length - 4) > filter.to) return false;
+    if (from && item.date + "-12-31".slice(item.date.length - 4) < from) return false;
+    if (to && item.date + "-01-01".slice(item.date.length - 4) > to) return false;
   }
   return true;
 }

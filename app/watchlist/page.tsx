@@ -10,10 +10,12 @@ import WatchedCard from "@/components/WatchedCard";
 import Icon from "@/components/Icon";
 import RoundButton from "@/components/RoundButton";
 import ScopeSearchButton from "@/components/ScopeSearchButton";
-import ListFilterPanel, { FilterShade, PANEL } from "@/components/ListFilterPanel";
+import FilterButton from "@/components/FilterButton";
+import ListFilterPanel, { PANEL } from "@/components/ListFilterPanel";
 import { sortList } from "@/lib/domain/listSort";
 import { passes } from "@/lib/domain/listFilter";
 import { toTimeInput } from "@/lib/domain/time";
+import { useFilterClose } from "@/hooks/useFilterClose";
 import { useListFilter } from "@/hooks/useListFilter";
 import { scoreKey } from "@/lib/ports/ratings";
 import { takeJustAdded } from "@/lib/justAdded";
@@ -56,6 +58,7 @@ export default function WatchlistPage() {
   const [showDeleted, setShowDeleted] = useState(false);
   const [filter, setFilter] = useListFilter("watched", ready);
   const [filterOpen, setFilterOpen] = useState(false);
+  useFilterClose(filterOpen, () => setFilterOpen(false));
   // Cards are drawn a screenful at a time as you scroll, so a long log stays quick.
   const [drawn, setDrawn] = usePageState("watched.drawn", STEP);
   const more = useRef<HTMLLIElement>(null);
@@ -230,15 +233,12 @@ export default function WatchlistPage() {
     <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl min-[1800px]:max-w-[1760px] flex-col gap-5 px-6 pb-4 pt-0">
       <PageHeader title="Watched">
         <ScopeSearchButton scope="watched" />
-        <RoundButton icon="filter" label="Filter" pressed={filterOpen} onClick={() => setFilterOpen((o) => !o)} />
+        <FilterButton open={filterOpen} onToggle={() => setFilterOpen((o) => !o)} />
       </PageHeader>
       {filterOpen && (
-        <>
-          <FilterShade onClose={() => setFilterOpen(false)} />
-          <div className="relative z-50 -mt-3">
-            <ListFilterPanel page="watched" filter={filter} onChange={setFilter} shown={merged.length} total={total} places={[...(recent ?? []), ...stored.map((c) => c.viewings.get(c.node.last.viewingId))].map((v) => v?.venueType)} className={PANEL} />
-          </div>
-        </>
+        <div className="relative z-50 -mt-3">
+          <ListFilterPanel page="watched" filter={filter} onChange={setFilter} shown={merged.length} total={total} places={[...(recent ?? []), ...stored.map((c) => c.viewings.get(c.node.last.viewingId))].map((v) => v?.venueType)} className={PANEL} />
+        </div>
       )}
 
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />

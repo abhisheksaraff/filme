@@ -13,7 +13,9 @@ import { computeStats, formatDuration, statYears, type StatRow } from "@/lib/dom
 import type { ClearedItem } from "@/lib/ports/wanted";
 import { services } from "@/lib/services";
 import { languageName, loadStatRows } from "@/lib/home/rows";
-import DateField from "@/components/ui/DateField";
+import DateRangePick from "@/components/ui/DateRangePick";
+import { ANY_DATE, limitsOf, type DateChoice } from "@/lib/domain/dateRange";
+import { localDay } from "@/lib/domain/dates";
 import PageHeader from "@/components/PageHeader";
 
 function Tile({ label, value }: { label: string; value: string }) {
@@ -48,8 +50,7 @@ export default function StatsPage() {
   const [problem, setProblem] = useState<string | null>(null);
   const [cleared, setCleared] = useState<ClearedItem[]>([]);
   const [year, setYear] = usePageState<number | null>("stats.year", null);
-  const [from, setFrom] = usePageState("stats.from", "");
-  const [to, setTo] = usePageState("stats.to", "");
+  const [dates, setDates] = usePageState<DateChoice>("stats.dates", ANY_DATE);
 
   useEffect(() => {
     if (!ready) return;
@@ -68,7 +69,8 @@ export default function StatsPage() {
   if (!ready) return null;
 
   const years = rows ? statYears(rows) : [];
-  // A custom range overrides the year chips.
+  // A date range overrides the year chips.
+  const { from, to } = limitsOf(dates, localDay());
   const custom = from !== "" || to !== "";
   const stats = rows ? computeStats(rows, custom ? null : year, custom ? { from: from || null, to: to || null } : undefined) : null;
   // Watchlist items cleared by watching them, within the same period as everything else on the page.
@@ -90,15 +92,12 @@ export default function StatsPage() {
       {rows && stats && (
         <>
           <div className="-mx-6 flex gap-2 overflow-x-auto px-6">
-            <button type="button" className={chip(year === null && !custom)} onClick={() => { setYear(null); setFrom(""); setTo(""); }}>All time</button>
+            <button type="button" className={chip(year === null && !custom)} onClick={() => { setYear(null); setDates(ANY_DATE); }}>All time</button>
             {years.map((y) => (
-              <button key={y} type="button" className={chip(year === y && !custom)} onClick={() => { setYear(y); setFrom(""); setTo(""); }}>{y}</button>
+              <button key={y} type="button" className={chip(year === y && !custom)} onClick={() => { setYear(y); setDates(ANY_DATE); }}>{y}</button>
             ))}
           </div>
-          <div className="flex items-center gap-2 text-sm">
-            <div className="flex min-w-0 flex-1 flex-col gap-1"><span className="px-1 text-xs text-neutral-500">From</span><DateField value={from} onChange={setFrom} label="From" hint="yearAgo" /></div>
-            <div className="flex min-w-0 flex-1 flex-col gap-1"><span className="px-1 text-xs text-neutral-500">To</span><DateField value={to} onChange={setTo} label="To" /></div>
-          </div>
+          <div className="md:w-96"><DateRangePick what="Watched" value={dates} onChange={setDates} /></div>
 
           {stats.viewings === 0 ? (
             <p className="text-sm text-neutral-500">Nothing logged for this period.</p>

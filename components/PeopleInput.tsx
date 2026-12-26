@@ -1,7 +1,7 @@
 // components/PeopleInput.tsx
 // One row of people on a title (starring, director, ...), as removable bubbles in a single line that
 // scrolls sideways. Suggests people from your own log first, then the catalogue; anyone else can still
-// be added by name and gets the default person icon.
+// be added by name and gets the default person icon. For a concert the artists come from MusicBrainz instead.
 "use client";
 
 import { FIELD_FULL } from "@/components/ui/fields";
@@ -20,11 +20,15 @@ interface Props {
   people: StarringPick[];
   onChange: (next: StarringPick[]) => void;
   disabled?: boolean;
+  /** Suggests bands and musicians, for a concert. */
+  artists?: boolean;
 }
 
 interface Suggestion extends StarringPick {
   /** True for people already in the user's log. */
   own: boolean;
+  /** Tells artists with the same name apart. */
+  note?: string | null;
 }
 
 function Face({ path, size }: { path: string | null; size: number }) {
@@ -39,7 +43,17 @@ function Face({ path, size }: { path: string | null; size: number }) {
   );
 }
 
-export default function PeopleInput({ label, people, onChange, disabled }: Props) {
+async function searchCatalog(text: string): Promise<Suggestion[]> {
+  const res = await services.catalog.searchPeople(text);
+  return res.ok ? res.value.map((p) => ({ personId: null, tmdbId: p.tmdbId, name: p.name, profilePath: p.profilePath, own: false })) : [];
+}
+
+async function searchArtists(text: string): Promise<Suggestion[]> {
+  const res = await services.artists.search(text);
+  return res.ok ? res.value.map((a) => ({ personId: null, tmdbId: null, musicbrainzId: a.id, name: a.name, profilePath: null, own: false, note: a.note })) : [];
+}
+
+export default function PeopleInput({ label, people, onChange, disabled, artists = false }: Props) {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ query: string; items: Suggestion[] }>({ query: "", items: [] });
   // Names show in at most two rows; the rest open with "Show more".
@@ -60,23 +74,23 @@ export default function PeopleInput({ label, people, onChange, disabled }: Props
     if (text.length < 2) return;
     let stale = false;
     const timer = setTimeout(async () => {
-      const [own, tmdb] = await Promise.all([services.browse.searchPeople(text), services.catalog.searchPeople(text)]);
+      const [own, others] = await Promise.all([services.browse.searchPeople(text), artists ? searchArtists(text) : searchCatalog(text)]);
       if (stale) return;
       const mine: Suggestion[] = own.ok ? own.value.map((p) => ({ ...p, own: true })) : [];
-      const known = new Set(mine.flatMap((p) => (p.tmdbId === null ? [] : [p.tmdbId])));
-      const more: Suggestion[] = tmdb.ok
-        ? tmdb.value.filter((p) => !known.has(p.tmdbId)).map((p) => ({ personId: null, tmdbId: p.tmdbId, name: p.name, profilePath: p.profilePath, own: false }))
-        : [];
+      // The same person from both is offered once; artists have no shared id with your log, so they go by name.
+      const keyOf = (p: Suggestion) => (artists ? p.name.toLowerCase() : p.tmdbId);
+      const known = new Set(mine.map(keyOf));
+      const more = others.filter((p) => !known.has(keyOf(p)));
       setFound({ query: text, items: [...mine, ...more].filter((s) => !people.some((p) => samePick(p, s))) });
     }, 400);
     return () => {
       stale = true;
       clearTimeout(timer);
     };
-  }, [query, people]);
+  }, [query, people, artists]);
 
   function add(pick: StarringPick) {
-    if (!people.some((p) => samePick(p, pick))) onChange([...people, { personId: pick.personId, tmdbId: pick.tmdbId, name: pick.name, profilePath: pick.profilePath }]);
+    if (!people.some((p) => samePick(p, pick))) onChange([...people, { personId: pick.personId, tmdbId: pick.tmdbId, name: pick.name, profilePath: pick.profilePath, ...(pick.musicbrainzId ? { musicbrainzId: pick.musicbrainzId } : {}) }]);
     setQuery("");
   }
 
@@ -128,11 +142,11 @@ export default function PeopleInput({ label, people, onChange, disabled }: Props
       {listOpen && (
         <SuggestionList>
           {items.map((s) => (
-            <SuggestionItem key={`${s.personId ?? "t"}-${s.tmdbId ?? s.name}`}>
+            <SuggestionItem key={`${s.personId ?? "t"}-${s.tmdbId ?? s.musicbrainzId ?? s.name}`}>
               <button type="button" onClick={() => add(s)} className="press flex w-full items-center gap-3 px-3 py-2 text-left text-sm">
                 <Face path={s.profilePath} size={32} />
                 <span className="font-medium">{s.name}</span>
-                <span className={`ml-auto ${SUGGESTION_NOTE}`}>{s.own ? "In your log" : "TMDB"}</span>
+                <span className={`ml-auto ${SUGGESTION_NOTE}`}>{s.own ? "In your log" : artists ? s.note ?? "MusicBrainz" : "TMDB"}</span>
               </button>
             </SuggestionItem>
           ))}

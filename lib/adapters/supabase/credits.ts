@@ -94,6 +94,8 @@ export async function addPerformer(
 export interface StarringPick {
   personId: string | null;
   tmdbId: number | null;
+  /** For an artist picked from MusicBrainz. */
+  musicbrainzId?: string | null;
   name: string;
   profilePath: string | null;
   /** Billing order and character, kept when the person came from a catalogue match. */
@@ -103,7 +105,7 @@ export interface StarringPick {
   fromMatch?: boolean;
 }
 
-export type PersonRole = "actor" | "director" | "producer" | "writer" | "creator";
+export type PersonRole = "actor" | "director" | "producer" | "writer" | "creator" | "performer";
 
 /** One person in one role, as added to or removed from a title's rows. */
 export interface PeopleChange {
@@ -122,6 +124,12 @@ export async function personIdFor(pick: StarringPick): Promise<string | null> {
       .select("id")
       .single();
     return saved.error ? null : (saved.data.id as string);
+  }
+  if (pick.musicbrainzId) {
+    const known = await db.from("people").select("id").eq("musicbrainz_id", pick.musicbrainzId).maybeSingle();
+    if (known.data?.id) return known.data.id as string;
+    const artist = await db.from("people").insert({ name: pick.name, musicbrainz_id: pick.musicbrainzId }).select("id").single();
+    return artist.error ? null : (artist.data.id as string);
   }
   // Typed by hand: reuse an earlier hand-entered person with the same name.
   const existing = await db.from("people").select("id").is("tmdb_id", null).is("musicbrainz_id", null).ilike("name", pick.name).limit(1).maybeSingle();

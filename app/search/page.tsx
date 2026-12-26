@@ -40,11 +40,12 @@ import type { WantedItem } from "@/lib/ports/wanted";
 import StatusBadge from "@/components/StatusBadge";
 import { services } from "@/lib/services";
 import { formatScore } from "@/lib/domain/score";
-import DateField from "@/components/ui/DateField";
+import DateRangePick from "@/components/ui/DateRangePick";
 import ClearX from "@/components/ui/ClearX";
 import PickSelect from "@/components/ui/PickSelect";
 import { FORMAT_ADDONS, PRIMARY_FORMATS } from "@/lib/domain/formats";
-import { spokenDay } from "@/lib/domain/dates";
+import { localDay, spokenDay } from "@/lib/domain/dates";
+import { DATE_RANGES, limitsOf, rangeOf, type DateChoice } from "@/lib/domain/dateRange";
 import { devLog } from "@/lib/devLog";
 
 const DEBOUNCE_MS = 350;
@@ -169,6 +170,8 @@ function SearchView() {
   const ready = useRequireSession();
   const [query, setQuery] = useSearchState("search.query", "");
   const [filter, setFilter] = useSearchState<LogFilter>("search.filter", EMPTY_FILTER);
+  /** Custom Range was chosen, even while its dates are empty. */
+  const [customDates, setCustomDates] = useState(false);
   const [order, setOrder] = useSearchState<Order>("search.order", "default");
   const [filtersOpen, setFiltersOpen] = useSearchState("search.filtersOpen", false);
   // With Ask AI on, the same box takes a question instead of searching as you type.
@@ -794,6 +797,7 @@ function SearchView() {
 
   const current = !mine && found?.key === searchKey ? found : null;
   const loading = mine ? myList === null : active && (kinds.length > 0 || (scopeEff !== null && needsLookup)) && !current;
+  const dates: DateChoice = { range: customDates ? "custom" : rangeOf(filter.dateFrom ?? "", filter.dateTo ?? "", localDay()), from: filter.dateFrom ?? "", to: filter.dateTo ?? "" };
   // Every part of the filter shows as a chip with an x, so a date or a venue can be taken out without clearing the rest.
   const filterChips: { key: string; label: string; remove: () => void }[] = [
     ...(filter.category ? [{ key: "category", label: filter.category, remove: () => set({ category: null }) }] : []),
@@ -805,8 +809,9 @@ function SearchView() {
     ...(filter.minRating !== null ? [{ key: "min", label: `★ ${formatScore(filter.minRating)}+`, remove: () => set({ minRating: null }) }] : []),
     ...(filter.maxRating !== null ? [{ key: "max", label: `★ up to ${formatScore(filter.maxRating)}`, remove: () => set({ maxRating: null }) }] : []),
     ...(filter.releaseFrom !== null || filter.releaseTo !== null ? [{ key: "released", label: filter.releaseFrom === filter.releaseTo ? `${filter.releaseFrom}` : `${filter.releaseFrom ?? "…"}–${filter.releaseTo ?? "…"}`, remove: () => set({ releaseFrom: null, releaseTo: null }) }] : []),
-    ...(filter.dateFrom ? [{ key: "from", label: `from ${spokenDay(filter.dateFrom)}`, remove: () => set({ dateFrom: null }) }] : []),
-    ...(filter.dateTo ? [{ key: "to", label: `to ${spokenDay(filter.dateTo)}`, remove: () => set({ dateTo: null }) }] : []),
+    ...(dates.range && dates.range !== "custom" ? [{ key: "range", label: DATE_RANGES.find((r) => r.id === dates.range)?.label ?? "", remove: () => set({ dateFrom: null, dateTo: null }) }] : []),
+    ...(dates.range === "custom" && filter.dateFrom ? [{ key: "from", label: `from ${spokenDay(filter.dateFrom)}`, remove: () => set({ dateFrom: null }) }] : []),
+    ...(dates.range === "custom" && filter.dateTo ? [{ key: "to", label: `to ${spokenDay(filter.dateTo)}`, remove: () => set({ dateTo: null }) }] : []),
     ...(filter.rewatchesOnly ? [{ key: "rewatch", label: "rewatches", remove: () => set({ rewatchesOnly: false }) }] : []),
   ];
   const drop = (patch: Partial<AskPlan>) => setPlan({ ...plan, ...patch });
@@ -1006,8 +1011,13 @@ function SearchView() {
               <SuggestTags label="Format" tags={asList(filter.format).map((v) => ({ id: v, label: v }))} options={FORMAT_TAGS} showOnTap allowFree examples={[...PRIMARY_FORMATS]} placeholder="IMAX…" onAdd={(t) => set({ format: [...new Set([...asList(filter.format), t.label])] })} onRemove={(id) => set({ format: asList(filter.format).filter((v) => v !== id) })} />
               <SuggestTags label="Extras" tags={asList(filter.extra).map((v) => ({ id: v, label: v }))} options={EXTRA_TAGS} showOnTap allowFree examples={[...FORMAT_ADDONS]} placeholder="3D, D-BOX…" onAdd={(t) => set({ extra: [...new Set([...asList(filter.extra), t.label])] })} onRemove={(id) => set({ extra: asList(filter.extra).filter((v) => v !== id) })} />
             </div>
-            <div className="flex min-w-0 flex-col gap-1"><span className="px-1 text-xs text-neutral-500">Watched from</span><DateField value={filter.dateFrom ?? ""} onChange={(v) => set({ dateFrom: v || null })} label="Watched from" hint="yearAgo" /></div>
-            <div className="flex min-w-0 flex-col gap-1"><span className="px-1 text-xs text-neutral-500">Watched to</span><DateField value={filter.dateTo ?? ""} onChange={(v) => set({ dateTo: v || null })} label="Watched to" /></div>
+            <div className="col-span-2">
+              <DateRangePick what="Watched" value={dates} onChange={(next) => {
+                const limits = limitsOf(next, localDay());
+                setCustomDates(next.range === "custom");
+                set({ dateFrom: limits.from || null, dateTo: limits.to || null });
+              }} />
+            </div>
           </div>
         </div>
       )}

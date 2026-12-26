@@ -45,16 +45,17 @@ export interface EntryDraft {
   people: PeopleDraft;
 }
 
-export const PERSON_ROLES: readonly PersonRole[] = ["actor", "director", "producer", "writer", "creator"];
+export const PERSON_ROLES: readonly PersonRole[] = ["actor", "director", "producer", "writer", "creator", "performer"];
 export type PeopleDraft = Record<PersonRole, StarringPick[]>;
-export const emptyPeople = (): PeopleDraft => ({ actor: [], director: [], producer: [], writer: [], creator: [] });
+export const emptyPeople = (): PeopleDraft => ({ actor: [], director: [], producer: [], writer: [], creator: [], performer: [] });
 
-export const ROLE_LABEL: Record<PersonRole, string> = { actor: "Starring", director: "Director", producer: "Producer", writer: "Writer", creator: "Creator" };
+export const ROLE_LABEL: Record<PersonRole, string> = { actor: "Starring", director: "Director", producer: "Producer", writer: "Writer", creator: "Creator", performer: "Starring" };
 
-/** The rows shown for a kind of title; concerts and live events list performers elsewhere. */
+/** The rows shown for a kind of title. A concert's openers are on its own page. */
 export function rolesFor(category: string): PersonRole[] {
   if (category === "Movie") return ["actor", "director", "producer", "writer"];
   if (category === "TV Show") return ["actor", "director", "producer", "writer", "creator"];
+  if (category === "Concert" || category === "Live Event") return ["performer"];
   return [];
 }
 
@@ -110,7 +111,7 @@ export function peopleFromSaved(list: { personId: string | null; tmdbId: number 
   const rank = (order: number | null) => (order === null || order < 0 ? 999 : order);
   for (const p of [...list].sort((a, b) => rank(a.order) - rank(b.order))) {
     const role = PERSON_ROLES.find((r) => r === p.role);
-    if (role) people[role].push({ personId: p.personId, tmdbId: p.tmdbId, name: p.name, profilePath: p.profilePath, character: p.character, fromMatch: p.tmdbId !== null && (p.order === null || p.order >= 0) });
+    if (role) people[role].push({ personId: p.personId, tmdbId: p.tmdbId, name: p.name, profilePath: p.profilePath, character: p.character, fromMatch: role !== "performer" && p.tmdbId !== null && (p.order === null || p.order >= 0) });
   }
   return people;
 }

@@ -8,9 +8,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import RoundButton from "@/components/RoundButton";
 import ScopeSearchButton from "@/components/ScopeSearchButton";
-import ListFilterPanel, { FilterShade, PANEL } from "@/components/ListFilterPanel";
+import FilterButton from "@/components/FilterButton";
+import ListFilterPanel, { PANEL } from "@/components/ListFilterPanel";
 import { sortList } from "@/lib/domain/listSort";
 import { passes } from "@/lib/domain/listFilter";
+import { useFilterClose } from "@/hooks/useFilterClose";
 import { useListFilter } from "@/hooks/useListFilter";
 import { scoreKey } from "@/lib/ports/ratings";
 import { useRequireSession } from "@/hooks/useRequireSession";
@@ -32,6 +34,7 @@ export default function WantPage() {
   const [problem, setProblem] = useState<string | null>(null);
   const [filter, setFilter] = useListFilter("watchlist", ready);
   const [filterOpen, setFilterOpen] = useState(false);
+  useFilterClose(filterOpen, () => setFilterOpen(false));
   // IMDb scores by title (the catalogue's when there is none), looked up in the background for titles without one.
   const [scores, setScores] = useState<Map<string, number>>(new Map());
 
@@ -88,15 +91,12 @@ export default function WantPage() {
     <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl wide:max-w-[min(94vw,88rem)] flex-col gap-5 px-5 pb-4 pt-0">
       <PageHeader title="Watchlist">
         <ScopeSearchButton scope="watchlist" />
-        <RoundButton icon="filter" label="Filter" pressed={filterOpen} onClick={() => setFilterOpen((o) => !o)} />
+        <FilterButton open={filterOpen} onToggle={() => setFilterOpen((o) => !o)} />
       </PageHeader>
       {filterOpen && (
-        <>
-          <FilterShade onClose={() => setFilterOpen(false)} />
-          <div className="relative z-50 -mt-3">
-            <ListFilterPanel page="watchlist" filter={filter} onChange={setFilter} shown={shownWanted.length} total={wanted?.length ?? 0} className={PANEL} />
-          </div>
-        </>
+        <div className="relative z-50 -mt-3">
+          <ListFilterPanel page="watchlist" filter={filter} onChange={setFilter} shown={shownWanted.length} total={wanted?.length ?? 0} className={PANEL} />
+        </div>
       )}
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
 

@@ -1,10 +1,10 @@
 // components/FlatMap.tsx
 // A flat map made of CARTO tiles with the app's own pins on top. Inline, one finger scrolls the page
 // and two fingers move and pinch-zoom the map; full screen, one finger drags the map too. A mouse can
-// drag, and ctrl + wheel zooms.
+// drag, and its wheel zooms at the cursor (inline only with ctrl, so the page can still scroll).
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Icon, { type IconName } from "@/components/Icon";
 import { useMapKey } from "@/hooks/useMapKey";
 import { venueIcon } from "@/lib/domain/venueTypes";
@@ -34,6 +34,20 @@ const my = (lat: number) => {
 const lonOf = (x: number) => x * 360 - 180;
 const latOf = (y: number) => (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI;
 const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+
+/** One square of the map and where it goes; z, tx and ty are its zoom level, column and row. */
+interface MapTile {
+  key: string;
+  src: string;
+  x: number;
+  y: number;
+  size: number;
+  z: number;
+  tx: number;
+  ty: number;
+}
+/** How many pieces are remembered for showing under others. */
+const KEPT_TILES = 300;
 
 interface Pin {
   key: string;
@@ -69,13 +83,16 @@ interface Props {
   pinIcon?: IconName;
   /** Where the map was left, to start from there instead of framing the pins (for coming back to the page). */
   initialView?: View | null;
-  /** More buttons, above the zoom ones. */
+  /** More buttons, above and below the zoom ones. */
   controls?: ReactNode;
+  controlsBelow?: ReactNode;
+  /** Glides here each time it is given a new one. */
+  goTo?: View | null;
   /** Told whenever the map is moved or zoomed by the user. */
   onViewChange?: (view: View) => void;
 }
 
-export default function FlatMap({ points, onPick, className = "h-[60vh]", fullScreen = false, focus, still = false, pinIcon, initialView = null, controls, onViewChange }: Props) {
+export default function FlatMap({ points, onPick, className = "h-[60vh]", fullScreen = false, focus, still = false, pinIcon, initialView = null, controls, controlsBelow, goTo = null, onViewChange }: Props) {
   const box = useRef<HTMLDivElement>(null);
   // CARTO's pictures show a watermark without a (free) key from carto.com/basemaps/apikey.
   const mapKey = useMapKey();
@@ -118,10 +135,71 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
   }, [points, size, focus]);
 
   const view = custom ?? fitted;
+  /** Full screen, nothing is drawn until the page says where to start. */
+  const waiting = fullScreen && !custom && !focus;
   useEffect(() => {
     viewRef.current = view;
     sizeRef.current = size;
   });
+
+  // Gliding: `glide` holds the animation that is running, and `zoomGoal` where a zoom is heading, so quick taps and wheel steps add up.
+  const glide = useRef(0);
+  const zoomGoal = useRef<number | null>(null);
+  const stop = useCallback(() => {
+    cancelAnimationFrame(glide.current);
+    zoomGoal.current = null;
+  }, []);
+  useEffect(() => stop, [stop]);
+
+  /** Eases to a zoom level, keeping the place under `at` (a point in the box) where it is. */
+  const zoomAt = useCallback((delta: number, at: { x: number; y: number }) => {
+    const from = viewRef.current;
+    if (!from) return;
+    const goal = clampZoom((zoomGoal.current ?? from.zoom) + delta);
+    cancelAnimationFrame(glide.current);
+    zoomGoal.current = goal;
+    let last = performance.now();
+    const step = (now: number) => {
+      const v = viewRef.current;
+      const s = sizeRef.current;
+      if (!v || !s) return;
+      const left = goal - v.zoom;
+      const near = Math.abs(left) < 0.005;
+      const next = transform(v, s, at, at, 2 ** (near ? left : left * (1 - Math.exp(-Math.max(0, now - last) / 90))));
+      last = now;
+      viewRef.current = next;
+      setCustom(next);
+      if (near) zoomGoal.current = null;
+      else glide.current = requestAnimationFrame(step);
+    };
+    glide.current = requestAnimationFrame(step);
+  }, []);
+
+  /** Glides to another place; one that is far away is flown to from higher up. */
+  const flyTo = useCallback((to: View) => {
+    const from = viewRef.current;
+    const s = sizeRef.current;
+    stop();
+    if (!from || !s) return setCustom(to);
+    const [ax, ay, bx, by] = [mx(from.lon), my(from.lat), mx(to.lon), my(to.lat)];
+    const lower = Math.min(from.zoom, to.zoom);
+    const screens = (Math.hypot(bx - ax, by - ay) * TILE * 2 ** lower) / Math.max(s.w, 1);
+    const rise = Math.min(Math.max(0, Math.log2(screens)), lower - MIN_ZOOM);
+    const ms = 600 + Math.min(900, rise * 120);
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, Math.max(0, now - start) / ms);
+      const e = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+      const next = t === 1 ? to : { lon: lonOf(ax + (bx - ax) * e), lat: latOf(ay + (by - ay) * e), zoom: clampZoom(from.zoom + (to.zoom - from.zoom) * e - rise * Math.sin(Math.PI * e)) };
+      viewRef.current = next;
+      setCustom(next);
+      if (t < 1) glide.current = requestAnimationFrame(step);
+    };
+    glide.current = requestAnimationFrame(step);
+  }, [stop]);
+  useEffect(() => {
+    if (goTo) flyTo(goTo);
+  }, [goTo, flyTo]);
 
   // Two-finger gestures are handled here as native listeners so they can stop the page from scrolling.
   useEffect(() => {
@@ -142,6 +220,7 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       const s = sizeRef.current;
       if (e.touches.length < need || !last || !v || !s) return;
       e.preventDefault();
+      stop();
       const now = read(e);
       const rect = el.getBoundingClientRect();
       const ratio = e.touches.length >= 2 ? now.d / (last.d || 1) : 1;
@@ -154,12 +233,13 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
     const wheel = (e: WheelEvent) => {
       const v = viewRef.current;
       const s = sizeRef.current;
-      // Plain scrolling stays with the page; only a pinch on a trackpad (ctrl + wheel) zooms.
-      if (!e.ctrlKey || !v || !s) return;
+      // In a page, plain scrolling stays with the page and only a pinch on a trackpad (ctrl + wheel) zooms; full screen, both do.
+      if ((!e.ctrlKey && !fullScreen) || !v || !s) return;
       e.preventDefault();
       const rect = el.getBoundingClientRect();
-      const at = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-      setCustom(transform(v, s, at, at, Math.exp(-e.deltaY * 0.01)));
+      // Some mice count in lines; a big jump is held back so one turn of the wheel stays a step.
+      const turn = Math.max(-150, Math.min(150, e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY));
+      zoomAt(-turn * (e.ctrlKey ? 0.0144 : 0.005), { x: e.clientX - rect.left, y: e.clientY - rect.top });
     };
     el.addEventListener("touchstart", start, { passive: true });
     el.addEventListener("touchmove", move, { passive: false });
@@ -171,14 +251,12 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       el.removeEventListener("touchend", end);
       el.removeEventListener("wheel", wheel);
     };
-  }, [fullScreen]);
+  }, [fullScreen, stop, zoomAt]);
 
   const drag = useRef<{ x: number; y: number } | null>(null);
 
-  function zoomBy(delta: number, around?: { lon: number; lat: number }) {
-    if (!size) return;
-    const target = around ? { ...view, ...around } : view;
-    setCustom({ ...target, zoom: clampZoom(view.zoom + delta) });
+  function zoomBy(delta: number) {
+    if (size) zoomAt(delta, { x: size.w / 2, y: size.h / 2 });
   }
 
   const pins = useMemo<Pin[]>(() => {
@@ -235,15 +313,19 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
     }).sort((a, b) => a.count - b.count);
   }, [points, size, view, still, pinIcon]);
 
+  // The map pieces that have arrived, the newest last.
+  const [loaded, setLoaded] = useState<ReadonlyMap<string, MapTile>>(new Map());
+  const arrived = (tile: MapTile) => setLoaded((have) => (have.has(tile.key) ? have : new Map([...have, [tile.key, tile] as const].slice(-KEPT_TILES))));
+
   const tiles = useMemo(() => {
-    if (!size || !mapKey) return [];
+    if (!size || !mapKey || waiting) return [];
     const zi = Math.min(19, Math.max(0, Math.floor(view.zoom)));
     const tile = TILE * 2 ** (view.zoom - zi);
     const world = TILE * 2 ** view.zoom;
     const left = mx(view.lon) * world - size.w / 2;
     const top = my(view.lat) * world - size.h / 2;
     const n = 2 ** zi;
-    const out: { key: string; src: string; x: number; y: number; size: number }[] = [];
+    const out: MapTile[] = [];
     for (let ty = Math.floor(top / tile); ty <= Math.floor((top + size.h) / tile); ty++) {
       if (ty < 0 || ty >= n) continue;
       for (let tx = Math.floor(left / tile); tx <= Math.floor((left + size.w) / tile); tx++) {
@@ -254,11 +336,23 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
           x: tx * tile - left,
           y: ty * tile - top,
           size: tile,
+          z: zi,
+          tx,
+          ty,
         });
       }
     }
-    return out;
-  }, [size, view, dark, retina, mapKey]);
+    // While pieces of this zoom level are still on their way, the ones already here from other levels show through, stretched to fit.
+    if (out.every((t) => loaded.has(t.key))) return out;
+    const under: MapTile[] = [];
+    for (const t of loaded.values()) {
+      if (t.z === zi || t.z - zi > 3) continue;
+      const wide = TILE * 2 ** (view.zoom - t.z);
+      const [x, y] = [t.tx * wide - left, t.ty * wide - top];
+      if (x < size.w && y < size.h && x + wide > 0 && y + wide > 0) under.push({ ...t, x, y, size: wide });
+    }
+    return [...under.sort((a, b) => a.z - b.z), ...out];
+  }, [size, view, dark, retina, mapKey, waiting, loaded]);
 
   return (
     <div
@@ -272,6 +366,7 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       }}
       onPointerMove={(e) => {
         if (e.pointerType !== "mouse" || !drag.current || !size) return;
+        stop();
         const from = { x: drag.current.x, y: drag.current.y };
         drag.current = { x: e.clientX, y: e.clientY };
         setCustom(transform(view, size, from, { x: e.clientX, y: e.clientY }, 1));
@@ -281,7 +376,8 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
     >
       {tiles.map((t) => (
         // eslint-disable-next-line @next/next/no-img-element
-        <img key={t.key} src={t.src} alt="" draggable={false} className="pointer-events-none absolute max-w-none" style={{ left: t.x, top: t.y, width: t.size + 0.5, height: t.size + 0.5 }} />
+        <img key={t.key} src={t.src} alt="" draggable={false} onLoad={() => arrived(t)} className="pointer-events-none absolute left-0 top-0 max-w-none origin-top-left"
+          style={{ width: TILE, height: TILE, transform: `translate3d(${t.x}px, ${t.y}px, 0) scale(${(t.size + 0.5) / TILE})` }} />
       ))}
 
       {mapKey === "" && (
@@ -301,12 +397,12 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
             else if (pin.members) {
               const lon = pin.members.reduce((n, m) => n + m.longitude, 0) / pin.members.length;
               const lat = pin.members.reduce((n, m) => n + m.latitude, 0) / pin.members.length;
-              zoomBy(2, { lon, lat });
+              flyTo({ lon, lat, zoom: clampZoom(view.zoom + 2) });
             }
           }}
           data-nopress
-          className="absolute -translate-x-1/2 -translate-y-1/2"
-          style={{ left: pin.x, top: pin.y }}
+          className="absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2"
+          style={{ transform: `translate3d(${pin.x}px, ${pin.y}px, 0)` }}
         >
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-neutral-950 text-white shadow-lg ring-2 ring-white">
             <Icon name={pin.icon} size={18} />
@@ -319,10 +415,11 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
         </button>
       ))}
 
-      {!still && <div className={`absolute flex flex-col gap-2 ${fullScreen ? MAP_BUTTONS : "right-3 top-3"}`}>
+      {!still && <div className={`absolute flex flex-col ${fullScreen ? `gap-3.5 ${MAP_BUTTONS}` : "right-3 top-3 gap-2"}`}>
         {controls}
         <RoundButton icon="plus" label="Zoom in" onClick={() => zoomBy(1)} className={fullScreen ? MAP_SHADOW : ""} />
         <RoundButton icon="minus" label="Zoom out" onClick={() => zoomBy(-1)} className={fullScreen ? MAP_SHADOW : ""} />
+        {controlsBelow}
       </div>}
     </div>
   );

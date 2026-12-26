@@ -4,10 +4,9 @@
 
 import ProblemPopup from "@/components/ProblemPopup";
 import { useCallback, useEffect, useRef, useState } from "react";
-import CropDialog from "@/components/CropDialog";
 import ImageViewer from "@/components/ImageViewer";
 import { toast } from "@/components/Toast";
-import { convertImage, PHOTO_PRESET } from "@/lib/images/convert";
+import { convertImage, PHOTO_PRESET, STUB_PRESET } from "@/lib/images/convert";
 import type { StoredImage } from "@/lib/ports/images";
 import { services } from "@/lib/services";
 
@@ -36,7 +35,6 @@ export default function SessionPicturesEditor({ sessionId, onTickets, completion
   }
   const [lists, setLists] = useState<Record<Kind, StoredImage[]>>({ photo: [], ticket: [] });
   const [viewing, setViewing] = useState<{ kind: Kind; start: number } | null>(null);
-  const [crop, setCrop] = useState<{ file: File; kind: Kind } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const stubInput = useRef<HTMLInputElement>(null);
@@ -54,15 +52,26 @@ export default function SessionPicturesEditor({ sessionId, onTickets, completion
     return () => clearTimeout(timer);
   }, [load]);
 
-  async function add(blob: Blob, kind: Kind) {
-    setCrop(null);
-    const body = kind === "photo" ? await convertImage(blob, PHOTO_PRESET) : blob;
-    if (!(await ensureOwn())) return;
-    const res = await services.images.add(owner(), kind, body, null);
-    if (res.ok) {
+  /** Adds the pictures as they are, only made smaller. */
+  async function add(files: File[], kind: Kind) {
+    if (files.length === 0 || !(await ensureOwn())) return;
+    let added = 0;
+    const failed: string[] = [];
+    for (const file of files) {
+      try {
+        const res = await services.images.add(owner(), kind, await convertImage(file, kind === "photo" ? PHOTO_PRESET : STUB_PRESET), null);
+        if (res.ok) added++;
+        else failed.push(file.name);
+      } catch {
+        failed.push(file.name);
+      }
+    }
+    if (added > 0) {
       await load();
-      toast(kind === "photo" ? "Photo added" : "Stub added");
-    } else setProblem(res.error);
+      const one = kind === "photo" ? "Photo" : "Stub";
+      toast(added === 1 ? `${one} added` : `${added} ${one.toLowerCase()}s added`);
+    }
+    if (failed.length > 0) setProblem(`Could not add ${failed.join(", ")}.`);
   }
 
   const thumb = "block h-14 w-14 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800";
@@ -72,7 +81,7 @@ export default function SessionPicturesEditor({ sessionId, onTickets, completion
     return (
       <section className="flex flex-col gap-2">
         <h2 className="px-1 text-xs text-neutral-500">{label}</h2>
-        <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setCrop({ file: f, kind }); e.target.value = ""; }} />
+        <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])], kind); e.target.value = ""; }} />
         <ul className="flex flex-wrap gap-2">
           {lists[kind].map((image, i) => (
             <li key={image.id}>
@@ -93,10 +102,6 @@ export default function SessionPicturesEditor({ sessionId, onTickets, completion
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
       {row("photo", "Photos", photoInput)}
       {row("ticket", "Ticket stubs", stubInput)}
-      {crop && (
-        <CropDialog file={crop.file} aspect={crop.kind === "photo" ? 1 : 3 / 4} maxEdge={crop.kind === "photo" ? 2000 : 4000}
-          title={crop.kind === "photo" ? "Frame your photo" : "Frame your stub"} onCancel={() => setCrop(null)} onDone={(blob) => add(blob, crop.kind)} />
-      )}
       {viewing && lists[viewing.kind].length > 0 && (
         <ImageViewer
           images={lists[viewing.kind]}

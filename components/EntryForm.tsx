@@ -304,7 +304,7 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
           )}
         </div>
         {rolesFor(draft.category).map((role) => (
-          <PeopleInput key={role} label={ROLE_LABEL[role]} people={draft.people[role]} onChange={(next) => set("people", { ...draft.people, [role]: next })} disabled={disabled} />
+          <PeopleInput key={role} label={ROLE_LABEL[role]} artists={draft.category === "Concert"} people={draft.people[role]} onChange={(next) => set("people", { ...draft.people, [role]: next })} disabled={disabled} />
         ))}
         </>
       )}
@@ -357,7 +357,7 @@ export default function EntryForm({ draft, onChange, onUserEdit, titleExtra, loc
           <input className="h-full min-w-0 flex-1 bg-transparent px-4 text-base outline-none placeholder:text-sm" data-venue-suggest placeholder="Theatre, venue or place" value={draft.location} onKeyDown={keepAsTyped} onChange={(e) => typeVenue("location", e.target.value)} />
           {typeMenu && (
             <>
-              <button type="button" aria-label="Close" onClick={() => setTypeMenu(false)} className="fixed inset-0 z-30 cursor-default" />
+              <button type="button" data-nopress aria-label="Close" onClick={() => setTypeMenu(false)} className="fixed inset-0 z-30 cursor-default" />
               <ul role="menu" className="absolute left-0 top-full z-40 mt-2 max-h-80 w-52 overflow-y-auto overscroll-contain rounded-3xl bg-white p-1.5 shadow-[0_14px_36px_-8px_rgba(0,0,0,0.4),0_2px_8px_rgba(0,0,0,0.12)] dark:bg-neutral-900">
                 {VENUE_TYPES.map((t) => (
                   <li key={t.id} role="none">

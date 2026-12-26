@@ -33,7 +33,6 @@ import {
   type EntryDraft,
 } from "@/components/entryDraft";
 import { useRequireSession } from "@/hooks/useRequireSession";
-import CropDialog from "@/components/CropDialog";
 import { convertImage, PHOTO_PRESET, STUB_PRESET } from "@/lib/images/convert";
 import { takePrefill } from "@/lib/logPrefill";
 import { withCoverage } from "@/lib/logShow";
@@ -66,7 +65,6 @@ function ScanView() {
   // What was typed before leaving the page comes back with it; saving or Clear all empties it.
   const [kept] = useState(recallEntry);
   const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>(kept?.photos ?? []);
-  const [cropPhoto, setCropPhoto] = useState<File | null>(null);
   const [images, setImages] = useState<string[]>(kept?.images ?? []);
   const [errors, setErrors] = useState<FileProcessingError[]>([]);
   const [poster, setPoster] = useState<CoverChoice>(kept?.poster ?? null);
@@ -125,6 +123,20 @@ function ScanView() {
     // Shows black for a moment so the press is felt.
     setClearFlash(true);
     setTimeout(() => setClearFlash(false), 260);
+  }
+
+  /** Adds the photos as they are, only made smaller, one after the other as each is ready. */
+  async function addPhotos(files: File[]) {
+    const failed: string[] = [];
+    for (const file of files) {
+      try {
+        const blob = await convertImage(file, PHOTO_PRESET);
+        setPhotos((list) => [...list, { blob, url: URL.createObjectURL(blob) }]);
+      } catch {
+        failed.push(file.name);
+      }
+    }
+    if (failed.length > 0) setProblem(`Could not add ${failed.join(", ")}.`);
   }
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -432,7 +444,7 @@ function ScanView() {
         <PosterChooser title="Cover" shape="backdrop" paths={pictures?.backdrops ?? []} defaultPath={match?.backdropPath ?? null} choice={backdrop} onChoose={setBackdrop} />
 
         {/* Photos and ticket stubs sit as small circles, as on a saved viewing's edit page; tapping one opens it, and it can be removed there. */}
-        <input id="photo-upload" type="file" accept="image/*" hidden onChange={(e) => { setCropPhoto(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+        <input id="photo-upload" type="file" accept="image/*" multiple hidden onChange={(e) => { void addPhotos([...(e.target.files ?? [])]); e.target.value = ""; }} />
         <section className="flex flex-col gap-2">
           <h2 className="px-1 text-xs text-neutral-500">Photos</h2>
           <ul className="flex flex-wrap gap-2">
@@ -461,11 +473,6 @@ function ScanView() {
             <li><button type="button" className={PLUS} aria-label="Add to ticket stubs" onClick={() => document.getElementById("stub-upload")?.click()}>+</button></li>
           </ul>
         </section>
-        {cropPhoto && (
-          <CropDialog file={cropPhoto} aspect={1} maxEdge={PHOTO_PRESET.maxEdge} title="Frame your photo" onCancel={() => setCropPhoto(null)}
-            onDone={(blob) => { setCropPhoto(null); setPhotos((list) => [...list, { blob, url: URL.createObjectURL(blob) }]); }} />
-        )}
-
         {images.length > 0 && <RescanButton shape="full" disabled={busy !== null} onClick={() => setConfirm("rescan")} />}
         <button type="submit" disabled={busy !== null}
           className="rounded-full bg-neutral-950 px-5 py-4 text-base font-medium text-white disabled:opacity-50 dark:bg-white dark:text-neutral-950 wide:w-[22.5rem] wide:self-center">

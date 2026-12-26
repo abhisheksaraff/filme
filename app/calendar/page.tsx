@@ -6,10 +6,12 @@
 
 import PageHeader from "@/components/PageHeader";
 import { keepIfSame } from "@/lib/same";
+import FilterButton from "@/components/FilterButton";
 import ListFilterPanel from "@/components/ListFilterPanel";
 import { passes } from "@/lib/domain/listFilter";
 import { sortList } from "@/lib/domain/listSort";
 import { toTimeInput } from "@/lib/domain/time";
+import { useFilterClose } from "@/hooks/useFilterClose";
 import { useListFilter } from "@/hooks/useListFilter";
 import ProblemPopup from "@/components/ProblemPopup";
 import Link from "next/link";
@@ -117,6 +119,7 @@ export default function CalendarPage() {
   // IMDb scores (the catalogue's when there is none) by title, which the rating filter and the list use.
   const [scores, setScores] = useState<Map<string, number>>(new Map());
   const [filterOpen, setFilterOpen] = useState(false);
+  useFilterClose(filterOpen, () => setFilterOpen(false));
   const [picked, setPicked] = usePageState<string | null>("calendar.picked", null);
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -239,7 +242,7 @@ export default function CalendarPage() {
     <main className="relative z-10 mx-auto flex w-full max-w-md md:max-w-3xl lg:max-w-5xl flex-col gap-4 px-4 pb-4 pt-0">
       <PageHeader title="Calendar">
         {/* On a big screen the filter button sits here, level with the title; the one beside the month is for phones. */}
-        <span className="hidden wide:block"><RoundButton icon="filter" label="Filter" pressed={filterOpen} onClick={() => setFilterOpen((o) => !o)} /></span>
+        <span className="hidden wide:block"><FilterButton open={filterOpen} onToggle={() => setFilterOpen((o) => !o)} /></span>
       </PageHeader>
 
       {/* Big screen: the month on the left, the chosen day's details on the right. */}
@@ -255,10 +258,8 @@ export default function CalendarPage() {
           <RoundButton icon="right" label="Next month" size="sm" onClick={() => goTo(current + 1)} />
         </div>
         <div className="flex gap-2 wide:hidden">
-          <RoundButton icon="filter" label="Filter" pressed={filterOpen} onClick={() => setFilterOpen((o) => !o)} />
+          <FilterButton open={filterOpen} onToggle={() => setFilterOpen((o) => !o)} />
         </div>
-        {/* A tap anywhere outside the panel closes it; this sits behind the header's own buttons. */}
-        {filterOpen && <button type="button" aria-label="Close filter" onClick={() => setFilterOpen(false)} className="fixed inset-0 -z-10 cursor-default" />}
         {filterOpen && (
           <ListFilterPanel page="calendar" filter={filter} onChange={setFilter} shown={shown} total={dated.length} places={dated.map((r) => r.place)}
             className="inset-x-0 top-full mt-2 max-h-[calc(100dvh_-_max(0.75rem,env(safe-area-inset-top))_-_14.5rem)]" />

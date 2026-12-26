@@ -7,7 +7,7 @@ export type IconName =
   | "note" | "trash" | "edit" | "filter" | "shuffle" | "refresh" | "database" | "watch" | "sliders" | "image" | "bell" | "archive"
   | "calendarPlus" | "check" | "back" | "search" | "user" | "undo" | "open" | "sparkle" | "globe" | "chart"
   | "map" | "film" | "mic" | "masks" | "tv" | "stubUpload" | "clock" | "sortNew" | "sortOld" | "sortHigh" | "sortLow" | "minus" | "palette" | "key" | "folder" | "logout" | "left" | "right" | "layers" | "fan" | "posterFrame" | "coverFrame" | "none" | "eye" | "sound" | "mute"
-  | "dancer" | "comedy" | "stadium" | "tent" | "car" | "people" | "plane" | "pin" | "chevronDown" | "grip" | "link" | "trophy" | "eyeOff" | "arrowRight" | "save" | "pause" | "play" | "crown" | "code" | "copy";
+  | "dancer" | "comedy" | "stadium" | "tent" | "car" | "people" | "plane" | "pin" | "chevronDown" | "grip" | "link" | "trophy" | "eyeOff" | "arrowRight" | "save" | "pause" | "play" | "crown" | "code" | "copy" | "locate";
 
 interface Props {
   name: IconName;
@@ -147,6 +147,13 @@ export default function Icon({ name, size = 20, filled = false }: Props) {
     sortHigh: <path d="M12 4l2.200 4.500 5 .7-3.600 3.500.9 5L12 15.300 7.500 17.700l.9-5L4.800 9.200l5-.7zM3 21h18" />,
     sortLow: <path d="M12 4l2.200 4.500 5 .7-3.600 3.500.9 5L12 15.300 7.500 17.700l.9-5L4.800 9.200l5-.7zM6 21h12" />,
     minus: <path d="M5 12h14" />,
+    locate: (
+      <>
+        <circle cx="12" cy="12" r="7" />
+        <circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" />
+        <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+      </>
+    ),
     palette: <path d="M12 4a8 8 0 1 0 0 16c1.500 0 2-1 1.500-2-.5-1.200.2-2.500 1.700-2.500H17a3 3 0 0 0 3-3C20 7 16.500 4 12 4zM8 11h.01M12 8h.01M16 10h.01" />,
     key: <path d="M14 10a4 4 0 1 1-1.500-3.100L20 14l-2 2-1.500-1.500L15 16l-2-2 1-1.500z" />,
     folder: <path d="M4 7a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" />,

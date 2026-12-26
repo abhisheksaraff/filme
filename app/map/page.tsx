@@ -11,10 +11,13 @@ import FlatMap, { KIND_ICON, MAP_SHADOW, type View } from "@/components/FlatMap"
 import Icon from "@/components/Icon";
 import RoundButton from "@/components/RoundButton";
 import OpenInMaps from "@/components/OpenInMaps";
-import ListFilterPanel, { FilterShade } from "@/components/ListFilterPanel";
+import FilterButton from "@/components/FilterButton";
+import ListFilterPanel from "@/components/ListFilterPanel";
+import { toast } from "@/lib/toast";
 import { LIST_SORTS, sortList, type ListSort } from "@/lib/domain/listSort";
 import { passes } from "@/lib/domain/listFilter";
 import { toTimeInput } from "@/lib/domain/time";
+import { useFilterClose } from "@/hooks/useFilterClose";
 import { useListFilter } from "@/hooks/useListFilter";
 import { formatScore } from "@/lib/domain/score";
 import { placeQueries } from "@/lib/domain/venues";
@@ -33,11 +36,31 @@ const TABS: { id: string; label: string }[] = [
   { id: "Live Event", label: "Live events" },
 ];
 
+/** How near the map opens, and how near the target button goes. */
+const NEAR = 12;
+const CLOSE = 14;
+/** With nothing to open on. */
+const WORLD: View = { lon: -79.4, lat: 43.7, zoom: 3 };
+
+/** Your position, or null when it is switched off, refused or takes too long. */
+const whereAmI = (): Promise<{ lon: number; lat: number } | null> =>
+  new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition((pos) => resolve({ lon: pos.coords.longitude, lat: pos.coords.latitude }), () => resolve(null), { timeout: 8000, maximumAge: 60_000 });
+  });
+
+/** The place of the entry watched most recently. */
+function lastPlace(points: VenuePoint[]): VenuePoint | null {
+  const today = localDay();
+  const latest = (p: VenuePoint) => (p.visits ?? []).reduce((max, v) => (v.watchedOn && v.watchedOn <= today && v.watchedOn > max ? v.watchedOn : max), "");
+  return [...points].sort((a, b) => latest(b).localeCompare(latest(a)))[0] ?? null;
+}
+
 function MapView() {
   const ready = useRequireSession();
   // A link from a viewing names the venue to open on.
   const venueParam = useSearchParams().get("venue");
-  const [focus, setFocus] = useState<{ lon: number; lat: number; zoom: number } | undefined>(undefined);
+  const [focus, setFocus] = useState<View | undefined>(undefined);
   const [points, setPoints] = useState<VenuePoint[]>([]);
   const [finding, setFinding] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -48,17 +71,12 @@ function MapView() {
   const returning = useRef(view !== null || open !== null);
   const [filter, setFilter] = useListFilter("map", ready);
   const [filterOpen, setFilterOpen] = useState(false);
+  useFilterClose(filterOpen, () => setFilterOpen(false), true);
+  /** Where the map glides to next. */
+  const [goTo, setGoTo] = useState<View | null>(null);
+  /** Touching or zooming the map before your location is found keeps it where you put it. */
+  const moved = useRef(false);
   const { sort } = filter;
-
-  // Opened from the menu, the map starts where you are, a little zoomed out; without permission it frames all the pins.
-  useEffect(() => {
-    if (!ready || venueParam || returning.current || !navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(
-      (pos) => setFocus({ lon: pos.coords.longitude, lat: pos.coords.latitude, zoom: 10 }),
-      () => {},
-      { timeout: 8000, maximumAge: 10 * 60_000 },
-    );
-  }, [ready, venueParam]);
 
   useEffect(() => {
     if (!ready) return;
@@ -68,12 +86,16 @@ function MapView() {
       if (cancelled) return;
       if (first.ok) {
         setPoints(first.value);
+        if (!venueParam && !returning.current) void openAt(first.value, () => cancelled);
         const target = venueParam && !returning.current ? first.value.find((p) => p.id === venueParam) : undefined;
         if (target) {
           setFocus({ lon: target.longitude, lat: target.latitude, zoom: 15 });
           pick(target, null);
-        }
-      } else setProblem(first.error);
+        } else if (venueParam) setFocus((now) => now ?? WORLD);
+      } else {
+        setProblem(first.error);
+        setFocus((now) => now ?? WORLD);
+      }
 
       // Venues without a position are looked up a few at a time, politely spaced out.
       const missing = await services.browse.unlocatedVenues(6);
@@ -94,6 +116,22 @@ function MapView() {
   // pick only sets state and loads the venue, so it is safe to leave out.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, venueParam]);
+
+  /** Opens on the last entry that has a place while your location is looked for, then glides there; with no location it stays. */
+  async function openAt(all: VenuePoint[], left: () => boolean) {
+    const last = lastPlace(all);
+    setFocus(last ? { lon: last.longitude, lat: last.latitude, zoom: NEAR } : WORLD);
+    const here = await whereAmI();
+    if (left() || moved.current) return;
+    if (here) setGoTo({ ...here, zoom: NEAR });
+    else toast(last ? "Location unavailable. Showing your last entry." : "Location unavailable.");
+  }
+
+  async function locate() {
+    const here = await whereAmI();
+    if (here) setGoTo({ ...here, zoom: CLOSE });
+    else toast("Location unavailable.");
+  }
 
   function pick(point: VenuePoint, venueType: string | null) {
     setOpen({ point, detail: null, tab: "all", venueType });
@@ -133,9 +171,11 @@ function MapView() {
   for (const v of ofPin) counts.set(v.category, (counts.get(v.category) ?? 0) + 1);
 
   return (
-    <main className="fixed inset-0 z-10">
+    <main className="fixed inset-0 z-10" onPointerDownCapture={() => { moved.current = true; }} onWheelCapture={() => { moved.current = true; }}>
       <FlatMap points={pins} onPick={pick} fullScreen focus={focus} initialView={view} onViewChange={setView} className="h-full"
-        controls={<RoundButton icon="filter" label="Filter" pressed={filterOpen} onClick={() => setFilterOpen((o) => !o)} className={MAP_SHADOW} />} />
+        goTo={goTo}
+        controls={<FilterButton open={filterOpen} onToggle={() => setFilterOpen((o) => !o)} className={MAP_SHADOW} />}
+        controlsBelow={<RoundButton icon="locate" label="Go to my location" onClick={() => void locate()} className={MAP_SHADOW} />} />
       {/* Beside the back button, where the other pages have their titles; no panel, only a shadow so it reads over the map. */}
       <div className="pointer-events-none absolute inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] homeapp:top-[calc(max(0.75rem,env(safe-area-inset-top))+12px)] z-20">
         <div className="mx-auto flex min-h-10 w-full max-w-md items-center gap-3 pl-[4.25rem] pr-20 md:max-w-3xl lg:max-w-5xl wide:max-w-5xl wide:pl-[5.75rem]">
@@ -144,7 +184,6 @@ function MapView() {
           {finding && <span className="text-xs text-neutral-800 [text-shadow:0_1px_4px_rgba(255,255,255,0.9)] dark:text-neutral-200 dark:[text-shadow:0_1px_4px_rgba(0,0,0,0.8)]">Finding venues…</span>}
         </div>
       </div>
-      {filterOpen && <FilterShade onClose={() => setFilterOpen(false)} className="z-20" />}
       {filterOpen && (
         <ListFilterPanel page="map" filter={filter} onChange={setFilter} shown={sum(pins)} total={sum(points)} places={points.flatMap((p) => p.types.map((t) => t.category))}
           // Just under the Filter button, over the zoom ones, as on the other pages.
@@ -153,7 +192,7 @@ function MapView() {
       <ProblemPopup message={problem} onClose={() => setProblem(null)} />
 
       {/* A tap anywhere outside the pop-up closes it. */}
-      {open && <button type="button" aria-label="Close" onClick={() => setOpen(null)} className="absolute inset-0 z-30 cursor-default" />}
+      {open && <button type="button" data-nopress aria-label="Close" onClick={() => setOpen(null)} className="absolute inset-0 z-30 cursor-default" />}
 
       {open && (
         // Tall, lifted clear of the bottom bar, with a soft shadow so it reads as the thing in front.
