@@ -38,12 +38,16 @@ const STREET_WORDS: Record<string, string> = {
 };
 
 /**
- * The street part of an address, without the city, province or postal code after it. A place's own name at the front
- * ("Fancy Theatre, 1 Lane St") is skipped, by starting at the first part with a street number.
+ * The street part of an address with its number, without the city, province or postal code after it. The map services put the
+ * place's own name first and may write the number by itself ("Fancy Theatre, 1, Lane Street, Toronto"): that gives "1 Lane Street".
  */
-export function streetOf(address: string | null | undefined): string {
+export function streetOf(address: string | null | undefined, name?: string | null): string {
   const parts = (address ?? "").split(",").map((p) => p.trim()).filter(Boolean);
-  return parts.find((p) => /^\d/.test(p)) ?? parts[0] ?? "";
+  // A number by itself only counts near the front; further on it is a postal code.
+  const at = parts.findIndex((p, i) => (/^\d+[a-z]?([-–/]\d+[a-z]?)?$/i.test(p) ? i < 2 && i + 1 < parts.length : /^\d/.test(p)));
+  if (at >= 0) return /\s/.test(parts[at]) ? parts[at] : `${parts[at]} ${parts[at + 1] ?? ""}`.trim();
+  const named = name && parts.length > 1 && parts[0].toLowerCase() === name.trim().toLowerCase();
+  return parts[named ? 1 : 0] ?? "";
 }
 
 /**

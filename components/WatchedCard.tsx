@@ -214,7 +214,7 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
   const located = entry.venueId && entry.venueLatitude !== null && entry.venueLongitude !== null;
   const at = entry.venueId && entry.venue;
   // The street under the name; left out when the name already is the address.
-  const street = streetOf(entry.venueAddress);
+  const street = streetOf(entry.venueAddress, entry.venue);
   const address = street && addressKey(entry.venue) !== addressKey(street) ? street : "";
   const episode = entry.category === "TV Show" ? scopeLabel(entry.season, entry.episode) : null;
   const titleHref = `/title/?id=${entry.mediaId}`;
