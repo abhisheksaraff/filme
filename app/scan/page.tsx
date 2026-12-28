@@ -43,7 +43,8 @@ import { saveViewingPeople } from "@/lib/scopePeople";
 import { services } from "@/lib/services";
 import { markJustAdded } from "@/lib/justAdded";
 import { forgetEntry, recallEntry, rememberEntry } from "@/lib/entryMemory";
-import { normalizeVenueType } from "@/lib/domain/venueTypes";
+import { applyCovers } from "@/lib/covers";
+import { placeFromTicket, withPlace } from "@/lib/venueMatch";
 
 const SEARCH_DELAY_MS = 500;
 /** The page's title follows the type chosen. */
@@ -245,17 +246,10 @@ function ScanView() {
       const read = draftFromExtraction(result.value);
       setDraft((current) => { const next = fillFromScan(current, result.value); return rescan ? { ...next, people: withoutMatchPeople(next.people) } : next; });
       setScans((n) => n + 1);
-      // A ticket for a place you have saved under your own label (the theatre at your friend's address) uses your label.
-      if (read.address.trim()) {
-        const own = await services.browse.venueAt(read.address);
-        if (round !== scanRound.current) return;
-        if (own.ok && own.value) {
-          const mine = own.value;
-          setDraft((current) => (current.address === read.address
-            ? { ...current, location: mine.name, address: mine.address ?? current.address, venueType: normalizeVenueType(mine.lastType ?? mine.type) }
-            : current));
-        }
-      }
+      // A ticket for one of your own places uses your name and address for it.
+      const place = await placeFromTicket(read.location, read.address, combined);
+      if (round !== scanRound.current) return;
+      setDraft((current) => withPlace(current, read, place));
       if (rescan) {
         setMatch(null);
         setTmdbPictures(null);
@@ -327,14 +321,9 @@ function ScanView() {
         return;
       }
       if (saved.value.clearedWatchlist) toast("Removed from watchlist");
-      // Chosen posters and covers are applied to the title; a custom upload replaces any earlier one.
-      for (const [choice, kind] of [[poster, "poster"], [backdrop, "backdrop"]] as const) {
-        if (choice?.kind === "tmdb") await services.images.useTmdbCover(saved.value.mediaId, kind, choice.path);
-        else if (choice?.kind === "upload") {
-          const added = await services.images.add({ mediaId: saved.value.mediaId }, kind, choice.blob, null);
-          if (added.ok) await services.images.setDefault({ mediaId: saved.value.mediaId }, added.value.id);
-        }
-      }
+      // Chosen posters and covers are applied to the title.
+      const coverProblem = await applyCovers(saved.value.mediaId, poster, backdrop);
+      if (coverProblem) toast(coverProblem);
       // People added by hand, and anyone taken out of a row, are applied before the usual credits refresh.
       const changes = changesFromMatch(draft.people, match && { credits: scoped ?? titleCredits(match) }, draft.category);
       await saveViewingPeople(saved.value.mediaId, { ...entry.value, tmdbId: entry.value.media?.tmdbId ?? null }, changes.added, changes.removed);

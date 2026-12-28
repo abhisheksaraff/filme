@@ -138,8 +138,8 @@ export interface BrowseRepository {
   searchVenues(query: string): Promise<Result<OwnVenue[]>>;
   /** Own venues in use, the ones watched at most recently first; for suggesting before anything is typed. */
   recentVenues(): Promise<Result<OwnVenue[]>>;
-  /** Your own place at this address (St and Street the same, a city after it ignored), the one used most recently; null when none. */
-  venueAt(address: string): Promise<Result<OwnVenue | null>>;
+  /** Every place of yours in use, the ones watched at most recently first; for telling which one a ticket is for. */
+  usedVenues(): Promise<Result<OwnVenue[]>>;
   /** The home used most recently, or null if none has been used. */
   lastHome(): Promise<Result<OwnVenue | null>>;
   unlocatedVenues(limit: number): Promise<Result<{ id: string; name: string; address: string | null }[]>>;

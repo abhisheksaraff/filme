@@ -35,11 +35,13 @@ export default function PosterChooser({ title, shape, paths, defaultPath, choice
   // Your own upload comes first, then TMDB's, the same order the title page uses.
   const images: ViewerImage[] = [
     ...(choice?.kind === "upload" ? [{ id: "upload", url: choice.url, isDefault: true } satisfies ViewerImage] : []),
-    ...paths.map((path): ViewerImage => ({ url: tmdbImageUrl(path, "w780") ?? "", tmdbPath: path, isDefault: path === selectedPath })),
+    // The one in use now is offered even when it is not among TMDB's, such as a picture of your own.
+    ...(defaultPath && !paths.includes(defaultPath) ? [defaultPath, ...paths] : paths).map((path): ViewerImage => ({ url: tmdbImageUrl(path, "w780") ?? "", tmdbPath: path, isDefault: path === selectedPath })),
   ].filter((image) => image.url !== "");
 
   function pick(next: CoverChoice) {
-    onChoose(next);
+    // Going back to the picture in use, when it is your own, is no change at all.
+    onChoose(next?.kind === "tmdb" && next.path === defaultPath && next.path.startsWith("http") ? null : next);
     toast(`${word === "poster" ? "Poster" : "Cover"} updated`);
   }
 

@@ -37,6 +37,7 @@ function useWide(): boolean {
 import { readCachedAppearance } from "@/lib/theme";
 import { formatScore } from "@/lib/domain/score";
 import { effectiveVenueType, venueIcon } from "@/lib/domain/venueTypes";
+import { addressKey, streetOf } from "@/lib/domain/venues";
 
 /** What a card needs; a Watched row and a viewing on a title page both fit it. */
 export interface CardData {
@@ -51,6 +52,7 @@ export interface CardData {
   addons: string[];
   venueId: string | null;
   venue: string | null;
+  venueAddress?: string | null;
   venueLatitude: number | null;
   venueLongitude: number | null;
   /** The kind of place, which picks the icon on its small map. */
@@ -102,7 +104,7 @@ function SmallMap({ point, icon, href, label, onTap }: { point: VenuePoint; icon
   );
 }
 
-/** Ticket stubs and photos as small overlapping circles. With more than three, two pictures then two black circles say there is more. */
+/** Ticket stubs and photos as small overlapping circles, the first one on top. With more than three, two pictures then two black circles say there is more. */
 function PictureStack({ images }: { images: StoredImage[] }) {
   const [start, setStart] = useState<number | null>(null);
   if (images.length === 0) return null;
@@ -112,7 +114,7 @@ function PictureStack({ images }: { images: StoredImage[] }) {
     <>
       <ul className="relative top-[3px] z-10 ml-auto flex items-center pl-3" aria-label="Photos and stubs">
         {shown.map((image, i) => (
-          <li key={image.id} className={i > 0 ? "-ml-3" : ""}>
+          <li key={image.id} style={{ zIndex: 4 - i }} className={`relative ${i > 0 ? "-ml-3" : ""}`}>
             <button type="button" onClick={() => setStart(0)} aria-label={image.note ?? `Picture ${i + 1}`}
               className="block h-8 w-8 overflow-hidden rounded-full bg-neutral-200 shadow-md ring-2 ring-white dark:bg-neutral-800 dark:ring-neutral-900">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -121,7 +123,7 @@ function PictureStack({ images }: { images: StoredImage[] }) {
           </li>
         ))}
         {many && [2, 3].map((n) => (
-          <li key={n} className="-ml-3">
+          <li key={n} style={{ zIndex: 4 - n }} className="relative -ml-3">
             <button type="button" onClick={() => setStart(0)} aria-label="More pictures"
               className="block h-8 w-8 rounded-full bg-neutral-950 shadow-[0_3px_8px_rgba(0,0,0,0.45)] ring-2 ring-white dark:ring-neutral-900" />
           </li>
@@ -211,6 +213,9 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
   const poster = tmdbImageUrl(entry.posterPath, "w342");
   const located = entry.venueId && entry.venueLatitude !== null && entry.venueLongitude !== null;
   const at = entry.venueId && entry.venue;
+  // The street under the name; left out when the name already is the address.
+  const street = streetOf(entry.venueAddress);
+  const address = street && addressKey(entry.venue) !== addressKey(street) ? street : "";
   const episode = entry.category === "TV Show" ? scopeLabel(entry.season, entry.episode) : null;
   const titleHref = `/title/?id=${entry.mediaId}`;
   const ease = smooth ? "transition-[grid-template-rows,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]" : "";
@@ -262,7 +267,7 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
         <span className={`mb-1 block px-3 pt-2 text-xs uppercase tracking-wide text-neutral-500 `}>{label}</span>
       ))}
       <div className="flex gap-1">
-        <div className="flex w-1/2 flex-col gap-1">
+        <div className="flex w-1/2 min-w-0 flex-col gap-1">
           {at ? (
             located ? (
               <SmallMap
@@ -278,14 +283,17 @@ export default function WatchedCard({ entry, index = 0, showTitle = true, label,
             // No venue: a map of the CN Tower with a "none" pin. It goes nowhere; a tap rolls the card out like the rest of it.
             <SmallMap point={CN_TOWER} icon="none" label={`Unfold ${entry.title}`} onTap={toggle} />
           )}
-          {/* Always two lines of room for the venue's name (2 × 1.25em), filled or not, so every card's title starts at the same place. */}
+          {/* Always two lines of room (2 × 1.25em): the venue's name, then its street, which a name of two lines pushes out of sight. Filled or not, so every card's title starts at the same place. */}
           {at ? (
-            <Link href={`/map/?venue=${entry.venueId}`} className={`relative z-10 mb-1 line-clamp-2 h-[2.5em] px-2 text-sm font-normal leading-tight text-neutral-500 ${trophy ? "gold-text" : ""}`}>{entry.venue}</Link>
+            <Link href={`/map/?venue=${entry.venueId}`} className={`relative z-10 mb-1 block h-[2.5em] overflow-hidden px-2 text-sm font-normal leading-tight text-neutral-500 ${trophy ? "gold-text" : ""}`}>
+              <span className="line-clamp-2">{entry.venue}</span>
+              {address && <span className="block truncate text-neutral-400 dark:text-neutral-500">{address}</span>}
+            </Link>
           ) : (
             <span aria-hidden className="mb-1 block h-[2.5em] text-sm leading-tight" />
           )}
         </div>
-        <div className="flex w-1/2 flex-col gap-1">
+        <div className="flex w-1/2 min-w-0 flex-col gap-1">
           {showTitle ? <Link href={posterHref ?? titleHref} aria-label={`Open ${entry.title}`} className="relative z-10 block">{posterEl}</Link> : posterEl}
         </div>
       </div>

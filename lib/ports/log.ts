@@ -19,6 +19,7 @@ export interface RecentEntry {
   addons: string[];
   venueId: string | null;
   venue: string | null;
+  venueAddress: string | null;
   venueLatitude: number | null;
   venueLongitude: number | null;
   /** What kind of place it was (cinema, home, concert hall...), for its icon on the map. */
@@ -43,6 +44,7 @@ export interface ViewingSummary {
   watchedOn: string | null;
   watchedAt: string | null;
   venue: string | null;
+  venueAddress: string | null;
   venueId: string | null;
   venueLatitude: number | null;
   venueLongitude: number | null;

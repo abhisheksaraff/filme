@@ -48,6 +48,9 @@ interface MapTile {
 }
 /** Still for this long, the map is at rest. */
 const REST_MS = 120;
+/** How near a fanned out group is shown. */
+const FAN_ZOOM = 15;
+const NO_FAN: ReadonlySet<string> = new Set();
 /** How many pieces are remembered for showing under others. */
 const KEPT_TILES = 300;
 
@@ -286,6 +289,26 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
   }, [fullScreen, show, stop, zoomAt]);
 
   const drag = useRef<{ x: number; y: number } | null>(null);
+  /** Where a press began, to tell a click on the empty map from the end of a drag. */
+  const pressed = useRef({ x: 0, y: 0 });
+  /** Places too close together for any zoom, spread in a ring so each can be tapped. */
+  const [fan, setFan] = useState<ReadonlySet<string>>(NO_FAN);
+
+  /** A tap on a group: near enough to fill the screen with its places, or fanned out when no zoom would part them. */
+  function openGroup(members: VenuePoint[]) {
+    if (!size) return;
+    const xs = members.map((m) => mx(m.longitude));
+    const ys = members.map((m) => my(m.latitude));
+    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const middle = { lon: lonOf((left + right) / 2), lat: latOf((top + bottom) / 2) };
+    if (Math.max(right - left, bottom - top) * TILE * 2 ** MAX_ZOOM < CLUSTER_PX * 1.2) {
+      setFan(new Set(members.map((m) => m.id)));
+      return flyTo({ ...middle, zoom: Math.max(view.zoom, FAN_ZOOM) });
+    }
+    setFan(NO_FAN);
+    const fit = (span: number, px: number) => (span > 0 ? Math.log2(px / (TILE * span)) : MAX_ZOOM);
+    flyTo({ ...middle, zoom: clampZoom(Math.min(fit(right - left, size.w * 0.6), fit(bottom - top, size.h * 0.5))) });
+  }
 
   function zoomBy(delta: number) {
     if (size) zoomAt(delta, { x: size.w / 2, y: size.h / 2 });
@@ -340,13 +363,21 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       if (!moved) break;
     }
 
-    return groups.map((g): Pin => {
+    return groups.flatMap((g): Pin | Pin[] => {
       const count = g.items.reduce((n, i) => n + i.count, 0);
+      if (g.items.length > 1 && g.items.every((i) => fan.has(i.point.id))) {
+        // Far enough round for the pins not to touch, however many there are.
+        const radius = Math.max(40, (g.items.length * 52) / (2 * Math.PI));
+        return g.items.map((i, n) => {
+          const turn = (n / g.items.length) * 2 * Math.PI - Math.PI / 2;
+          return { key: `${i.point.id}-${g.category ?? "pin"}`, x: g.x + radius * Math.cos(turn), y: g.y + radius * Math.sin(turn), icon: g.icon, count: i.count, point: i.point, category: g.category };
+        });
+      }
       if (g.items.length > 1) return { key: `c-${g.icon}-${g.items[0].point.id}`, x: g.x, y: g.y, icon: g.icon, count, members: g.items.map((i) => i.point) };
       const { point } = g.items[0];
       return { key: `${point.id}-${g.category ?? "pin"}`, x: g.x, y: g.y, icon: g.icon, count, point, category: g.category };
     }).sort((a, b) => a.count - b.count);
-  }, [points, size, from, still, pinIcon]);
+  }, [points, size, from, still, pinIcon, fan]);
   const pins = useMemo(() => {
     if (!size || !setOff) return groups;
     const now = TILE * 2 ** view.zoom;
@@ -424,7 +455,12 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
       style={{ touchAction: fullScreen ? "none" : "pan-y" }}
       aria-hidden={still || undefined}
       onPointerDown={(e) => {
+        pressed.current = { x: e.clientX, y: e.clientY };
         if (e.pointerType === "mouse") drag.current = { x: e.clientX, y: e.clientY };
+      }}
+      onClick={(e) => {
+        // A tap on the empty map gathers a fanned out group again.
+        if (e.target === e.currentTarget && Math.hypot(e.clientX - pressed.current.x, e.clientY - pressed.current.y) < 10) setFan(NO_FAN);
       }}
       onPointerMove={(e) => {
         if (e.pointerType !== "mouse" || !drag.current || !size) return;
@@ -456,11 +492,7 @@ export default function FlatMap({ points, onPick, className = "h-[60vh]", fullSc
           aria-label={pin.point ? `${pin.point.name}, ${pin.count}` : `${pin.count} venues`}
           onClick={() => {
             if (pin.point) onPick?.(pin.point, pin.category ?? null);
-            else if (pin.members) {
-              const lon = pin.members.reduce((n, m) => n + m.longitude, 0) / pin.members.length;
-              const lat = pin.members.reduce((n, m) => n + m.latitude, 0) / pin.members.length;
-              flyTo({ lon, lat, zoom: clampZoom(view.zoom + 2) });
-            }
+            else if (pin.members) openGroup(pin.members);
           }}
           data-nopress
           className="absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2"

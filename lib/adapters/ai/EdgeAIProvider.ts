@@ -55,6 +55,14 @@ export const edgeAiProvider: AiProvider = {
     return pending;
   },
 
+  async pickPlace(ticket, places) {
+    const res = await callFunction<{ data: { choice?: unknown } | null }>("ai", { task: "place", text: ticket, places: places.map((p) => [p.name, p.address].filter(Boolean).join(", ").slice(0, 200)) });
+    if (!res.ok) return fail(res.error);
+    // SECURITY: the answer is only ever a position in the list that was sent; anything else means none of them.
+    const choice = res.value.data?.choice;
+    return ok(typeof choice === "number" && Number.isInteger(choice) && choice >= 1 && choice <= places.length ? choice - 1 : null);
+  },
+
   async holidayDates(year, slugs) {
     const res = await callFunction<{ data: { holidays?: { slug: string; start: string; end: string }[] } }>("ai", {
       task: "holidays",

@@ -105,7 +105,12 @@ export const supabaseImageRepository: ImageRepository = {
     }
     if (old?.data?.length) {
       await db.from("images").delete().in("id", old.data.map((r) => r.id as string));
-      await db.storage.from(PUBLIC).remove(old.data.map((r) => r.path as string));
+      // Another title can share the file (one renamed from this one); it stays while any does.
+      const paths = old.data.map((r) => r.path as string);
+      const shared = await db.from("images").select("path").in("path", paths);
+      const used = new Set((shared.data ?? []).map((r) => r.path as string));
+      const free = shared.error ? [] : paths.filter((p) => !used.has(p));
+      if (free.length > 0) await db.storage.from(PUBLIC).remove(free);
     }
     const urls = await urlsFor([{ path, source: "upload", kind, store }]);
     return ok({ id: inserted.data.id as string, url: urls.get(path) ?? "", note, isDefault: false, kind });

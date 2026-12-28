@@ -27,7 +27,7 @@ export function cardOf(v: ViewingSummary, show: ShowRef): CardData {
   return {
     id: v.id, mediaId: own.mediaId ?? show.mediaId, title: own.title ?? show.title, category: own.category ?? show.category, posterPath: own.posterPath !== undefined ? own.posterPath : show.posterPath,
     watchedOn: v.watchedOn, watchedAt: v.watchedAt, primaryFormat: v.primaryFormat, addons: v.addons,
-    venueId: v.venueId, venue: v.venue, venueLatitude: v.venueLatitude, venueLongitude: v.venueLongitude, venueType: v.venueType,
+    venueId: v.venueId, venue: v.venue, venueAddress: v.venueAddress, venueLatitude: v.venueLatitude, venueLongitude: v.venueLongitude, venueType: v.venueType,
     auditorium: v.auditorium, seats: v.seats, totalTickets: v.totalTickets, season: v.season, episode: v.episode,
   };
 }
@@ -45,6 +45,7 @@ export function withFields(base: ViewingSummary, fields: StackFields | undefined
       addons: f.addons ?? [],
       venueId: "venueId" in f ? f.venueId ?? null : moved ? null : base.venueId,
       venue: moved ? f.location ?? null : base.venue,
+      venueAddress: moved ? f.address ?? null : base.venueAddress,
       venueLatitude: "venueLatitude" in f ? f.venueLatitude ?? null : moved ? null : base.venueLatitude,
       venueLongitude: "venueLongitude" in f ? f.venueLongitude ?? null : moved ? null : base.venueLongitude,
       venueType: f.venueType !== undefined ? f.venueType : base.venueType,
@@ -134,10 +135,12 @@ export default function StackCard({ node, viewings, edits, show, completions = [
     );
   }
 
-  const box = depth % 2 === 0 ? "bg-neutral-200 dark:bg-neutral-800" : "bg-white dark:bg-neutral-900";
+  // A collection stays gold when it is opened; the cards inside keep their own look.
+  const gold = collectionId !== undefined;
+  const box = gold ? "gold-card gold-box" : depth % 2 === 0 ? "bg-neutral-200 dark:bg-neutral-800" : "bg-white dark:bg-neutral-900";
   return (
     <li className="md:col-span-full lg:col-span-full">
-      <div className={`relative rounded-[2rem] p-3 pt-4 shadow-[0_2px_4px_rgba(0,0,0,0.08),0_16px_36px_-10px_rgba(0,0,0,0.4)] ${box}`}>
+      <div className={`relative rounded-[2rem] p-3 pt-4 ${gold ? "" : "shadow-[0_2px_4px_rgba(0,0,0,0.08),0_16px_36px_-10px_rgba(0,0,0,0.4)]"} ${box}`}>
         <div className="flex items-start justify-between gap-3 px-2 pb-3">
           <Link href={labelHref} className="line-clamp-2 min-w-0 pt-1 font-serif text-xl font-medium leading-snug no-underline">{label}</Link>
           <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black text-white before:absolute before:-inset-2 before:content-['']">
@@ -145,7 +148,7 @@ export default function StackCard({ node, viewings, edits, show, completions = [
           </button>
         </div>
         {current.node.items.length === 0 && <div className="skeleton h-40 rounded-3xl" />}
-        <ul className="flex flex-col gap-4 md:grid md:grid-cols-2 md:items-start lg:grid-cols-3">
+        <ul className="relative z-10 flex flex-col gap-4 text-neutral-950 dark:text-white md:grid md:grid-cols-2 md:items-start lg:grid-cols-3">
           {current.node.items.map((item, i) => {
             if (item.type === "stack") {
               return <StackCard key={item.node.id} node={item.node} viewings={current.viewings} edits={current.edits} show={show} completions={completions} depth={depth + 1} showTitle={showTitle} index={i} />;

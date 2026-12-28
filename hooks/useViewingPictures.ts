@@ -1,5 +1,5 @@
 // hooks/useViewingPictures.ts
-// A viewing's photos and ticket stubs, loaded when asked for (a card only asks once it is on screen).
+// A viewing's ticket stubs and then its photos (the main one of each first, then in the order they were added), loaded when asked for (a card only asks once it is on screen).
 "use client";
 
 import { useEffect, useState } from "react";
@@ -18,9 +18,9 @@ export function useViewingPictures(sessionId: string, enabled: boolean, completi
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    Promise.all([services.images.list(owner, ["photo"]), services.images.list(owner, ["ticket"])]).then(([p, t]) => {
+    Promise.all([services.images.list(owner, ["ticket"]), services.images.list(owner, ["photo"])]).then(([t, p]) => {
       if (cancelled) return;
-      const all = [...(p.ok ? p.value : []), ...(t.ok ? t.value : [])];
+      const all = [...(t.ok ? t.value : []), ...(p.ok ? p.value : [])];
       known.set(cacheKey, all);
       setImages((prev) => keepIfSame(prev, all));
     });

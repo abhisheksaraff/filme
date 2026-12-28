@@ -450,6 +450,9 @@ select {
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
 }
 .gold-card::after { inset: 3px; border-radius: 21px; box-shadow: inset 0 0 0 1px rgba(70, 42, 8, 0.22), inset 0 0 5px rgba(70, 42, 8, 0.28); }
+/* The opened box is rounder than a card, and far taller, so its gold runs down it and stays lighter. */
+.gold-box { background-image: linear-gradient(160deg, #ffe998 0%, #d9b65a 38%, #b08a3a 72%, #8a6526 100%); }
+.gold-box::after { border-radius: calc(2rem - 3px); }
 .gold-card .gold-line { color: #4a3409; }
 /* Text on the light upper part of the gold is deep brown; on the darker lower part it is pale gold. */
 .gold-text, .gold-text [class*="text-neutral"]:not([class*="bg-neutral-9"]) { color: #4a3409 !important; }

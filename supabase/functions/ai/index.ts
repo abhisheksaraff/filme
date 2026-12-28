@@ -1,6 +1,6 @@
 // supabase/functions/ai/index.ts
-// Runs the user's saved AI keys for three jobs: reading a ticket, looking up moving holiday dates,
-// and turning a plain-language question into log filters. Keys and models are tried in their order.
+// Runs the user's saved AI keys for its jobs: reading a ticket, telling which saved place it is for, looking up moving holiday
+// dates, wording a story, and turning a plain-language question into log filters. Keys and models are tried in their order.
 import { enforceLimit, requireUser } from "../_shared/auth.ts";
 import { HttpError, readJson, serve } from "../_shared/http.ts";
 import { callModel, ModelError, type ModelRequest } from "../_shared/models.ts";
@@ -12,6 +12,8 @@ import {
   holidayShape,
   STORY_SHAPE,
   STORY_SYSTEM,
+  PLACE_SHAPE,
+  PLACE_SYSTEM,
   jsonShapeInstruction,
   SYSTEM_INSTRUCTION,
 } from "../_shared/prompts.ts";
@@ -69,6 +71,12 @@ function geminiSchema(primaryFormats: string[], addons: string[]): Record<string
     },
   };
 }
+
+const PLACE_SCHEMA = {
+  type: "OBJECT",
+  properties: { choice: { type: "INTEGER", description: "The number of the matching place, or 0 for none of them" } },
+  required: ["choice"],
+};
 
 const HOLIDAY_SCHEMA = {
   type: "OBJECT",
@@ -288,7 +296,7 @@ function validateAsk(data: unknown): unknown {
 serve(async (req) => {
   const { userId } = await requireUser(req);
   const body = await readJson(req);
-  const task = body.task === "holidays" ? "holidays" : body.task === "ask" ? "ask" : body.task === "story" ? "story" : "extract";
+  const task = body.task === "holidays" ? "holidays" : body.task === "ask" ? "ask" : body.task === "story" ? "story" : body.task === "place" ? "place" : "extract";
   const today = typeof body.today === "string" ? body.today.slice(0, 40) : new Date().toISOString();
 
   let request: ModelRequest;
@@ -331,6 +339,20 @@ serve(async (req) => {
       jsonShape: STORY_SHAPE,
     };
     validate = (data) => validateStory(data, facts, looks.map((l) => l.split(":")[0]), musicStyles);
+  } else if (task === "place") {
+    const text = typeof body.text === "string" ? body.text.trim().slice(0, MAX_TEXT_CHARS) : "";
+    const places = Array.isArray(body.places) ? body.places : [];
+    if (!text || places.length === 0 || places.length > 10 || places.some((p) => typeof p !== "string" || p.length > 200)) throw new HttpError(400, "That request is not valid.");
+    request = {
+      system: PLACE_SYSTEM,
+      user: `Places:\n${places.map((p, i) => `${i + 1}. ${p}`).join("\n")}\n\nTicket:\n${text}`,
+      geminiSchema: PLACE_SCHEMA,
+      jsonShape: PLACE_SHAPE,
+    };
+    validate = (data) => {
+      const choice = (data as { choice?: unknown } | null)?.choice;
+      return { choice: typeof choice === "number" && Number.isInteger(choice) && choice >= 1 && choice <= places.length ? choice : 0 };
+    };
   } else if (task === "ask") {
     const question = typeof body.question === "string" ? body.question.trim() : "";
     if (!question || question.length > 300) throw new HttpError(400, "Ask a question of up to 300 characters.");

@@ -12,11 +12,16 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import { CancelButton, RescanButton } from "@/components/EntryActions";
 import { TitleHits, useTitleHits } from "@/components/TitleHits";
 import { OcrClient } from "@/lib/ocrClient";
-import { changesFromEdit, draftFromEntry, emptyPeople, entryFromDraft, fillFromScan, keepAdded, mediaFromCatalog, peopleFromMatch, peopleFromSaved, titleAfterPick, titleCredits, withoutMatchPeople, type EntryDraft, type PeopleDraft } from "@/components/entryDraft";
+import { changesFromEdit, draftFromEntry, emptyPeople, entryFromDraft, draftFromExtraction, fillFromScan, keepAdded, mediaFromCatalog, peopleFromMatch, peopleFromSaved, titleAfterPick, titleCredits, withoutMatchPeople, type EntryDraft, type PeopleDraft } from "@/components/entryDraft";
 import { useRequireSession } from "@/hooks/useRequireSession";
 import type { EntryMedia, LogEntry } from "@/lib/domain/entry";
 import type { CatalogDetails, CatalogHit } from "@/lib/ports/catalog";
+import PosterChooser, { type CoverChoice } from "@/components/PosterChooser";
 import { useScopePeople } from "@/hooks/useScopePeople";
+import { useTitlePictures } from "@/hooks/useTitlePictures";
+import { applyCovers } from "@/lib/covers";
+import { toast } from "@/lib/toast";
+import { placeFromTicket, withPlace } from "@/lib/venueMatch";
 import { syncCredits } from "@/lib/credits";
 import { saveViewingPeople } from "@/lib/scopePeople";
 import { withCoverage } from "@/lib/logShow";
@@ -40,6 +45,10 @@ function EditView() {
   /** The TMDB title this viewing is linked to; a typed title never changes it, only picking another or the chip's x does. */
   const [media, setMedia] = useState<EntryMedia | null>(null);
   const peopleRound = useRef(0);
+  /** The poster and cover the title has now, and the ones chosen in this form (null keeps them). */
+  const [ownPictures, setOwnPictures] = useState<{ poster: string | null; backdrop: string | null }>({ poster: null, backdrop: null });
+  const [poster, setPoster] = useState<CoverChoice>(null);
+  const [backdrop, setBackdrop] = useState<CoverChoice>(null);
   /** The title picked in this form, when it is not the one the viewing had. */
   const [picked, setPicked] = useState<CatalogDetails | null>(null);
   /** Counts the rescans that filled the form in, so the extra details open to show what they found. */
@@ -55,6 +64,9 @@ function EditView() {
       if (cancelled) return;
       if (res.ok) {
         setMediaId(res.value.mediaId);
+        services.log.titleDetail(res.value.mediaId).then((title) => {
+          if (!cancelled && title.ok) setOwnPictures({ poster: title.value.posterPath, backdrop: title.value.backdropPath });
+        });
         setOriginal(res.value.entry);
         setMedia(res.value.entry.media);
         setDraft(draftFromEntry(res.value.entry));
@@ -90,6 +102,18 @@ function EditView() {
     setDraft((current) => (current ? { ...current, people: keepAdded(next, current.people, loadedPeople) } : current));
   });
 
+  // TMDB's posters and covers for the title it is linked to, as in a new entry.
+  const pictureKind = draft?.category === "Movie" || draft?.category === "TV Show" ? draft.category : null;
+  const pictures = useTitlePictures(pictureKind, linked);
+  // Still the title it was: its own poster and cover are the ones selected. Another TMDB title starts with TMDB's.
+  const sameAsSaved = linked === (original?.media?.tmdbId ?? null);
+  const shownPictures = sameAsSaved ? ownPictures : { poster: media?.posterPath ?? null, backdrop: media?.backdropPath ?? null };
+  /** A TMDB picture chosen for one title is not for another; a picture of your own stays. */
+  function forgetTmdbChoices() {
+    setPoster((c) => (c?.kind === "tmdb" ? null : c));
+    setBackdrop((c) => (c?.kind === "tmdb" ? null : c));
+  }
+
   /** Goes back to the page that opened this one, keeping its scroll and open card; `fallback` is used when there is no such page. */
   function leave(fallback: string) {
     if (window.history.length > 1) router.back();
@@ -122,6 +146,8 @@ function EditView() {
     const sameTitle = saved.value.mediaId === mediaId;
     const changes = changesFromEdit(sameTitle || media ? loadedPeople : emptyPeople(), draft.people, entry.value.category);
     await saveViewingPeople(saved.value.mediaId, { ...entry.value, tmdbId: media?.tmdbId ?? null }, changes.added, changes.removed);
+    const coverProblem = await applyCovers(saved.value.mediaId, poster, backdrop);
+    if (coverProblem) toast(coverProblem);
     // A changed title may be a new one that has no genres or cast yet; the same title keeps what was saved when it was added.
     const tmdbId = entry.value.media?.tmdbId;
     if (!sameTitle && tmdbId && (entry.value.category === "Movie" || entry.value.category === "TV Show")) {
@@ -145,6 +171,7 @@ function EditView() {
 
   /** Links the viewing to a TMDB title and fills the rows with its people. */
   function link(details: CatalogDetails) {
+    if (details.tmdbId !== media?.tmdbId) forgetTmdbChoices();
     setMedia(mediaFromCatalog(details));
     setPicked(details);
     const credits = titleCredits(details);
@@ -173,6 +200,10 @@ function EditView() {
       if (!result.ok) return setProblem(result.error);
       setDraft((current) => (current ? fillFromScan(current, result.value) : current));
       setScans((n) => n + 1);
+      // A ticket for one of your own places uses your name and address for it.
+      const read = draftFromExtraction(result.value);
+      const place = await placeFromTicket(read.location, read.address, combined);
+      setDraft((current) => (current ? withPlace(current, read, place) : current));
       const name = result.value.tmdbTitle ?? result.value.title;
       if (name) {
         setMedia(null);
@@ -224,8 +255,10 @@ function EditView() {
             scans={scans}
             showTmdbId={draft.category === "TV Show" ? (media?.tmdbId ?? null) : null}
             titleExtra={<TitleHits hits={hits} onPick={pickHit} onClose={done} />}
-            link={media ? { tmdbId: media.tmdbId, label: `${media.title}${media.releaseDate ? ` · ${media.releaseDate.slice(0, 4)}` : ""}`, onClear: () => { setMedia(null); setPicked(null); setLoadedPeople(emptyPeople()); setDraft((current) => (current ? { ...current, people: withoutMatchPeople(current.people) } : current)); } } : null}
+            link={media ? { tmdbId: media.tmdbId, label: `${media.title}${media.releaseDate ? ` · ${media.releaseDate.slice(0, 4)}` : ""}`, onClear: () => { setMedia(null); forgetTmdbChoices(); setPicked(null); setLoadedPeople(emptyPeople()); setDraft((current) => (current ? { ...current, people: withoutMatchPeople(current.people) } : current)); } } : null}
           />
+          <PosterChooser title="Poster" shape="poster" paths={pictures.posters} defaultPath={shownPictures.poster} choice={poster} onChoose={setPoster} />
+          <PosterChooser title="Cover" shape="backdrop" paths={pictures.backdrops} defaultPath={shownPictures.backdrop} choice={backdrop} onChoose={setBackdrop} />
           {id && <SessionPicturesEditor sessionId={id} onTickets={setTicketUrls} />}
           {ticketUrls.length > 0 && <RescanButton shape="box" disabled={busy} onClick={() => setConfirm("rescan")} />}
           <button type="submit" disabled={busy}

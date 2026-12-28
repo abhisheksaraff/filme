@@ -208,13 +208,16 @@ function MapView() {
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <h2 className="font-serif text-2xl leading-tight tracking-tight">{open.point.name}</h2>
               {open.detail?.address ? (
-                <OpenInMaps
-                  name={open.point.name}
-                  address={fullAddress(open.detail.address, open.detail.city)}
-                  latitude={open.point.latitude}
-                  longitude={open.point.longitude}
-                  className="text-xs text-neutral-500 dark:text-neutral-400"
-                />
+                <div className="flex min-w-0 items-center gap-1.5 text-neutral-500 dark:text-neutral-400">
+                  <OpenInMaps
+                    name={open.point.name}
+                    address={fullAddress(open.detail.address, open.detail.city)}
+                    latitude={open.point.latitude}
+                    longitude={open.point.longitude}
+                    className="text-xs"
+                  />
+                  <CopyAddress address={fullAddress(open.detail.address, open.detail.city)} />
+                </div>
               ) : open.detail ? (
                 <p className="text-sm text-neutral-500">{[open.detail.city, open.detail.country].filter(Boolean).join(" · ")}</p>
               ) : null}
@@ -265,6 +268,23 @@ function MapView() {
 /** The street address, adding the city only when the address does not already name it; the country is left off. */
 function fullAddress(address: string, city: string | null): string {
   return city && !address.toLowerCase().includes(city.toLowerCase()) ? `${address}, ${city}` : address;
+}
+
+/** Copies the whole address, also the part that does not fit on the line. */
+function CopyAddress({ address }: { address: string }) {
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(address);
+      toast("Address copied");
+    } catch {
+      toast("The address could not be copied.");
+    }
+  }
+  return (
+    <button type="button" aria-label="Copy address" onClick={copy} className="relative shrink-0 before:absolute before:-inset-3 before:content-['']">
+      <Icon name="copy" size={14} />
+    </button>
+  );
 }
 
 export default function MapPage() {

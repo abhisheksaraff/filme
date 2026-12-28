@@ -38,14 +38,20 @@ const STREET_WORDS: Record<string, string> = {
 };
 
 /**
- * An address reduced to its street part for comparing: capitals and punctuation ignored, St and Street the same, and a city,
- * province or postal code after it left off. A place's own name at the front ("Fancy Theatre, 1 Lane St") is skipped too,
- * by starting at the first part with a street number. Empty when there is nothing to compare.
+ * The street part of an address, without the city, province or postal code after it. A place's own name at the front
+ * ("Fancy Theatre, 1 Lane St") is skipped, by starting at the first part with a street number.
+ */
+export function streetOf(address: string | null | undefined): string {
+  const parts = (address ?? "").split(",").map((p) => p.trim()).filter(Boolean);
+  return parts.find((p) => /^\d/.test(p)) ?? parts[0] ?? "";
+}
+
+/**
+ * An address reduced to its street part for comparing: capitals and punctuation ignored, and St and Street the same.
+ * Empty when there is nothing to compare.
  */
 export function addressKey(address: string | null | undefined): string {
-  const parts = (address ?? "").split(",").map((p) => p.trim()).filter(Boolean);
-  const street = parts.find((p) => /^\d/.test(p)) ?? parts[0] ?? "";
-  return street
+  return streetOf(address)
     .toLowerCase()
     .replace(/[.#'’]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
@@ -54,9 +60,3 @@ export function addressKey(address: string | null | undefined): string {
     .map((w) => STREET_WORDS[w] ?? w)
     .join(" ");
 }
-
-/** Whether two addresses are the same place, as far as their street parts go. */
-export const sameAddress = (a: string | null | undefined, b: string | null | undefined): boolean => {
-  const ka = addressKey(a);
-  return ka !== "" && ka === addressKey(b);
-};

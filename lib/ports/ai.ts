@@ -53,6 +53,8 @@ export interface AiProvider {
   /** Reads ticket text into structured data. */
   /** Reads a ticket. The same text is answered from memory unless `fresh` is set (a rescan). */
   extractTicket(text: string, fresh?: boolean): Promise<Result<ExtractedData>>;
+  /** Which of these places the ticket is for, by its position in the list, or null for none of them. */
+  pickPlace(ticket: string, places: { name: string; address: string | null }[]): Promise<Result<number | null>>;
   /** The dates of the holidays that move, for one year. Each date is checked before it is returned. */
   holidayDates(year: number, slugs: string[]): Promise<Result<MovingDates>>;
   /** The words, picture searches and music styles for a story. The reply is checked before it is returned. */

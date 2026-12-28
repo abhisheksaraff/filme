@@ -63,6 +63,39 @@ export async function findOrCreateMedia(
   return ok(inserted.data.id as string);
 }
 
+/**
+ * The title of an edited viewing that is not on TMDB (a concert, a live event, a custom film). It stays the same title, with its
+ * pictures and people, and is renamed in place; only when other viewings share it does a renamed one become a title of its own,
+ * which takes the pictures and openers along (the form saves everyone else).
+ */
+async function customTitleOf(db: SupabaseClient, viewingId: string, entry: LogEntry): Promise<Result<string>> {
+  const row = await db.from("watch_sessions").select("media_id, media:media_items(tmdb_id, title, category, poster_path, backdrop_path)").eq("id", viewingId).maybeSingle();
+  if (row.error || !row.data) return fail("Could not find that viewing.");
+  const now = one<{ tmdb_id: number | null; title: string; category: string; poster_path: string | null; backdrop_path: string | null }>(row.data.media as never);
+  const current = row.data.media_id as string;
+  // Taken off its TMDB title: from here on it is a custom title of its own.
+  if (!now || now.tmdb_id !== null) return findOrCreateMedia(db, entry);
+  const title = entry.title.trim();
+  if (now.title === title && now.category === entry.category) return ok(current);
+
+  const others = await db.from("watch_sessions").select("id", { count: "exact", head: true }).eq("media_id", current).neq("id", viewingId);
+  if (others.error) return fail("Could not look up the title.");
+  if ((others.count ?? 0) === 0) {
+    const renamed = await db.from("media_items").update({ title, category: entry.category }).eq("id", current);
+    return renamed.error ? fail("Could not save the title.") : ok(current);
+  }
+  const made = await findOrCreateMedia(db, entry);
+  if (!made.ok) return made;
+  await db.from("media_items").update({ poster_path: now.poster_path, backdrop_path: now.backdrop_path }).eq("id", made.value);
+  const [pictures, openers] = await Promise.all([
+    db.from("images").select("kind, source, path, note, store, is_default").eq("media_id", current),
+    db.from("media_people").select("person_id, role, character, billing_order").eq("media_id", current).eq("role", "opener"),
+  ]);
+  if (pictures.data?.length) await db.from("images").insert(pictures.data.map((p) => ({ ...p, media_id: made.value })));
+  if (openers.data?.length) await db.from("media_people").insert(openers.data.map((p) => ({ ...p, media_id: made.value })));
+  return made;
+}
+
 /** The venue columns for the exact position that came with a picked address; none when the address was typed by hand. */
 const spotColumns = ({ spot, address }: LogEntry) =>
   spot && address?.trim() ? { latitude: spot.latitude, longitude: spot.longitude, city: spot.city, country: spot.country } : {};
@@ -247,7 +280,7 @@ const COLLECTION_COLUMNS = "id, watched_on, watched_at, auditorium, primary_form
 /** One viewing row (with its title and venue) as the pages show it. */
 function toCollectionViewing(row: Record<string, unknown>): CollectionViewing {
   const media = one<{ title: string; category: string; tmdb_id: number | null; poster_path: string | null }>(row.media as never);
-  const venue = one<{ id: string; name: string; type: string; latitude: number | null; longitude: number | null }>(row.venue as never);
+  const venue = one<{ id: string; name: string; address: string | null; type: string; latitude: number | null; longitude: number | null }>(row.venue as never);
   return {
     id: row.id as string,
     mediaId: row.media_id as string,
@@ -258,6 +291,7 @@ function toCollectionViewing(row: Record<string, unknown>): CollectionViewing {
     watchedOn: row.watched_on as string | null,
     watchedAt: row.watched_at as string | null,
     venue: venue?.name ?? null,
+    venueAddress: venue?.address ?? null,
     venueId: venue?.id ?? null,
     venueLatitude: venue?.latitude ?? null,
     venueLongitude: venue?.longitude ?? null,
@@ -366,7 +400,7 @@ export const supabaseLogRepository: LogRepository = {
     const PAGE = 1000;
     const page = (from: number) => getSupabase()
       .from("watch_sessions")
-      .select("id, display_title, media_id, watched_on, watched_at, primary_format, addons, auditorium, seats, total_tickets, rating, notes, scope, season_number, episode_number, created_at, venue_type, media:media_items(title, category, poster_path, tmdb_id, release_date, imdb_rating, vote_average), venue:venues(id, name, type, latitude, longitude)")
+      .select("id, display_title, media_id, watched_on, watched_at, primary_format, addons, auditorium, seats, total_tickets, rating, notes, scope, season_number, episode_number, created_at, venue_type, media:media_items(title, category, poster_path, tmdb_id, release_date, imdb_rating, vote_average), venue:venues(id, name, address, type, latitude, longitude)")
       .is("deleted_at", null)
       .order("created_at", { ascending: false })
       .order("id")
@@ -385,7 +419,7 @@ export const supabaseLogRepository: LogRepository = {
       const media = (Array.isArray(row.media) ? row.media[0] : row.media) as
         | { title: string; category: string; poster_path: string | null; tmdb_id: number | null; release_date: string | null; imdb_rating: number | null; vote_average: number | null }
         | null;
-      const venue = one<{ id: string; name: string; type: string; latitude: number | null; longitude: number | null }>(row.venue);
+      const venue = one<{ id: string; name: string; address: string | null; type: string; latitude: number | null; longitude: number | null }>(row.venue);
       return {
         id: row.id,
         mediaId: row.media_id as string,
@@ -401,6 +435,7 @@ export const supabaseLogRepository: LogRepository = {
         addons: row.addons ?? [],
         venueId: venue?.id ?? null,
         venue: venue?.name ?? null,
+        venueAddress: venue?.address ?? null,
         venueLatitude: venue?.latitude ?? null,
         venueLongitude: venue?.longitude ?? null,
         venueType: venue ? effectiveVenueType(row.venue_type as string | null, venue.type, media?.category ?? "Movie") : null,
@@ -424,7 +459,7 @@ export const supabaseLogRepository: LogRepository = {
 
     const sessions = await db
       .from("watch_sessions")
-      .select("id, watched_on, watched_at, auditorium, primary_format, addons, seats, total_tickets, rating, notes, scope, season_number, episode_number, created_at, venue_type, venue:venues(id, name, type, latitude, longitude)")
+      .select("id, watched_on, watched_at, auditorium, primary_format, addons, seats, total_tickets, rating, notes, scope, season_number, episode_number, created_at, venue_type, venue:venues(id, name, address, type, latitude, longitude)")
       .eq("media_id", mediaId)
       .is("deleted_at", null)
       .order("watched_on", { ascending: false, nullsFirst: false })
@@ -457,6 +492,7 @@ export const supabaseLogRepository: LogRepository = {
       watchedOn: row.watched_on,
       watchedAt: row.watched_at,
       venue: one<{ name: string }>(row.venue)?.name ?? null,
+      venueAddress: one<{ address: string | null }>(row.venue)?.address ?? null,
       venueId: one<{ id: string }>(row.venue)?.id ?? null,
       venueLatitude: one<{ latitude: number | null }>(row.venue)?.latitude ?? null,
       venueLongitude: one<{ longitude: number | null }>(row.venue)?.longitude ?? null,
@@ -493,7 +529,7 @@ export const supabaseLogRepository: LogRepository = {
   async collectionViewings(collectionId) {
     const rows = await getSupabase()
       .from("watch_sessions")
-      .select(`${COLLECTION_COLUMNS}, media:media_items!inner(title, category, tmdb_id, poster_path, collection_id), venue:venues(id, name, type, latitude, longitude)`)
+      .select(`${COLLECTION_COLUMNS}, media:media_items!inner(title, category, tmdb_id, poster_path, collection_id), venue:venues(id, name, address, type, latitude, longitude)`)
       .eq("media_items.collection_id", collectionId)
       .is("deleted_at", null)
       .order("watched_on", { ascending: false, nullsFirst: false })
@@ -526,7 +562,7 @@ export const supabaseLogRepository: LogRepository = {
     for (let i = 0; i < found.length; i += 200) {
       const rows = await db
         .from("watch_sessions")
-        .select(`${COLLECTION_COLUMNS}, media:media_items(title, category, tmdb_id, poster_path), venue:venues(id, name, type, latitude, longitude)`)
+        .select(`${COLLECTION_COLUMNS}, media:media_items(title, category, tmdb_id, poster_path), venue:venues(id, name, address, type, latitude, longitude)`)
         .in("media_id", found.slice(i, i + 200))
         .is("deleted_at", null)
         .limit(5000);
@@ -541,7 +577,7 @@ export const supabaseLogRepository: LogRepository = {
     if (ids.length === 0) return ok([]);
     const rows = await getSupabase()
       .from("watch_sessions")
-      .select(`${COLLECTION_COLUMNS}, media:media_items(title, category, tmdb_id, poster_path), venue:venues(id, name, type, latitude, longitude)`)
+      .select(`${COLLECTION_COLUMNS}, media:media_items(title, category, tmdb_id, poster_path), venue:venues(id, name, address, type, latitude, longitude)`)
       .in("id", ids)
       .is("deleted_at", null);
     if (rows.error) return fail("Could not load your viewings.");
@@ -608,7 +644,7 @@ export const supabaseLogRepository: LogRepository = {
     const db = getSupabase();
 
     // The title or type may have changed, so find (or create) the title again and point the viewing at it.
-    const media = await findOrCreateMedia(db, entry);
+    const media = entry.media ? await findOrCreateMedia(db, entry) : await customTitleOf(db, id, entry);
     if (!media.ok) return media;
     const venue = await findOrCreateVenue(db, entry);
     if (!venue.ok) return venue;
